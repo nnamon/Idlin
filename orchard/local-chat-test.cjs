@@ -239,6 +239,57 @@ async function check() {
     assert(!source.includes(app.chat.token));
     assert.doesNotMatch(source, /ticks>137|onerror=alert|local:0/);
     assert(!app.owner.frame().includes("ticks>137"));
+    const publicLines = async () =>
+      (await fetch(origin + "/room", { headers: { Connection: "close" } })).json();
+    const lines = await publicLines();
+    assert.equal(lines.length, 4);
+    assert(lines.some((line) => line.text === "!lens"));
+    assert.doesNotMatch(
+      JSON.stringify(lines),
+      /ticks>137|local:|!help|!bag|!rule|Only the streamer|Plated|session|handle/,
+    );
+    assert(!JSON.stringify(lines).includes(app.chat.token));
+    const screen = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    screen.on("pageerror", (e) => errors.push(e.message));
+    await screen.goto(origin);
+    await screen.waitForSelector("#on-air p");
+    assert.equal(await screen.locator("#on-air img").count(), 0);
+    assert.match(await screen.locator("#on-air").innerText(), /onerror=alert/);
+    await get("host").click();
+    await wait("title", "Captain");
+    await send("!where");
+    await send("On my way back");
+    await choose("pixel_pete");
+    await send("Watch the shield");
+    await send("!where");
+    await screen.waitForFunction(() =>
+      document.querySelector("#on-air p:last-child")?.innerText.includes("pixel_pete !where"),
+    );
+    for (const width of [1280, 1920]) {
+      await screen.setViewportSize({ width, height: (width * 9) / 16 });
+      assert.equal(await screen.locator("#on-air p").count(), 4);
+      assert.equal(
+        await screen
+          .locator("#on-air strong")
+          .last()
+          .evaluate((el) => el.style.getPropertyValue("--cloth")),
+        app.owner.cloth("pixel_pete"),
+      );
+      await screen.screenshot({ path: "orchard/dist/public-room-" + width + ".png" });
+    }
+    advance(4168);
+    await screen.waitForFunction(() => {
+      const line = document.querySelector("#on-air p");
+      return (
+        line &&
+        Number.parseFloat(getComputedStyle(line).opacity) < 0.9 &&
+        Number.parseFloat(getComputedStyle(line).opacity) > 0
+      );
+    });
+    advance(4181);
+    await screen.waitForFunction(() => document.querySelector("#on-air")?.childElementCount === 0);
+    assert.deepEqual(await publicLines(), []);
+    await screen.close();
     await page.close();
     await close();
     await open(true);

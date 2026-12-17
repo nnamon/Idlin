@@ -5,7 +5,7 @@ const { tmpdir } = require("node:os");
 const { setImmediate: flush } = require("node:timers/promises");
 const { readCrew } = require("./crew.cjs");
 const { openVoyage } = require("./clock.cjs");
-const { orderInput } = require("./input.cjs");
+const { orderInput, openRoom } = require("./input.cjs");
 
 async function check(folder) {
   const file = path.join(folder, "save");
@@ -14,6 +14,38 @@ async function check(folder) {
   const [one, two, host] = citizens.map((c) => c.id);
   fs.writeFileSync(config, JSON.stringify({ citizens, streamer: host }));
   const crew = readCrew(config);
+  const viewer = openVoyage(crew.names, path.join(folder, "air"), undefined, crew);
+  const feed = openRoom(viewer);
+  // A read-only adapter has no outbound chat channel.
+  const inbound = orderInput(crew, viewer);
+  const say = (text, id = text) => inbound({ type: "message", account: one, id, text });
+  assert(say("Ready to go"));
+  assert(!say("Duplicate", "Ready to go"));
+  assert(say("!where"));
+  assert(say("!trail"));
+  assert(say("!rule hunt stay if ticks>137"));
+  assert(!say("!bow something"));
+  assert(!say("!lens"));
+  assert(say("private !stay if ticks>137"));
+  assert(say("localhost:4320/chat#secret"));
+  assert.deepEqual(
+    feed.read().map((line) => line.text),
+    ["Ready to go", "!where", "!trail"],
+  );
+  assert(say("Fourth"));
+  assert(say("Fifth"));
+  assert.deepEqual(
+    feed.read().map((line) => line.text),
+    ["!where", "!trail", "Fourth", "Fifth"],
+  );
+  assert.equal(feed.read()[0].color, viewer.cloth(citizens[0].name));
+  assert(!viewer.frame().includes("Fifth"));
+  for (let i = 0; i < 79; i++) viewer.step();
+  assert.equal(feed.read()[0].remaining, 1);
+  viewer.step();
+  assert.deepEqual(feed.read(), []);
+  feed.close();
+  assert(!say("Room closed"));
   const open = () => openVoyage(crew.names, file, undefined, crew);
   // Keep the registered key even if a newer account takes the old display name.
   const limited = readCrew(config, citizens.length + 2);

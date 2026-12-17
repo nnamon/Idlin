@@ -17,13 +17,13 @@ enemy, a number above the target shows how much health that blow removed.
 Crit marks a critical hit. Kill marks the finishing blow, and Break marks
 the first stage of a machine going down.
 
-With up to 20 citizens, match your name at the bottom to the same number and
-cloth colour above your citizen. The gold name belongs to the citizen
-being followed. An exclamation mark means the citizen is on the floodplain.
-The thin line shows position along the route, travel time elapsed on the
-High Road or the current shield stroke. At the Basin overview, three or
-more shield workers share a single marker. Each keeps a separate entry
-below. The numbers stay with their seats through renames.
+Hover over a citizen or follow them to see their name. Send `!where` to
+highlight your citizen briefly. The broadcast shows up to four recent
+public chat lines, including accepted orders such as `!bow` and `!trail`.
+Each fades within eight seconds at normal speed. The viewer reads these
+lines from `/room`. Saves and replays omit the feed. Private replies,
+Tactics rules and rejected orders stay off the broadcast.
+
 I opens their inventory. Choose Skills beside their name to see levels
 and progress toward the next level. A pushed delivery at four wounds
 shows 1200 Hunting XP pending until the city leaves the Basin. Kit returns to equipment. These

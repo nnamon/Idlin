@@ -1,6 +1,32 @@
 const { createHash } = require("node:crypto");
 const limit = 128;
 
+// Only a running broadcast keeps this transient history. It has no reference
+// to the adapter's private callbacks or delivery receipts.
+const rooms = new WeakMap();
+function openRoom(owner) {
+  let lines = [];
+  const recent = () => lines.filter((line) => owner.currentTick() - line.at < 80);
+  rooms.set(owner, (name, text) => {
+    lines = recent().slice(-3);
+    lines.push({ name, text, color: owner.cloth(name), at: owner.currentTick() });
+  });
+  return {
+    read: () =>
+      recent().map(({ name, text, color, at }) => ({
+        name,
+        text,
+        color,
+        remaining: 80 - (owner.currentTick() - at),
+      })),
+    close: () => rooms.delete(owner),
+  };
+}
+
+// A new command stays private until its complete public spelling is listed.
+const publicOrder =
+  /^!(?:where|trail|bow|sword|musket|briar|recall|push|withdraw|lens|flywheel|hunt (?:first|second|third))$/;
+
 // Keep receipts in the private owner envelope. A name change must not reset
 // the window, so the key here is the original citizen key, never the label.
 function deliveryHistory(identity, saved) {
@@ -202,7 +228,8 @@ function orderInput(crew, owner, output = {}) {
       }
       if (!sender) return false;
       const talking = !text.startsWith("!");
-      if (talking && (!publish || text.trimStart().startsWith("!"))) return false;
+      if (talking && ((!publish && !rooms.has(owner)) || text.trimStart().startsWith("!")))
+        return false;
       if (!talking && text.length > 48) return false;
       // Replayed toggles would undo orders. Keep a bounded window per crew member.
       const history = talking ? conversation : recent;
@@ -213,7 +240,8 @@ function orderInput(crew, owner, output = {}) {
       history.set(account, ids);
       if (talking) {
         if (!pending && !owner.deliver(sender, id, () => true, true)) return false;
-        publish({ type: "chat", name: sender, text });
+        publish?.({ type: "chat", name: sender, text });
+        if (!/!\w|\/chat#/i.test(text)) rooms.get(owner)?.(sender, text);
         return true;
       }
       deliveryId = id;
@@ -309,6 +337,7 @@ function orderInput(crew, owner, output = {}) {
       deliveryId === undefined || pending
         ? apply()
         : owner.deliver(sender, deliveryId, apply, inspection);
+    if (accepted && publicOrder.test(message)) rooms.get(owner)?.(sender, message);
     if (response) reply(account, response);
     if (accepted && city)
       publish?.({
@@ -321,4 +350,4 @@ function orderInput(crew, owner, output = {}) {
     return accepted;
   };
 }
-module.exports = { orderInput, deliveryHistory, connections };
+module.exports = { openRoom, orderInput, deliveryHistory, connections };

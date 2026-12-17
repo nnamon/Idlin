@@ -38,6 +38,7 @@ function broadcast(owner, voyage, onError, chat) {
   let labels = owner.labels;
   let current,
     serial = 0;
+  const room = require("./input.cjs").openRoom(owner);
   const waiting = new Set();
   function deliver(res) {
     waiting.delete(res);
@@ -109,6 +110,7 @@ function broadcast(owner, voyage, onError, chat) {
         "text/javascript; charset=utf-8",
       );
     }
+    if (url === "/room") return finish(200, JSON.stringify(room.read()), "application/json");
     if (url === "/frame") {
       if (req.headers["x-session"] !== session) return finish(409);
       if (req.headers["x-frame"] !== String(serial)) return deliver(res);
@@ -130,6 +132,7 @@ function broadcast(owner, voyage, onError, chat) {
   return {
     server,
     close() {
+      room.close();
       detach();
       server.close();
       server.closeAllConnections();
