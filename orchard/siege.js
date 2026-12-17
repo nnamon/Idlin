@@ -121,18 +121,9 @@ function wardStep(world, member, previousDeck, turn) {
   return up ? Math.max(member.deckAt, limit) : limit;
 }
 
-function basinSiege() {
-  const flight = [];
-  for (const [wave, first] of [2120, 2310, 2500].entries()) {
-    for (let index = 0; index < 60; index++) {
-      const size = index % 7 === 0 ? 2 : 1;
-      const contact = first + Math.floor(index * 1.72) + ((index * 23) % 11);
-      const span = 325 + ((index * 19) % 96);
-      flight.push({ wave, index, size, contact, span, start: contact - span });
-    }
-  }
+function basinSiege(journeys) {
   return {
-    flight,
+    flight: orchardRules.ward.nightwings(journeys),
     charge: 0,
     turned: 0,
     breaches: 0,
@@ -170,10 +161,10 @@ function stepSiege(world, town) {
     if (!tendingWard(member, tick)) continue;
     siege.workers++;
     if (wardStroke(member, tick) !== 12) continue;
-    if (town?.flywheel)
-      progression.award(town.crew[member.index], "engineering", progression.strokeXP);
-    if (siege.charge < siege.capacity) siege.charge++;
+    const owner = town?.crew[member.index];
+    if (siege.charge < siege.capacity) siege.charge += progression.shieldStroke(owner, siege);
     else if (siege.reserve != null && siege.reserve < wheelSlots(town)) siege.reserve++;
+    if (town?.flywheel) progression.award(owner, "engineering", progression.strokeXP);
   }
   if (siege.reserve != null) {
     // Milliturns keep rotation continuous as hands arrive or leave.

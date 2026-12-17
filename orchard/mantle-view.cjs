@@ -51,6 +51,7 @@ function samples(load, court, jewel, make, glass) {
     }
     return {
       group,
+      flywheel: () => assert(owner.flywheel()),
       advance,
       order,
       shot,
@@ -59,6 +60,17 @@ function samples(load, court, jewel, make, glass) {
       state: () => r.unpackWorld(owner.snapshot(), names, arrivals),
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
+  }
+  if (process.argv.includes("--rush")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "SirNapsAlot");
+    trip.advance(14488);
+    trip.flywheel();
+    trip.shot(61881 + 1800, "warning", 0);
+    trip.restart();
+    trip.shot(61881 + 2549, "attack", 0);
+    trip.shot(61881 + 2651, "engineer", "skills", /Shield ×2 below 8/);
+    trip.shot(73737 + 1800, "middle", 0);
+    return groups;
   }
   if (process.argv.includes("--reforge")) {
     const who = "pixel_pete";
@@ -397,6 +409,14 @@ async function inspect({ who, item, stage }) {
   }
   if (stage.startsWith("drake-") && selected.stagger !== (stage === "drake-fire" ? 5 : 6))
     throw Error("Wrong stagger " + selected.stagger);
+  if (["warning", "attack", "middle"].includes(stage)) {
+    const shield = get("shield-status");
+    if (
+      shield.hidden ||
+      !shield.textContent.includes(stage === "middle" ? "Wave 2 rush" : "Wave 3 rush")
+    )
+      throw Error("Missing rush warning at " + stage);
+  }
   if (stage.startsWith("recipe-")) {
     orders.querySelector(".temper").open = true;
     await paint();
@@ -456,6 +476,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "rush",
       "aim",
       "rattle",
       "reforge",

@@ -343,3 +343,74 @@ for (let tick = 1; tick <= 161; tick++) {
   assert.equal(turn.holdQuay, tick <= 160);
   assert.equal(turn.holdWinch, tick === 161);
 }
+
+{
+  const { names } = require("./crew.cjs").readCrew();
+  const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+  const rules = require("./rules.ts");
+  const { nightwings, rushWave } = rules.ward;
+  const { shieldStroke } = rules.progression;
+  const expert = { xp: { engineering: XP_TABLE[25] } };
+  const low = { charge: 7, reserve: 0 };
+  assert.equal(shieldStroke({ xp: { engineering: XP_TABLE[25] - 1 } }, low), 1);
+  assert.equal(shieldStroke(expert, low), 2);
+  assert.equal(shieldStroke(expert, { ...low, charge: 8 }), 1);
+  assert.equal(shieldStroke(expert, { ...low, reserve: 1 }), 1);
+  assert.equal(shieldStroke(undefined, low), 1);
+  for (const journeys of [0, 6, 12, 18, 24]) assert.deepEqual(nightwings(journeys), nightwings(0));
+  for (const [journeys, wave, first] of [
+    [30, 3, 2500],
+    [36, 2, 2310],
+  ]) {
+    const flight = nightwings(journeys);
+    assert.equal(rushWave(flight, 0), wave);
+    assert.equal(rushWave(flight, first + 60), 0);
+    assert.equal(flight.length, 180);
+    for (const m of flight) {
+      assert.equal(m.start + m.span, m.contact);
+      if (m.wave === wave - 1) assert(m.contact >= first && m.contact < first + 60);
+    }
+  }
+  const advance = (api, town, to) => {
+    while (town.tick < to) api.stepVoyage(town);
+  };
+  const town = native.valley(names, true);
+  town.voyage = true;
+  advance(native, town, 14488);
+  assert(native.orderWheel(town));
+  advance(native, town, 61881);
+  const save = native.packWorld(town);
+  const ordinary = native.createRuntime({
+    ...rules,
+    progression: { ...rules.progression, shieldStroke: () => 1 },
+  });
+  for (const api of [native, bundled, ordinary]) {
+    const run = api.unpackWorld(save, names);
+    assert.equal(rushWave(run.expedition.siege.flight, 0), 3);
+    advance(api, run, 61881 + 2548);
+    const resume = api.unpackWorld(api.packWorld(run), names);
+    for (const city of [run, resume]) advance(api, city, 61881 + 2620);
+    assert.equal(api.packWorld(resume), api.packWorld(run));
+    assert.equal(run.expedition.siege.spoiled, api === ordinary ? 9 : 7);
+    const old = api.unpackWorld(save, names);
+    old.expedition.siege.flight = nightwings(0);
+    const kept = api.unpackWorld(api.packWorld(old), names);
+    assert.equal(rushWave(kept.expedition.siege.flight, 0), 0);
+    advance(api, kept, 61881 + 2620);
+    assert.equal(kept.expedition.siege.spoiled, 0);
+  }
+  const clock = require("./clock.cjs").localClock(names, save, null, undefined, true);
+  assert(clock.chat("LuckyLuka_", "!gather Amber"));
+  assert(clock.chat("OatmilkOtis", "!gather Silver"));
+  for (let i = 0; i < 1929; i++) clock.step();
+  const without = native.unpackWorld(clock.snapshot(), names);
+  assert(clock.lens());
+  clock.step();
+  assert(!clock.lens());
+  for (let i = 1930; i < 2620; i++) clock.step();
+  advance(native, without, 61881 + 2620);
+  assert.equal(without.expedition.siege.spoiled, 2);
+  const paid = native.unpackWorld(clock.snapshot(), names).expedition.siege;
+  assert.equal(paid.spoiled, 0);
+  assert.equal(paid.spent, 3);
+}

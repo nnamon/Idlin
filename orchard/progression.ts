@@ -34,6 +34,19 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 }
 
 export const strokeXP = 60;
+export const surgeLevel = 25;
+export const surgeThreshold = 8;
+export function shieldStroke(
+  worker: Citizen | undefined,
+  siege: { charge: number; reserve?: number },
+) {
+  return worker &&
+    !siege.reserve &&
+    siege.charge < surgeThreshold &&
+    engineeringLevel(worker) >= surgeLevel
+    ? 2
+    : 1;
+}
 
 export function settleBasin(
   member: Citizen,
@@ -135,12 +148,15 @@ export function ledger(member: Citizen) {
     const level = levelFor(xp);
     const next = level === MAX_LEVEL ? xp + " XP" : xp + " / " + XP_TABLE[level + 1] + " XP";
     const bonus = trade === "hunting" ? damage(member) : mastery(member, trade);
-    const effect =
+    let effect =
       trade === "hunting"
         ? "+" + (bonus || 1) + " hunt damage"
         : trade === "engineering"
           ? "+" + (bonus || 1) + " s on the lift"
           : ((bonus || 1) / 10).toFixed(1) + " s faster unloading";
+    if (trade === "engineering" && level >= 10)
+      effect +=
+        " · Shield ×2 below " + surgeThreshold + (level < surgeLevel ? " at " + surgeLevel : "");
     const [name, threshold, benefit, command] = abilities[trade];
     const ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;

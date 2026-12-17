@@ -242,3 +242,29 @@ export function fitWheel(city: City) {
   expedition.siege.reserve = 0;
   expedition.siege.fitted = wardStart;
 }
+
+const waves = [2120, 2310, 2500];
+const wingSize = 60;
+
+export function nightwings(journeys: number) {
+  const visit = Math.floor(journeys / 6) + 1;
+  const rush = visit < 6 ? -1 : visit % 2 ? 1 : 2;
+  return waves.flatMap((first, wave) =>
+    Array.from({ length: wingSize }, (_, index) => {
+      const size = index % 7 === 0 ? 2 : 1;
+      const offset = wave === rush ? Math.floor((index * 50) / wingSize) : Math.floor(index * 1.72);
+      const contact = first + offset + ((index * 23) % 11);
+      const span = 325 + ((index * 19) % 96);
+      return { wave, index, size, contact, span, start: contact - span };
+    }),
+  );
+}
+
+// Read the saved schedule. An older expedition may still have three ordinary flights.
+export function rushWave(flight: { wave: number; contact: number }[], tick: number) {
+  for (const [wave, first] of waves.entries()) {
+    const last = flight[(wave + 1) * wingSize - 1];
+    if (last?.wave === wave && last.contact < first + 60 && tick <= first + 59) return wave + 1;
+  }
+  return 0;
+}

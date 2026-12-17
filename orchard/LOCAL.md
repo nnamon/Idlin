@@ -670,6 +670,10 @@ and 12 bog oak. The reserve holds 6, 9 or 12 strokes.
 From the first fitting, each shield stroke earns its worker 60 Engineering
 XP. Each unit banked on that visit earns its carrier 80 Hauling XP on
 departure, up from 3. Later upgrades increase reserve capacity only.
+At Engineering 25 a stroke gives two charges below eight shield charges
+with no reserve left. It still earns 60 XP with a flywheel. From visit six,
+watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. That wave
+lands in six seconds. Gather Amber and Silver before ordering a lens.
 
 ```json
 { "sender": "joshyboy88", "message": "!flywheel" }

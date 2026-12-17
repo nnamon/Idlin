@@ -9,6 +9,7 @@ const hudInk = {
   fuel: "M12 2Q13 7 8 11L7 7Q-1 23 13 22Q24 19 17 9L15 13Q16 6 12 2ZM10 19L13 14L14 19",
   fitting: "M7 3H17L22 12L17 21H7L2 12ZM8 12A4 4 0 1 0 16 12A4 4 0 1 0 8 12",
   gear: "M4 7L9 3Q12 7 15 3L20 7L22 13L17 14L18 21H6L7 14L2 13ZM12 8V20",
+  moth: "M12 8Q8 2 1 4L4 13L9 14L5 17L8 21L12 16L16 21L19 17L15 14L20 13L23 4Q16 2 12 8V17M12 8L9 3M12 8L15 3",
   flood: "M12 2V10M12 13V14M2 16Q5 13 9 16T16 16T23 16M2 21Q5 18 9 21T16 21T23 21",
   lift: "M3 20H21M6 20V4H18V20M9 11L12 8L15 11M12 9V16",
   crew: "M12 3A4 4 0 1 0 12 11A4 4 0 1 0 12 3M4 21Q5 13 12 13T20 21Z",
@@ -114,13 +115,13 @@ function fieldCounters(world, carried) {
   clockSlip("Alder Basin", end ? "Ended" : "Departure", end ? null : basinDeadline - world.tick);
   const { charge, capacity, workers, spoiled, spent, reserve } = world.siege;
   const shield = get("shield-status");
-  shield.hidden = !showWardCharge(world);
-  if (!shield.hidden)
-    counter(
-      "shield-status",
-      ["shield", charge + "/" + capacity, "Shield"],
-      ["crew", workers, "Tending"],
-    );
+  const rush = orchardRules.ward.rushWave(world.siege.flight, world.tick);
+  const ward = [];
+  if (showWardCharge(world))
+    ward.push(["shield", charge + "/" + capacity, "Shield"], ["crew", workers, "Tending"]);
+  if (rush) ward.push(["moth", "Wave " + rush + " rush", "Nightwings"]);
+  shield.hidden = !ward.length;
+  if (ward.length) counter("shield-status", ...ward);
   counter("tank", ["glass", wardStock(world), "Banked"]);
   const facts = end ? [["bag", world.lost + " lost"]] : [["bag", carried, "Carried"]];
   if (reserve != null) facts.push(["fitting", reserve + "/" + wheelSlots(town), "Reserve"]);
