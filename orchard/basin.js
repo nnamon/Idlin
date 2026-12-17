@@ -757,7 +757,7 @@ function stepBasin(world, town) {
     }
   }
   if (town && leaving.length) orchardRules.styles.basin(town, world.crew, leaving);
-  stepSiege(world);
+  stepSiege(world, town);
 }
 function canPush(member) {
   return !!member?.site.hp && member.wounds < 4 && ["out", "fight", "hurt"].includes(member.state);

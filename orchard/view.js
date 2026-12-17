@@ -3809,9 +3809,11 @@ function refreshOrders() {
               : "Lost on death or missed departure";
         else if (title === "Last Basin")
           entry.title = "Delivered before city spending and spoilage";
-        else if (!town.flywheel && Object.hasOwn(wheelCost, name))
-          entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
-        else if (["Pears", "Salt", "Reeds"].includes(name))
+        else if (Object.hasOwn(orchardRules.ward.nextWheel(town)?.cost ?? {}, name)) {
+          const wheel = orchardRules.ward.nextWheel(town);
+          entry.title =
+            wheel.name + " · " + wheel.cost[name] + " " + name.toLowerCase() + " needed";
+        } else if (["Pears", "Salt", "Reeds"].includes(name))
           entry.title = "Pear cordial · 3 pears, 1 salt and 2 reeds";
         else if (name === "Wool" || name === "Hemp")
           entry.title = "Laurel cloak · 4 wool and 2 hemp";

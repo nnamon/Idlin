@@ -123,7 +123,7 @@ function fieldCounters(world, carried) {
     );
   counter("tank", ["glass", wardStock(world), "Banked"]);
   const facts = end ? [["bag", world.lost + " lost"]] : [["bag", carried, "Carried"]];
-  if (reserve != null) facts.push(["fitting", reserve + "/" + wheelSlots, "Reserve"]);
+  if (reserve != null) facts.push(["fitting", reserve + "/" + wheelSlots(town), "Reserve"]);
   if (spoiled) facts.push([null, spoiled + " spoiled"]);
   if (spent) facts.push([null, spent + " spent"]);
   counter("cost", ...facts);
@@ -162,12 +162,23 @@ function fieldControls(world) {
   if (!stream && world.tick < basinDeadline) {
     if ((world.siege.lens || world.tick >= wardStart - 200) && lensAvailable(world))
       city.push(["shield", world.siege.lens ? "B Cancel" : "B +4  1 amber  2 silver"]);
-    else if (voyageMode && wheelAvailable(town))
+    else if (voyageMode && wheelAvailable(town)) {
+      const { name, cost } = orchardRules.ward.nextWheel(town);
       city.push([
         "fitting",
-        world.siege.ordered ? "Q Cancel" : "Q Flywheel  6 tin  5 quartz  4 oak",
+        world.siege.ordered
+          ? "Q Cancel"
+          : "Q " +
+            name +
+            "  " +
+            cost.Tin +
+            " tin  " +
+            cost.Quartz +
+            " quartz  " +
+            cost["Bog oak"] +
+            " oak",
       ]);
-    else if (!selected) city.push([null, playing ? "Space Pause" : "Space Play"]);
+    } else if (!selected) city.push([null, playing ? "Space Pause" : "Space Play"]);
   }
   counter("subject", ...city);
   counter("job", ...keys);

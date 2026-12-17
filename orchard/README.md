@@ -189,7 +189,9 @@ The winches can now store 29 charges instead of 25.
 In `?voyage`, on a later expedition press Q to order the glasshouse flywheel. It
 costs six tin, five quartz and four bog oak from previous trips. Press Q again
 to cancel before the last 72 seconds. By default the city keeps the goods.
-Once fitted, the wheel saves up to six surplus winch strokes per fill.
+The first wheel stores six surplus winch strokes. On later stops Q upgrades
+it to nine strokes for 12 tin, 10 quartz and 8 bog oak, then to twelve
+for 6 tin, 18 quartz and 12 bog oak. Each stop allows one purchase.
 Its quartz lights go dark as the shield calls on the reserve. The wheel
 stays aboard between expeditions and starts each stop empty.
 

@@ -80,6 +80,31 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         () => town.expedition.siege.reserve === 0 && !town.expedition.siege.spoiled,
       ),
     );
+
+    for (const [start, tier, slots] of [
+      [26208, "II", 9],
+      [38083, "III", 12],
+    ]) {
+      await advance(start - 1);
+      await advance(start);
+      assert.ok((await page.locator("#subject").textContent()).includes("Flywheel " + tier));
+      await page.keyboard.press("q");
+      await advance(start + 2180);
+      await page.evaluate(() => {
+        town.expedition.focus = [646, 352];
+        town.expedition.zoom = 4;
+        draw();
+      });
+      for (const width of [1920, 1280]) {
+        await page.setViewportSize({ width, height: (width * 9) / 16 });
+        await page.evaluate(() => draw());
+        assert.ok((await page.locator("#cost").textContent()).includes(slots + "/" + slots));
+        await page.screenshot({
+          path: "orchard/dist/wheel-" + tier + "-" + width + ".jpg",
+          quality: 95,
+        });
+      }
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

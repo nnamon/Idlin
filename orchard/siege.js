@@ -1,6 +1,5 @@
 const wardCapacity = 25;
-const wheelSlots = 6;
-const wardStart = 1930;
+const { wheelSlots, wardStart } = orchardRules.ward;
 function showWardCharge(world) {
   return world.tick >= wardStart && world.tick < 2620;
 }
@@ -159,7 +158,7 @@ function wardStroke(member, tick) {
   return (tick + member.index * 7) % wardCycle;
 }
 
-function stepSiege(world) {
+function stepSiege(world, town) {
   const { siege, tick } = world;
   if (tick < wardStart) return;
   if (tick === wardStart && siege.lens) {
@@ -172,7 +171,7 @@ function stepSiege(world) {
     siege.workers++;
     if (wardStroke(member, tick) !== 12) continue;
     if (siege.charge < siege.capacity) siege.charge++;
-    else if (siege.reserve != null && siege.reserve < wheelSlots) siege.reserve++;
+    else if (siege.reserve != null && siege.reserve < wheelSlots(town)) siege.reserve++;
   }
   if (siege.reserve != null) {
     // Milliturns keep rotation continuous as hands arrive or leave.

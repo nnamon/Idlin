@@ -193,3 +193,52 @@ export function aisle(x: number, y: number, upper: boolean): [number, number][] 
   }
   return [[x, 439]];
 }
+
+// The first wheel was saved as a flag. Keep existing checkpoints byte-identical.
+type City = {
+  flywheel?: boolean | 2 | 3;
+  stores?: Record<string, number>;
+  expedition?: { tick: number; siege: { ordered?: boolean; fitted?: number; reserve?: number } };
+};
+export const wardStart = 1930;
+export function wheelSlots(city: City) {
+  return city.flywheel ? 3 + 3 * Number(city.flywheel) : 0;
+}
+const wheels = [
+  { name: "Flywheel", tier: true, cost: { Tin: 6, Quartz: 5, "Bog oak": 4 } },
+  { name: "Flywheel II", tier: 2, cost: { Tin: 12, Quartz: 10, "Bog oak": 8 } },
+  { name: "Flywheel III", tier: 3, cost: { Tin: 6, Quartz: 18, "Bog oak": 12 } },
+] as const;
+export function nextWheel(city: City) {
+  return wheels[Number(city.flywheel || 0)];
+}
+export function wheelAvailable(city: City) {
+  const next = nextWheel(city);
+  const { expedition, stores } = city;
+  return !!(
+    next &&
+    expedition &&
+    expedition.tick < wardStart &&
+    stores &&
+    Object.entries(next.cost).every(
+      ([key, count]) => Number.isSafeInteger(stores[key]) && (stores[key] ?? 0) >= count,
+    )
+  );
+}
+export function orderWheel(city: City) {
+  if (!city.expedition || !wheelAvailable(city)) return false;
+  const { siege } = city.expedition;
+  siege.ordered = !siege.ordered;
+  return true;
+}
+export function fitWheel(city: City) {
+  const { expedition, stores } = city;
+  if (!expedition || expedition.tick !== wardStart - 1 || !expedition.siege.ordered) return;
+  expedition.siege.ordered = false;
+  const next = nextWheel(city);
+  if (!next || !stores || !wheelAvailable(city)) return;
+  for (const [key, count] of Object.entries(next.cost)) stores[key] = (stores[key] ?? 0) - count;
+  city.flywheel = next.tier;
+  expedition.siege.reserve = 0;
+  expedition.siege.fitted = wardStart;
+}

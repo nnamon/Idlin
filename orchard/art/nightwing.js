@@ -358,10 +358,17 @@ function quartzWheel(siege, clock, fraction) {
   disc(-1, -1, 2.5, 2.5, flash ? "#fff6ce" : "#b7884d");
   path("M-27 -6Q-21 -35 3 -29Q21 -26 26 -9", shade, 7);
   path("M-27 -7Q-21 -36 3 -30Q21 -27 26 -10", tin, 4);
-  for (let i = 0; i < wheelSlots; i++) {
-    const angle = (i - 2.5) * 0.423;
+  const slots = wheelSlots(town);
+  if (slots > 6) {
+    const arch = slots === 9 ? "M-19 -34Q0 -44 19 -34" : "M-35 -17A39 39 0 0 1 35 -17";
+    path(arch, shade, 6);
+    path(arch, tin, 3);
+  }
+  for (let i = 0; i < slots; i++) {
+    const angle = (i < 6 ? i - 2.5 : i - 6 - (slots - 7) / 2) * 0.423;
     pen.save();
     pen.rotate(angle);
+    if (i >= 6) pen.translate(0, -9);
     path("M-4 -30L0 -35L4 -30L2 -26H-2Z", shade);
     path("M-3 -30L0 -34L3 -30L1 -27H-2Z", i < siege.reserve ? "#8cd7ce" : "#45605f");
     path("M-3 -30L0 -34L-1 -29Z", i < siege.reserve ? "#fffbdb" : "#829990");

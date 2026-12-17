@@ -661,6 +661,9 @@ choose one permanent setting for the worn piece.
 On a later Basin stop the fixture streamer can spend six tin, five
 quartz and four bog oak from previous trips on a permanent flywheel.
 Send the same order again to cancel before the last 72 seconds.
+On later visits, use the same command to upgrade once per stop. Tier II
+costs 12 tin, 10 quartz and 8 bog oak. Tier III costs 6 tin, 18 quartz
+and 12 bog oak. The reserve holds 6, 9 or 12 strokes.
 
 ```json
 { "sender": "joshyboy88", "message": "!flywheel" }

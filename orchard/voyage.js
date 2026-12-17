@@ -65,23 +65,7 @@ function validFieldRisk(member, tick) {
   );
 }
 
-const wheelCost = { Tin: 6, Quartz: 5, "Bog oak": 4 };
-function wheelAvailable(town) {
-  return (
-    !!town.expedition &&
-    town.expedition.tick < wardStart &&
-    !town.flywheel &&
-    Object.entries(wheelCost).every(
-      ([name, count]) => Number.isSafeInteger(town.stores?.[name]) && town.stores[name] >= count,
-    )
-  );
-}
-function orderWheel(town) {
-  if (!wheelAvailable(town)) return false;
-  const siege = town.expedition.siege;
-  siege.ordered = !siege.ordered;
-  return true;
-}
+const { wheelAvailable, orderWheel } = orchardRules.ward;
 
 function fieldKitMatches(scout, owner) {
   if (scout.casualties && !scout.lostKit && loot.worn(owner).length) return false;
@@ -208,7 +192,7 @@ function validateExpedition(town, frame = false) {
     (town.flywheel
       ? Number.isInteger(field.siege.reserve) &&
         field.siege.reserve >= 0 &&
-        field.siege.reserve <= wheelSlots
+        field.siege.reserve <= wheelSlots(town)
       : field.siege.reserve == null) &&
     field.mill &&
     Array.isArray(field.sites) &&
@@ -311,15 +295,7 @@ function stepVoyage(town, arrivals) {
     if (town.expedition.tick === basinDeadline) departBasin(town);
     else {
       const field = town.expedition;
-      if (field.tick === wardStart - 1 && field.siege.ordered) {
-        if (wheelAvailable(town)) {
-          for (const [name, count] of Object.entries(wheelCost)) town.stores[name] -= count;
-          town.flywheel = true;
-          field.siege.reserve = 0;
-          field.siege.fitted = field.tick + 1;
-        }
-        field.siege.ordered = false;
-      }
+      orchardRules.ward.fitWheel(town);
       stepBasin(field, town);
     }
     updateSpotlight(town);

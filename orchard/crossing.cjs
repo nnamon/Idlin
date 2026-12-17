@@ -556,7 +556,8 @@ function contest(style, push, assistance = false, recallAt = 0) {
   const kept = unpackWorld(packWorld(ready), names);
   while (!kept.expedition && kept.tick < 32000) stepVoyage(kept);
   assert.equal(kept.expedition.siege.reserve, 0);
-  assert.equal(orderWheel(kept), false);
+  assert.ok(orderWheel(kept));
+  assert.ok(orderWheel(kept));
   assert.deepEqual(kept.stores, ready.stores);
   console.log(
     "Flywheel persisted. Spoilage",
@@ -677,4 +678,71 @@ function contest(style, push, assistance = false, recallAt = 0) {
   journey(mounted, false);
   journey(mounted, false, true);
   console.log("Opal setting, contested harvest, interrupted recovery and loss passed");
+}
+
+{
+  const roster = Array.from({ length: 14 }, (_, i) => "Demo" + (i + 1));
+  const city = valley(roster, true);
+  city.voyage = true;
+  const restore = (run) => unpackWorld(packWorld(run), roster);
+  const advance = (run, tick) => {
+    while (run.tick < tick) stepVoyage(run);
+  };
+  advance(city, 14788);
+  assert.ok(orderWheel(city));
+  for (const [start, tier, tin, quartz, oak] of [
+    [26518, 2, 12, 10, 8],
+    [38512, 3, 6, 18, 12],
+  ]) {
+    advance(city, start);
+    assert.equal(city.expedition.tick, 0);
+    const before = { ...city.stores };
+    const control = restore(city);
+    assert.ok(orderWheel(city));
+    assert.ok(orderWheel(city));
+    assert.equal(city.expedition.siege.ordered, false);
+    assert.deepEqual(city.stores, before);
+    assert.ok(orderWheel(city));
+    advance(city, start + 1929);
+    assert.deepEqual(city.stores, before);
+    const copy = restore(city);
+    const short = restore(city);
+    short.stores.Quartz = quartz - 1;
+    assert.throws(() => restore(short), /Incompatible expedition/);
+    stepVoyage(short);
+    assert.equal(short.stores.Tin, before.Tin);
+    assert.equal(short.expedition.siege.ordered, false);
+    stepVoyage(city);
+    assert.equal(city.flywheel, tier);
+    assert.equal(orderWheel(city), false);
+    assert.deepEqual(city.stores, {
+      ...before,
+      Tin: before.Tin - tin,
+      Quartz: before.Quartz - quartz,
+      "Bog oak": before["Bog oak"] - oak,
+    });
+    const full = 3 * tier + 3;
+    advance(city, start + 2180);
+    assert.equal(city.expedition.siege.reserve, full);
+    const filled = restore(city);
+    const frame = packWorld(city, true);
+    assert.equal(packWorld(unpackWorld(frame, roster, [], true), true), frame);
+    const bad = restore(city);
+    bad.expedition.siege.reserve++;
+    assert.throws(() => restore(bad), /Incompatible expedition/);
+    for (const value of [1, 2.5, 4, "3"]) {
+      bad.flywheel = value;
+      assert.throws(() => restore(bad), /Invalid flywheel/);
+    }
+    for (const run of [control, city, copy, filled]) advance(run, start + 2222);
+    assert.equal(packWorld(copy), packWorld(city));
+    assert.equal(packWorld(filled), packWorld(city));
+    assert.equal(city.expedition.siege.reserve, full - 7);
+    assert.equal(control.expedition.siege.spoiled, tier === 2 ? 1 : 0);
+    assert.equal(city.expedition.siege.spoiled, 0);
+  }
+  advance(city, 50637);
+  assert.equal(city.flywheel, 3);
+  assert.equal(city.expedition.siege.reserve, 0);
+  assert.equal(orderWheel(city), false);
 }
