@@ -57,7 +57,7 @@ function twitchInput(channel, dispatch, now) {
         : login;
     // A new chatter boards at the next landing. Never queue an order for later.
     if (dispatch({ type: "join", account, name })) return;
-    if (text.startsWith("!") && text.length <= 48) dispatch({ type: "message", account, id, text });
+    if (text.length <= 280) dispatch({ type: "message", account, id, text });
   };
 }
 

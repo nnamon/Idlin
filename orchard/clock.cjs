@@ -295,6 +295,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     },
     allows: (id, session) => sessions?.allows(id, session) ?? false,
     arrivals: () => admissions?.active() ?? [],
+    pendingName: (account) => admissions?.pendingName(account),
     arrivalName: (account) => admissions?.resolve(account),
     deliver: (label, id, apply, inspection) =>
       deliveries?.deliver(resolve(label), id, apply, inspection) ?? false,

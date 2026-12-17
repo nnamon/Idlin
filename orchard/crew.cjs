@@ -76,6 +76,10 @@ function admissions(identity, known, saved, version, capacity) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat ? arrivals[seat.index][0] : undefined;
     },
+    pendingName(id) {
+      const seat = validId(id) && seats.get(accountKey(id));
+      return seat && seat.index >= aboard ? arrivals[seat.index][1] : undefined;
+    },
     resolve(id) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat && seat.index < aboard ? arrivals[seat.index][1] : undefined;

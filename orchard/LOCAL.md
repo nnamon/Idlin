@@ -184,6 +184,46 @@ the same rules for work, combat and losses apply while away. Following
 stays on the same citizen. The adapter must stay running or keep the
 owner’s input open. Closing standard input stops the owner.
 
+### Connect a chat adapter
+
+A trusted adapter authenticates each account and handles moderation.
+Use the same account key across display name changes. For example, with
+a bound crew and its open owner:
+
+```js
+const { orderInput } = require("./input.cjs");
+const dispatch = orderInput(crew, owner, {
+  publicMessage: (event) => room.send(event),
+  privateReply: (account, result) => inbox.send(account, result),
+});
+dispatch({ type: "message", account: "local:1", id: "m1", text: "Hello" });
+dispatch({ type: "message", account: "local:1", id: "m2", text: "!help" });
+```
+
+Send the join, rename, leave and rejoin events above through the same
+function. Queued citizens can chat and ask for help. Orders wait for
+boarding and must be sent again. Dispatch returns a boolean immediately.
+A true result means the owner accepted the event. Delivery is best effort.
+
+- Public messages are `{type:"chat",name,text}` for ordinary conversation
+  and `{type:"game",text}` for successful lens and flywheel orders.
+  Render both as plain text. The owner supplies the name.
+- Lines beginning with `!` are commands. Keep the original line and
+  result private. Only send replies to the account supplied to
+  `privateReply`. A disconnected recipient or missing private channel
+  gets no fallback in the room.
+- Each callback can return a promise. Each channel admits up to 32
+  outstanding sends, then drops new output until a slot opens.
+  A delivery error leaves the order in place. Owner errors still throw.
+- Use unique message IDs of at most 64 characters. Conversation accepts
+  280 UTF-16 units per line, commands 48. Control and format characters
+  are refused. Chat has its own 128-ID window per account in memory.
+  Keep your own cursor across restarts. Conversation never enters a save
+  or replay and cannot evict an accepted order receipt.
+
+The terminal keeps its existing Tactics reply format and accepts orders
+only. The read-only Twitch adapter supplies neither output.
+
 ### Twitch chat
 
 Start with a separate save and a private data/twitch-crew.json. Replace

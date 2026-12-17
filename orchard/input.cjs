@@ -108,9 +108,46 @@ function connections(identity, saved) {
   };
 }
 
-// A trusted local adapter authenticates the account before writing a ChatEvent.
-// Account IDs and delivery history stay outside the world and broadcast frames.
-function orderInput(crew, owner, reply) {
+// Bound outstanding deliveries independently of the simulation. A missing
+// or stalled private transport must never redirect a reply to public chat.
+function channel(send, immediate = false) {
+  if (!send) return;
+  let pending = 0;
+  return (...args) => {
+    if (pending >= 32) return;
+    pending++;
+    const finish = () => {
+      pending--;
+    };
+    try {
+      const result = immediate ? send(...args) : Promise.resolve().then(() => send(...args));
+      if (typeof result?.then === "function") Promise.resolve(result).then(finish, finish);
+      else finish();
+    } catch {
+      finish();
+    }
+  };
+}
+
+/**
+ * A transport authenticates each account before dispatch. It may provide
+ * either output independently. Only privateReply receives account IDs.
+ * @typedef {{type:"message",account:string,id:string,text:string,session?:number}
+ * | {type:"join",account:string,name:string}
+ * | {type:"rename",account:string,name:string,revision:number}
+ * | {type:"leave"|"rejoin",account:string,revision:number}} ChatEvent
+ * @typedef {{type:"chat",name:string,text:string}|{type:"game",text:string}} PublicMessage
+ * @typedef {{publicMessage?:(event:PublicMessage)=>unknown,
+ * privateReply?:(account:string,result:object)=>unknown}} ChatOutput
+ * @param {ChatOutput|((account:string,result:object)=>unknown)} output
+ * @returns {(event:ChatEvent|{sender?:string,senderId?:string,message:string,session?:number})=>boolean}
+ */
+function orderInput(crew, owner, output = {}) {
+  // The terminal callback keeps its synchronous, Tactics-only reply format.
+  const terminal = typeof output === "function";
+  const reply = channel(terminal ? output : output.privateReply, terminal);
+  const publish = channel(output.publicMessage);
+  const conversation = new Map();
   const recent = new Map();
   const programs = reply && require("./runtime.cjs").programs;
   // Keep reply traffic separate from the simulation and delivery receipts.
@@ -135,7 +172,10 @@ function orderInput(crew, owner, reply) {
       );
     const accountId = Object.hasOwn(event, "type") ? event.account : event.senderId;
     if (crew.binding && !owner.allows(accountId, event.session)) return false;
-    let sender, message, deliveryId;
+    let sender,
+      message,
+      deliveryId,
+      pending = false;
     if (Object.hasOwn(event, "type")) {
       const { type, id, account, text } = event;
       if (
@@ -146,18 +186,32 @@ function orderInput(crew, owner, reply) {
         id.length > 64 ||
         typeof account !== "string" ||
         typeof text !== "string" ||
-        !text.startsWith("!") ||
-        text.length > 48
+        !text.trim() ||
+        text.length > 280 ||
+        /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text)
       )
         return false;
       sender = crew.resolve({ senderId: account }) ?? owner.arrivalName(account);
+      if (!sender && !terminal && (reply || publish)) {
+        sender = owner.pendingName(account);
+        pending = true;
+      }
       if (!sender) return false;
+      const talking = !text.startsWith("!");
+      if (talking && (!publish || text.trimStart().startsWith("!"))) return false;
+      if (!talking && text.length > 48) return false;
       // Replayed toggles would undo orders. Keep a bounded window per crew member.
-      const ids = recent.get(account) ?? new Set();
-      if (ids.has(id)) return false;
+      const history = talking ? conversation : recent;
+      const ids = history.get(account) ?? new Set();
+      if (recent.get(account)?.has(id) || conversation.get(account)?.has(id)) return false;
       ids.add(id);
       if (ids.size > limit) ids.delete(ids.values().next().value);
-      recent.set(account, ids);
+      history.set(account, ids);
+      if (talking) {
+        if (!pending && !owner.deliver(sender, id, () => true, true)) return false;
+        publish({ type: "chat", name: sender, text });
+        return true;
+      }
       deliveryId = id;
       message = text;
     } else {
@@ -167,6 +221,11 @@ function orderInput(crew, owner, reply) {
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
     const inspection = typeof message === "string" && /^!(?:rules|help)(?: |$)/.test(message);
+    const waiting = {
+      accepted: false,
+      hint: "You board at the next landing. Try !help while you wait.",
+    };
+    const city = message === "!flywheel" || message === "!lens";
     let response;
     const apply = () => {
       if (inspection) {
@@ -176,9 +235,17 @@ function orderInput(crew, owner, reply) {
           response = programs.help(message.slice(6));
           return response.accepted;
         }
+        if (pending) {
+          response = waiting;
+          return false;
+        }
         const plan = owner.inspect(sender, message.slice(7));
         response = plan || { accepted: false, hint: programs.hint(message, 0) };
         return !!plan;
+      }
+      if (pending) {
+        if (reply && allowReply(account)) response = waiting;
+        return false;
       }
       if (
         reply &&
@@ -195,13 +262,33 @@ function orderInput(crew, owner, reply) {
         }
         return accepted;
       }
-      if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
-      if (message === "!lens") return sender === crew.streamer && owner.lens();
-      return owner.chat(sender, message);
+      const streamer = crew.binding ? accountId === crew.streamerId : sender === crew.streamer;
+      const accepted = city
+        ? streamer && (message === "!lens" ? owner.lens() : owner.flywheel())
+        : owner.chat(sender, message);
+      if (!terminal && reply && allowReply(account)) {
+        response = { accepted };
+        if (!accepted)
+          response.hint =
+            city && !streamer
+              ? "Only the streamer can give that order."
+              : "Order refused. Check the command and when it can be used.";
+      }
+      return accepted;
     };
     const accepted =
-      deliveryId === undefined ? apply() : owner.deliver(sender, deliveryId, apply, inspection);
+      deliveryId === undefined || pending
+        ? apply()
+        : owner.deliver(sender, deliveryId, apply, inspection);
     if (response) reply(account, response);
+    if (accepted && city)
+      publish?.({
+        type: "game",
+        text:
+          message === "!lens"
+            ? "The streamer toggled the shield lens."
+            : "The streamer changed the flywheel order.",
+      });
     return accepted;
   };
 }

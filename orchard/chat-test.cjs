@@ -1,0 +1,161 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { tmpdir } = require("node:os");
+const { setImmediate: flush } = require("node:timers/promises");
+const { readCrew } = require("./crew.cjs");
+const { openVoyage } = require("./clock.cjs");
+const { orderInput } = require("./input.cjs");
+
+async function check(folder) {
+  const file = path.join(folder, "save");
+  const config = path.join(folder, "crew.json");
+  const citizens = readCrew().names.map((name, i) => ({ id: "local:" + i, name }));
+  const [one, two, host] = citizens.map((c) => c.id);
+  fs.writeFileSync(config, JSON.stringify({ citizens, streamer: host }));
+  const crew = readCrew(config);
+  const open = () => openVoyage(crew.names, file, undefined, crew);
+  let owner = open();
+  const room = [],
+    replies = [];
+  const transport = {
+    publicMessage: (event) => room.push(event),
+    privateReply: (account, result) => replies.push([account, result]),
+  };
+  let dispatch = orderInput(crew, owner, transport);
+  const message = (account, id, text, session) =>
+    dispatch({ type: "message", account, id, text, session, role: "streamer", display: "Spoof" });
+  owner.checkpoint();
+  const before = fs.readFileSync(file, "utf8");
+  assert(message(one, "a", "Meet me at the quay"));
+  assert(!message(one, "a", "again"));
+  for (const text of [
+    " !rules hunt",
+    "\u200b!help",
+    "hello\n!rule hunt stay",
+    "x".repeat(281),
+    "!" + "x".repeat(48),
+  ])
+    assert(!message(one, "bad", text));
+  assert(!message("stranger", "x", "hello"));
+  assert(message(two, "a", "!help hunt"));
+  assert(!message(one, "b", "!give 1 Nobody"));
+  assert(!message(two, "b", "!rule hunt bad"));
+  await flush();
+  assert.deepEqual(room.splice(0), [
+    { type: "chat", name: citizens[0].name, text: "Meet me at the quay" },
+  ]);
+  assert.deepEqual(
+    replies.map((r) => r[0]),
+    [two, one, two],
+  );
+  assert(replies[0][1].help);
+  assert.match(replies[1][1].hint, /refused/);
+  assert(replies[2][1].hint);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
+  const edit = "!rule hunt stay if ticks>137";
+  assert(message(one, "edit", edit));
+  assert(message(one, "inspect", "!rules hunt"));
+  assert(message(one, "fourth", "!help"));
+  assert(!message(one, "limit", "!help"));
+  assert(message(two, "inspect", "!rules hunt"));
+  await flush();
+  assert.match(JSON.stringify(replies.at(-3)), /ticks>137/);
+  assert.doesNotMatch(JSON.stringify(replies.at(-1)), /ticks>137/);
+  assert.doesNotMatch(owner.frame(), /ticks>137|local:|Meet me/);
+  const arrival = "local:guest";
+  assert(dispatch({ type: "join", account: arrival, name: "Iris" }));
+  assert(message(arrival, "help", "!help"));
+  assert(!message(arrival, "wait", "!trail"));
+  await flush();
+  assert.match(replies.at(-1)[1].hint, /board/);
+  assert(dispatch({ type: "rename", account: arrival, name: "Willow", revision: 1 }));
+  assert(dispatch({ type: "join", account: "local:new", name: "Iris" }));
+  assert(message(arrival, "name", "hello"));
+  assert(message("local:new", "name", "hi"));
+  assert(dispatch({ type: "leave", account: arrival, revision: 1 }));
+  assert(!message(arrival, "away", "hello"));
+  assert(dispatch({ type: "rejoin", account: arrival, revision: 2 }));
+  owner = open();
+  dispatch = orderInput(crew, owner, transport);
+  assert(!message(arrival, "stale", "hello", 1));
+  assert(!message(arrival, "stale", "!help", 1));
+  assert(message(arrival, "back", "back", 2));
+  assert(!message(one, "edit", edit));
+  assert(!message(one, "edit", "should not publish"));
+  await flush();
+  assert.deepEqual(
+    room.splice(0).map((m) => m.name),
+    ["Willow", "Iris", "Willow"],
+  );
+  while (owner.currentTick() < 4100) owner.step();
+  assert(!message(one, "lens", "!lens"));
+  assert(message(host, "lens", "!lens"));
+  await flush();
+  assert.deepEqual(room.splice(0), [
+    { type: "game", text: "The streamer toggled the shield lens." },
+  ]);
+  assert.match(replies.at(-2)[1].hint, /streamer/);
+  owner = open();
+  dispatch = orderInput(crew, owner, { publicMessage: transport.publicMessage });
+  assert(!message(host, "lens", "!lens"));
+  assert(!message(one, "unsupported", "!rules hunt"));
+  assert(message(two, "quiet", edit));
+  // Record the same two orders in a control without a reply transport.
+  const controlFile = path.join(folder, "control");
+  fs.copyFileSync(file, controlFile);
+  const control = openVoyage(crew.names, controlFile, undefined, crew);
+  const silent = orderInput(crew, control);
+  for (const [account, id] of [
+    [one, "fail"],
+    [two, "rejected"],
+  ])
+    assert(silent({ type: "message", account, id, text: "!clear hunt" }));
+  let sends = 0;
+  dispatch = orderInput(crew, owner, {
+    privateReply() {
+      throw Error("private sink closed");
+    },
+    publicMessage() {
+      sends++;
+      return new Promise(() => {});
+    },
+  });
+  assert(message(one, "fail", "!clear hunt"));
+  for (let i = 0; i < 100; i++) assert(message(two, "slow" + i, "hello"));
+  await flush();
+  assert.equal(sends, 32);
+  dispatch = orderInput(crew, owner, {
+    privateReply: async () => {
+      throw Error("unavailable");
+    },
+  });
+  assert(message(two, "rejected", "!clear hunt"));
+  await flush();
+  assert.equal(fs.readFileSync(file, "utf8"), fs.readFileSync(controlFile, "utf8"));
+  owner = open();
+  for (const account of [one, two])
+    assert.deepEqual(owner.inspect(crew.resolve({ senderId: account }), "hunt").rows, []);
+  dispatch = orderInput(crew, owner, transport);
+  let outstanding = 0;
+  const stalled = orderInput(crew, owner, () => {
+    outstanding++;
+    return new Promise(() => {});
+  });
+  for (let i = 0; i < 40; i++) {
+    if (i % 4 === 0) for (let tick = 0; tick < 10; tick++) owner.step();
+    assert(stalled({ type: "message", account: one, id: "slow-help" + i, text: "!help" }));
+    assert.equal(outstanding, Math.min(i + 1, 32));
+  }
+  const count = replies.length;
+  fs.writeFileSync(file + ".writing", "");
+  assert.throws(() => message(one, "blocked", edit), /EEXIST/);
+  await flush();
+  assert.equal(replies.length, count);
+  assert.deepEqual(room, []);
+  console.log(
+    "Chat routing, private help, session checks, streamer orders and failed delivery passed",
+  );
+}
+const folder = fs.mkdtempSync(path.join(tmpdir(), "chat-"));
+check(folder).finally(() => fs.rmSync(folder, { recursive: true, force: true }));
