@@ -161,7 +161,18 @@ for (const reverse of [false, true]) {
 }
 for (const r of [require("./rules.ts"), bundled]) {
   const p = r.programs;
-  for (const context of ["job", "work", "lift", "hunt", "bench", "make", "style", "site", "hurt"]) {
+  for (const context of [
+    "job",
+    "work",
+    "lift",
+    "haul",
+    "hunt",
+    "bench",
+    "make",
+    "style",
+    "site",
+    "hurt",
+  ]) {
     const help = p.help(context);
     assert(help.accepted);
     assert(help.example.startsWith("!rule " + context + " "));

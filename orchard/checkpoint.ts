@@ -48,7 +48,7 @@ const shapes: Record<string, Shape> = {
     turns strike stun fighting contact knock stagger divert quill rosin plume pelt seat reserved tailoring
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
-    makeRosin requestFit callHawk tow atLever cordial drinking jewelStored sealUsed skill destination
+    makeRosin requestFit callHawk tow atLever dash cordial drinking jewelStored sealUsed skill destination
     harvests castings deaths salvage`,
     {
       look: "look",

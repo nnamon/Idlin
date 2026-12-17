@@ -5,13 +5,18 @@ import { sites } from "./destinations.ts";
 import {
   braceLevel,
   braceTicks,
+  dashBonus,
+  dashExample,
+  dashLevel,
   engineeringLevel,
+  haulingLevel,
   liftDuration,
   snareLevel,
   snareTicks,
 } from "./progression.ts";
 
 const choices = {
+  haul: ["dash"],
   lift: ["brace"],
   work: ["oil", "iron", "still", "forge", "lift"],
   job: ["quay", "scout", "first", "second", "third"],
@@ -24,6 +29,7 @@ const choices = {
 };
 type Context = keyof typeof choices;
 const sensors = {
+  haul: ["ticks", "glass", "level"],
   lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
   job: ["glass", "fuel", "parts"],
@@ -161,6 +167,7 @@ export function edit(actor: Actor, order: string) {
 }
 
 const examples: Record<Context, string> = {
+  haul: dashExample,
   lift: "brace if glass>=2",
   job: "third if fuel>=1",
   work: "oil if fuel<2",
@@ -205,7 +212,13 @@ export function help(c: string) {
             ", spend 1 glass for " +
             braceTicks / 10 +
             " s more on the lift."
-          : ""),
+          : c === "haul"
+            ? " At Hauling " +
+              dashLevel +
+              ", spend 1 banked glass to run " +
+              dashBonus +
+              "% faster with a hunt drop."
+            : ""),
     example: c === "hunt" ? "!rule hunt snare if friends>=1" : example(c),
   };
 }
@@ -270,7 +283,7 @@ export function decide<C extends Context>(
 function validResult(c: Context, value: string) {
   return (
     (choices[c].includes(value) && value !== "match") ||
-    ((c === "make" || c === "lift") && value === "default") ||
+    ((c === "make" || c === "lift" || c === "haul") && value === "default") ||
     (c === "job" && ["oil", "iron", "still", "forge", "lift"].includes(value)) ||
     (c === "site" && value === "home")
   );
@@ -301,4 +314,48 @@ export function openLift(
   town.setGlass++;
   town.brace = { at: town.tick, by: operator.index };
   return duration + braceTicks;
+}
+
+type Runner = Actor & { stash: number; xp?: { hauling?: number }; dash?: number };
+
+export function haulDrop(
+  town: { tick: number; open: number; setGlass: number },
+  runner: Runner,
+  id: number,
+) {
+  const level = haulingLevel(runner);
+  const glass = runner.stash;
+  const action = decide(
+    runner,
+    "haul",
+    town.tick,
+    { ticks: town.open || 9999, level, glass },
+    () => level >= dashLevel && glass > 0,
+  );
+  applied(runner, "haul", action);
+  if (action !== "dash") return;
+  runner.stash--;
+  town.setGlass++;
+  runner.dash = id;
+}
+
+export function validateDash(
+  runner: Runner & {
+    role: number;
+    direction: number;
+    progress: number;
+    rescue?: unknown;
+    loot?: { id: number; state: string }[];
+  },
+) {
+  if (runner.dash === undefined) return;
+  if (
+    haulingLevel(runner) < dashLevel ||
+    ![5, 7].includes(runner.role) ||
+    runner.direction !== -1 ||
+    !runner.progress ||
+    runner.rescue ||
+    !runner.loot?.some((piece) => piece.id === runner.dash && piece.state === "carried")
+  )
+    throw Error("Invalid dash");
 }

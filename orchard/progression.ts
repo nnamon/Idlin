@@ -36,6 +36,14 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const dashLevel = 2;
+export const dashBonus = 25;
+export const dashExample = "dash if ticks<=150";
+
+export function haulingLevel(member: Citizen) {
+  return levelFor(member.xp?.hauling ?? 0);
+}
+
 export const braceLevel = 2;
 export const braceTicks = 30;
 
@@ -86,6 +94,12 @@ export function migrate(member: Citizen, pending = 0) {
   delete member.skill;
 }
 
+const abilities = {
+  hunting: ["Snare", snareLevel, snareTicks / 10 + " s delay", "!else hunt snare"],
+  engineering: ["Brace", braceLevel, "+" + braceTicks / 10 + " s on lift", "!else lift brace"],
+  hauling: ["Dash", dashLevel, "+" + dashBonus + "% with loot", "!rule haul " + dashExample],
+} as const;
+
 export function ledger(member: Citizen) {
   return (Object.keys(trades) as Trade[]).map((trade) => {
     const xp = member.xp?.[trade] ?? 0;
@@ -98,6 +112,15 @@ export function ledger(member: Citizen) {
         : trade === "engineering"
           ? "+" + (bonus || 1) + " s on the lift"
           : ((bonus || 1) / 10).toFixed(1) + " s faster unloading";
-    return [trades[trade] + " " + level, next, bonus ? effect : "Level 10 · " + effect];
+    const [name, threshold, benefit, command] = abilities[trade];
+    const ability =
+      name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;
+    return [
+      trades[trade] + " " + level,
+      next,
+      bonus ? effect : "Level 10 · " + effect,
+      ability,
+      command,
+    ];
   });
 }

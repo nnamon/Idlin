@@ -628,6 +628,12 @@ Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
 for the paired heron hunt and `broadcast-test.cjs --chat-events` for
 a custom condition that survives a rename.
 
+A numbered drop starts the haul decision in `programs.haulDrop`. A paid
+dash records the carried serial until the runner banks or boards the ferry.
+At tick 7768 in `dash-test.cjs`, Demo11 pays from stash and brings #11
+home at 7877. Without Dash the flood takes it at 7892. Check both returns
+with `mantle-view.cjs --dash`.
+
 The operator decides whether to brace the lift just before earning the
 opening XP. `programs.openLift` adds three seconds for one personal glass
 at Engineering 2. The city’s lifetime glass count stays put. The spend

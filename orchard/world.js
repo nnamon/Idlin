@@ -753,8 +753,11 @@ function hunt(town, pack, place) {
     for (const companion of hunters) {
       if (pack.rank) {
         const rare = loot.drop(town, companion);
-        if (rare !== undefined)
-          orchardRules.combat.award(pack, town.tick, companion.name, town.nextLoot - 1, rare);
+        if (rare !== undefined) {
+          const id = town.nextLoot - 1;
+          orchardRules.combat.award(pack, town.tick, companion.name, id, rare);
+          programs.haulDrop(town, companion, id);
+        }
         if (rare) orchardRules.spotlight.note(town, companion.name, "rare");
       }
       if (companion !== continuing?.snare)
@@ -1903,6 +1906,7 @@ function launch(town) {
   if (ferry.weighted) town.counterweight = town.governor === "installed";
   else if (secure) town.parts--;
   for (const [index, member] of crew.entries()) {
+    if (member.dash) delete member.dash;
     const lostGear = loot.lose(member, "carried");
     if (member.scrap) member.scrap = [];
     if (member.find) member.find = null;
@@ -2346,6 +2350,7 @@ function advanceTown(town, arrivals) {
       member.cordial = null;
     }
     const speed =
+      (member.dash ? 1 + progression.dashBonus / 100 : 1) *
       (laden && member.drinking ? 1.2 : 1) *
       (narrowIce ? 4.4 : onIce ? 7 : scout ? 5.2 - drag * 1.4 : role < 2 ? 4.4 : 3.1) *
       (carrying ? orchardRules.glass.ladenPace / 100 : 1) *
@@ -2456,6 +2461,7 @@ function advanceTown(town, arrivals) {
         member.load = 0;
       }
     } else if (member.progress === 0 && member.direction === -1) {
+      if (member.dash) delete member.dash;
       if (member.drinking) member.drinking = null;
       if (member.rosin && member.load) {
         const maker = town.crew.find((worker) => worker.name === member.rosin);

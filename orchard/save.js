@@ -642,6 +642,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const citizen of world.crew) {
     const pending = world.expedition?.crew[citizen.index].pendingHunting ?? 0;
     progression.migrate(citizen, pending / progression.riskXP);
+    programs.validateDash(citizen);
     if (
       (citizen.cordial != null && !roster.includes(citizen.cordial)) ||
       (citizen.drinking != null &&

@@ -96,7 +96,7 @@ function roadCounters(world, risk) {
       ["fitting", risk.scrap],
       ["gear", risk.rewards],
       ["feather", risk.quills],
-      [null, risk.finds + " jewels"],
+      [null, risk.finds + (risk.finds === 1 ? " jewel" : " jewels")],
       [null, risk.pelts + " pelts"],
     ];
     counter("cost", ...costs.filter(([, n]) => parseInt(n, 10) > 0));

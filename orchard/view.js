@@ -2776,8 +2776,9 @@ function draw() {
                                 : selected.load
                                   ? selected.load + " carried"
                                   : ""));
-    update("haul", context);
-    get("haul").hidden = !context;
+    const detail = selected.dash ? "Dash −1 glass · +" + progression.dashBonus + "%" : context;
+    update("haul", detail);
+    get("haul").hidden = !detail;
     follow.style.setProperty("--route", routeProgress * 100 + "%");
   }
   const risk = town.open && floodRisk(town);
@@ -3682,7 +3683,8 @@ function refreshOrders() {
     category.textContent = title;
     list.append(category);
     if (!items.length) items.push(["—", ""]);
-    for (const [name, quantity, piece, base] of items) {
+    for (const item of items) {
+      const [name, quantity, piece, base] = item;
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       const cargoRow = field && (title === "Carried" || title === "Banked");
@@ -3692,26 +3694,14 @@ function refreshOrders() {
         const detail = document.createElement("small");
         detail.textContent = piece;
         entry.append(name, count, detail);
-        if (name.startsWith("Hunting ") || name.startsWith("Engineering ")) {
-          const hunt = name.startsWith("Hunting ");
-          const threshold = hunt ? progression.snareLevel : progression.braceLevel;
-          const level = hunt
-            ? progression.huntingLevel(owner)
-            : progression.engineeringLevel(owner);
-          const skill = document.createElement("small");
-          skill.className = "snare";
-          skill.textContent =
-            (hunt ? "Snare" : "Brace") +
-            (level >= threshold ? " ready" : " at " + threshold) +
-            " · 1 glass · " +
-            (hunt
-              ? progression.snareTicks / 10 + " s delay"
-              : "+" + progression.braceTicks / 10 + " s on lift");
-          const command = document.createElement("code");
-          command.textContent = hunt ? "!else hunt snare" : "!else lift brace";
-          skill.append(command);
-          entry.append(skill);
-        }
+        const [, , , ability, example] = item;
+        const skill = document.createElement("small");
+        skill.className = "snare";
+        skill.textContent = ability;
+        const command = document.createElement("code");
+        command.textContent = example;
+        skill.append(command);
+        entry.append(skill);
         list.append(entry);
         continue;
       }

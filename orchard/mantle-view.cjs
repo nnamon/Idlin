@@ -60,6 +60,22 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--dash")) {
+    const who = "Demo11";
+    const control = run(12, who);
+    control.order("else hunt stay");
+    control.shot(1, "learning", "skills", /Dash at 2/);
+    control.advance(7767);
+    const trip = run(12, who, control.save());
+    trip.order("rule haul dash if ticks<=137");
+    trip.shot(7768, "drop", "skills", /Dash ready[\s\S]*!rule haul dash if ticks<=150/);
+    trip.restart();
+    trip.shot(7830, "running", 11, /#11/);
+    control.shot(7830, "ordinary", 11, /#11/);
+    control.shot(7892, "flood", null, /#11/);
+    trip.shot(7892, "safe", 11, /#11/);
+    return groups;
+  }
   if (process.argv.includes("--brace")) {
     const who = "tinytoaster",
       names = require("./crew.cjs").readCrew().names;
@@ -321,6 +337,14 @@ async function inspect({ who, item, stage }) {
         "Clipped Loot card " + stage + " " + panel.scrollHeight + "/" + panel.clientHeight,
       );
   }
+  if (who === "Demo11" && ["drop", "running", "ordinary", "safe", "flood"].includes(stage)) {
+    if (
+      get("haul").textContent.includes("Dash −1 glass · +25%") !==
+      ["drop", "running"].includes(stage)
+    )
+      throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
+    if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
+  }
   const layer = outfits.get(selected).layer;
   const copy = document.createElement("canvas");
   copy.width = layer.width;
@@ -344,9 +368,19 @@ async function run() {
   const glass = process.argv.includes("--glass");
   const style = process.argv.includes("--style");
   const prefix =
-    ["brace", "snare", "blot", "temper", "stash", "style", "glass", "make", "jewel", "court"].find(
-      (key) => process.argv.includes("--" + key),
-    ) ?? "mantle";
+    [
+      "dash",
+      "brace",
+      "snare",
+      "blot",
+      "temper",
+      "stash",
+      "style",
+      "glass",
+      "make",
+      "jewel",
+      "court",
+    ].find((key) => process.argv.includes("--" + key)) ?? "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -533,6 +567,7 @@ async function run() {
               process.argv.includes("--temper") ||
               prefix === "blot" ||
               prefix === "snare" ||
+              prefix === "dash" ||
               prefix === "brace"
             )
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });

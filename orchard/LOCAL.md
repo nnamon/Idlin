@@ -310,6 +310,7 @@ remove all eight ordered programs. Existing single orders stay in place.
 | job      | Next landing assignment                        | glass, fuel, parts          | quay, scout, first, second, third |
 | work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts          | oil, iron, still, forge, lift     |
 | lift     | Opening the lift                               | glass, level                | brace                             |
+| haul     | Picking up a numbered hunt drop                | ticks, glass, level         | dash                              |
 | hunt     | First quarry falls                             | ticks, friends, load        | stay, leave, snare                |
 | bench    | Eligible for a fitting                         | glass, held, fur            | bank, fit                         |
 | make     | After bench and freight bookings at departure  | held, orders, iron          | glass, weave                      |
@@ -338,6 +339,12 @@ plan runs.
   the lift awards XP. Use `!else lift brace` to spend even your last
   glass. If you lack the level or the glass, the next rule gets a turn.
   You can ask for the lever with `!else job quay` and `!else work lift`.
+- At Hauling 2, `!rule haul dash if ticks<=150` spends one banked glass
+  to run 25% faster with a new hunt drop when at most 15 seconds remain.
+  Here `level` is Hauling, `glass` counts your stash and `ticks` is 9999
+  before the lift opens. A full bag means no drop and no charge. Dash
+  lasts until you reach the quay or the flood takes you. The ferry still
+  costs you the drop. Use `!help haul` for the rule.
 - At Hunting 20, `!rule hunt snare if friends>=1` keeps you fighting
   alongside a companion and spends your first kill’s glass to delay
   the leader’s charge by three seconds. The rest of your rewards stay
