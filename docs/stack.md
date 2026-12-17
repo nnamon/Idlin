@@ -88,6 +88,22 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   port in an untracked `compose.override.yaml` and set `IDLIN_ORIGINS` to
   the exact browser origins, separated by commas. Include the scheme
   and any nonstandard port. Each request must match its own host.
+  The service starts the local chat page with `--chat`. The **Private chat**
+  link in `docker compose logs orchard` includes a key that changes each time
+  the service starts. Use the latest link. Keep that link and the logs off
+  stream. For another allowed origin, replace only the origin in the link.
+  The key gives full control of every test account, including the streamer.
+
+  Choose a citizen to chat or try `!help`. Click a command example to edit
+  it before sending. The Streamer button selects the original account even
+  after a rename. Join adds a citizen at the next landing. Until then the
+  account can chat and ask for help. Disconnect leaves the citizen playing.
+  Rejoin resumes control. For a trade during travel, use
+  `!give 1 Rowan` with a piece you own and the recipient’s current name.
+  Switch to the recipient and send `!accept 1`.
+  Public chat and each account’s private log keep the last 64 entries
+  in memory. Restarting clears the logs and keeps the roster and orders.
+  Running `preview.cjs` without `--chat` leaves the page disabled.
 - `server` runs the world server (`packages/server/src/main.ts`) on port 4311.
   The world is the walking city (`createCity` in `packages/sim/src/world.ts`):
   a new one starts at its first cycle's 0:00 on its deck, with nobody aboard

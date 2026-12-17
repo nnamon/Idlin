@@ -206,6 +206,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   let initial = previous;
   const data = previous == null ? null : JSON.parse(previous);
   const isCheckpoint = (value) => Array.isArray(value) || value?.$schema === 4;
+  const bindingCrew = binding;
   let identity;
   if (previous != null) {
     if (
@@ -292,6 +293,16 @@ function openClock(names, file, onError, voyage = false, binding) {
     names: [...names].sort(),
     get labels() {
       return identity?.labels.concat(admissions.labels());
+    },
+    connectionStatus: (id) => sessions?.status(id),
+    renameRevision: (id) => admissions?.revision(id),
+    rename(id, name, revision) {
+      const prior = identity && bindingCrew.resolve({ senderId: id });
+      if (!prior) return owner.rename(id, name, revision);
+      if (!identity.renameFounder(id, name, revision)) return false;
+      keysByLabel.delete(prior);
+      keysByLabel.set(name, identity.accountKey(id));
+      return true;
     },
     allows: (id, session) => sessions?.allows(id, session) ?? false,
     arrivals: () => admissions?.active() ?? [],

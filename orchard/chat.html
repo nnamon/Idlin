@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchard Lock · Local chat</title><link href="/chat.css" rel="stylesheet"><script src="/chat.js" defer></script></head>
+<body><main>
+<section class="stage"><header><h1>Orchard Lock</h1><a href="/" target="_blank" rel="noopener">Open broadcast ↗</a></header>
+<iframe src="/" title="Live voyage"></iframe></section>
+<aside>
+<header><h2>Local chat</h2><span id="count"></span></header>
+<div class="row"><select id="account" aria-label="Citizen"></select><button type="button" id="host">Streamer</button></div>
+<div class="row"><span id="status"></span><button type="button" id="leave">Disconnect</button><button type="button" id="rename">Rename</button><button type="button" id="join">＋ Join</button></div>
+<form id="change" hidden><input id="name" aria-label="Citizen name" maxlength="25" required><button type="submit" id="apply"></button><button type="button" id="cancel">Cancel</button></form>
+<section class="log"><h3>Public chat</h3><div id="room"></div></section>
+<section class="log private"><h3 id="title">Private replies</h3><div id="inbox"></div></section>
+<p id="feedback" role="status"></p>
+<div id="examples"><button type="button">!help</button><button type="button">!rules hunt</button><button type="button">!bow</button><button type="button">!give 1 </button><button type="button">!rule hunt stay if friends&gt;0</button></div>
+<form id="send"><input id="text" aria-label="Chat message" maxlength="280" placeholder="Chat or type !help" autocomplete="off" required><button type="submit">Send</button></form>
+</aside></main></body></html>

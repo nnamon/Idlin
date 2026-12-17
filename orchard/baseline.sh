@@ -21,6 +21,7 @@ node orchard/build.cjs
 node orchard/portable.cjs Idlin
 node orchard/smoke.cjs Idlin/orchard/index.html
 node orchard/broadcast-test.cjs --chat-events
+node orchard/local-chat-test.cjs
 node orchard/twitch-test.cjs Idlin/orchard
 node orchard/band-test.cjs
 if [ "${1:-}" = --portable ]; then

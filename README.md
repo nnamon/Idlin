@@ -10,6 +10,9 @@ award rolled equipment.
 For a live voyage, run `docker compose up orchard` after installing
 dependencies. Once the art finishes building, open http://localhost:4320/.
 The service creates a local crew and resumes the voyage in `data/orchard/`.
+For the account switcher, open the **Private chat** link printed by Compose.
+Keep that link private. Anyone with it can play as the streamer.
+Use the plain broadcast URL for OBS.
 Stop it with `docker compose stop orchard`.
 
 For the standalone demo, install dependencies and check for an active

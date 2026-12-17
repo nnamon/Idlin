@@ -99,6 +99,7 @@ function connections(identity, saved) {
         throw error;
       }
     },
+    status: (id) => state.get(identity.accountKey(id)),
     allows(id, session) {
       const key = identity.accountKey(id);
       if (!key) return false;

@@ -28,7 +28,7 @@ services:
       - "127.0.0.1:4320:4320"
     environment:
       IDLIN_HOST: 0.0.0.0
-    command: ["sh", "-ec", "node orchard/build.cjs && exec node orchard/preview.cjs"]
+    command: ["sh", "-ec", "node orchard/build.cjs && exec node orchard/preview.cjs --chat"]
     mem_limit: 2g
     cpus: 4
 

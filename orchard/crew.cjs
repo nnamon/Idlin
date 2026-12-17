@@ -76,6 +76,17 @@ function admissions(identity, known, saved, version, capacity) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat ? arrivals[seat.index][0] : undefined;
     },
+    revision(id) {
+      return seats.get(accountKey(id))?.revision;
+    },
+    renameFounder(prior, name) {
+      if (!validName(name)) return false;
+      const next = name.toLowerCase();
+      if (prior.toLowerCase() !== next && reserved.has(next)) return false;
+      reserved.delete(prior.toLowerCase());
+      reserved.add(next);
+      return true;
+    },
     pendingName(id) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat && seat.index >= aboard ? arrivals[seat.index][1] : undefined;
@@ -122,7 +133,7 @@ function admissions(identity, known, saved, version, capacity) {
 const broadcastCapacity = 64;
 
 // The first name becomes the permanent world key. Account IDs stay in the adapter.
-function readCrew(file, capacity = broadcastCapacity) {
+function readCrew(file, capacity = broadcastCapacity, saveRoster) {
   if (!file) {
     const lines = fs
       .readFileSync(path.join(__dirname, "../content/chat/crowd-15.txt"), "utf8")
@@ -191,6 +202,22 @@ function readCrew(file, capacity = broadcastCapacity) {
       return {
         ...identity,
         admissions: seats,
+        renameFounder(id, name, revision) {
+          if (!saveRoster || !initial.has(id)) return false;
+          const citizen = config.citizens.find((c) => c.id === id);
+          if (
+            !Number.isSafeInteger(revision) ||
+            revision <= (citizen.revision ?? 0) ||
+            !seats.renameFounder(citizen.name, name)
+          )
+            return false;
+          Object.assign(citizen, { name, revision });
+          saveRoster(config);
+          accounts.set(id, name);
+          const index = original.indexOf(initial.get(id));
+          labels[index] = [original[index], name];
+          return true;
+        },
         accountKey: (id) => initial.get(id) ?? seats.key(id),
       };
     },
