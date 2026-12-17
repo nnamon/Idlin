@@ -91,9 +91,8 @@ function schedule(maker: Maker, { berth, stairs, deckAccess }: Deck, journeyTick
 }
 
 export function createKiln(deck: Deck, journeyTicks: number) {
-  function planKiln(town: Town) {
-    town.kiln = null;
-    if (town.oil < glass.oil || town.iron < glass.iron + Number(!!town.freight?.porter)) return;
+  function candidates(town: Town) {
+    if (town.oil < glass.oil || town.iron < glass.iron + Number(!!town.freight?.porter)) return [];
     const makers = town.crew.filter(
       (member) =>
         member.preference < 0 &&
@@ -102,10 +101,11 @@ export function createKiln(deck: Deck, journeyTicks: number) {
         fitted(member) < 3,
     );
     makers.sort((first, second) => (first.castings || 0) - (second.castings || 0));
-    const maker = makers[0];
-    if (!maker) return;
+    return makers;
+  }
 
-    town.kiln = schedule(maker, deck, journeyTicks);
+  function planKiln(town: Town, maker: Maker | null | undefined = candidates(town)[0]) {
+    town.kiln = maker ? schedule(maker, deck, journeyTicks) : null;
   }
 
   function restoreKiln(crew: Maker[], record: Record<string, unknown>) {
@@ -121,7 +121,7 @@ export function createKiln(deck: Deck, journeyTicks: number) {
       throw Error("Invalid kiln job");
     return schedule(maker, deck, journeyTicks);
   }
-  return { planKiln, restoreKiln };
+  return { planKiln, candidates, restoreKiln };
 }
 export function kilnRecord({ maker }: Job) {
   return { recipe: glass.id, maker: maker.name, berth: maker.seat ?? maker.index };

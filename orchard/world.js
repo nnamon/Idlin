@@ -833,7 +833,7 @@ function soloJob(town, member) {
 }
 const journeyTicks = 430;
 const { fitted, fireKiln, spareOil, spareIron, kilnRecord, createKiln } = orchardRules.kiln;
-const { planKiln, restoreKiln } = createKiln(layout, journeyTicks);
+const { planKiln, candidates: glassHands, restoreKiln } = createKiln(layout, journeyTicks);
 function winterRun(names, boots, help, press = false) {
   const world = valley(names),
     hunter = world.crew.find((member) => member.name === "SirNapsAlot");
@@ -1269,57 +1269,137 @@ function bankGlass(town, member, amount) {
   maker.client = null;
   town.award = { notice: [member.name, `Repaid one glass to ${maker.name}`], at: town.tick };
 }
-function dressCourt(town) {
-  town.colours ??= Array(6).fill(null);
+
+function loomRoute(town, hand, side) {
+  const slots = side < 0 ? [2, 1, 0] : [3, 4, 5];
+  const slot = slots.sort(
+    (first, second) => (town.colours[first]?.at ?? 0) - (town.colours[second]?.at ?? 0),
+  )[0];
+  const across = colourPosition(slot);
+  const home = berth(hand),
+    upper = home[1] < 310;
+  const path = route([
+    home,
+    ...(upper ? [...stairs, [552, 389]] : deckAccess(home)),
+    [432 + side * 108, 401],
+    [432 + side * 88, 429],
+    [across + side * 14, 441],
+  ]);
+  const pace = upper ? 4.5 : 3.6,
+    walk = Math.ceil(path.length / pace);
+  if (walk * 2 + 88 >= journeyTicks) return null;
+
+  return {
+    slot,
+    side,
+    path,
+    pace,
+    begin: Math.min(177 + (side > 0 ? 47 : 0), journeyTicks - 89 - walk),
+  };
+}
+const loomPriority = (first, second) =>
+  (first.honours || 0) - (second.honours || 0) ||
+  Math.abs(berth(first)[0] - 432) - Math.abs(berth(second)[0] - 432);
+function loomQueue(town, preview = false) {
   const orders = town.crew
     .filter((member) => member.loomOrder && !member.loomOrder.maker)
     .sort((a, b) => a.loomOrder.at - b.loomOrder.at || a.index - b.index);
   const hands = town.crew.filter((member) =>
-    shifts.loomHand(town, member, orders.length, tradeAt(member)),
+    shifts.loomHand(
+      town,
+      member,
+      orders.length,
+      tradeAt(member),
+      preview ? gardenShift(town, member) : member.garden,
+    ),
   );
-  for (const member of town.crew) member.embroidery = null;
-  for (const side of [-1, 1]) {
-    const hand = hands
+
+  return { orders, hands };
+}
+function dressCourt(town, volunteers = []) {
+  town.colours ??= Array(6).fill(null);
+  const { orders, hands } = loomQueue(town);
+  for (const m of town.crew) m.embroidery = null;
+  const eastFirst = orders.length === 1 && volunteers.some((m) => berth(m)[0] > 432);
+  for (const side of eastFirst ? [1, -1] : [-1, 1]) {
+    const choices = hands
       .filter(
-        (member) =>
-          (berth(member)[0] - 432) * side > 0 &&
+        (m) =>
+          (berth(m)[0] - 432) * side > 0 &&
           (orders.length ||
-            (fitted(member) === 3 && !town.colours.some((flag) => flag?.name === member.name))),
+            (fitted(m) === 3 && !town.colours.some((flag) => flag?.name === m.name))),
       )
-      .sort(
-        (first, second) =>
-          (first.honours || 0) - (second.honours || 0) ||
-          Math.abs(berth(first)[0] - 432) - Math.abs(berth(second)[0] - 432),
-      )[0];
+      .sort(loomPriority);
+    const hand = (orders.length && choices.find((m) => volunteers.includes(m))) || choices[0];
     if (!hand) continue;
-    const slots = side < 0 ? [2, 1, 0] : [3, 4, 5];
-    const slot = slots.sort(
-      (first, second) => (town.colours[first]?.at ?? 0) - (town.colours[second]?.at ?? 0),
-    )[0];
-    const across = colourPosition(slot);
-    const home = berth(hand),
-      upper = home[1] < 310;
-    const path = route([
-      home,
-      ...(upper ? [...stairs, [552, 389]] : deckAccess(home)),
-      [432 + side * 108, 401],
-      [432 + side * 88, 429],
-      [across + side * 14, 441],
-    ]);
-    const pace = upper ? 4.5 : 3.6,
-      walk = Math.ceil(path.length / pace);
-    if (walk * 2 + 88 >= journeyTicks) continue;
+    const job = loomRoute(town, hand, side);
+    if (!job) continue;
     const client = orders.shift();
     if (client) client.loomOrder.maker = hand.name;
-    hand.embroidery = {
-      ...(client ? { client, kind: client.loomOrder.kind } : {}),
-      slot,
-      side,
-      path,
-      pace,
-      begin: Math.min(177 + (side > 0 ? 47 : 0), journeyTicks - 89 - walk),
-    };
+    hand.embroidery = { ...(client ? { client, kind: client.loomOrder.kind } : {}), ...job };
   }
+}
+function makeChoices(town, preview, barred = []) {
+  const { orders, hands } = loomQueue(town, preview);
+  const looms = [-1, 1].map((side) =>
+    hands
+      .filter(
+        (m) => !barred.includes(m) && (berth(m)[0] - 432) * side > 0 && loomRoute(town, m, side),
+      )
+      .sort(loomPriority),
+  );
+  return orchardRules.make.choose(
+    town,
+    orders.length,
+    preview ? glassHands(town) : [],
+    looms,
+    town.kiln?.maker,
+  );
+}
+function bookCrossing(town) {
+  const jobs = {
+    bookShops,
+    assignFreight,
+    planKiln,
+    bookMews,
+    bookGarden,
+    bookCommission,
+    dressCourt,
+    staffAnvil,
+  };
+  if (!orchardRules.make.requested(town.crew)) return shifts.book(town, jobs);
+  shifts.book(town, {
+    ...jobs,
+    planKiln(t) {
+      // Preview the jobs between the two workshops. Only the preview
+      // receives a keeper and a loan. The real booking runs after casting.
+      const preview = { ...t, kiln: null, colours: t.colours ?? Array(6).fill(null) };
+      bookMews(preview);
+      bookCommission(preview);
+      // The caster can pass a hawk or a loan to a tentative weaver.
+      // Each retry rules out at least one more hand for the loom.
+      const barred = [];
+      for (;;) {
+        const result = makeChoices(preview, true, barred);
+        planKiln(t, result.caster ?? null);
+        if (!result.weavers.length || !t.kiln) break;
+        const next = { ...t };
+        bookMews(next);
+        bookCommission(next);
+        const lost = result.weavers.filter(
+          (m) => !shifts.available(next, m, "loom", gardenShift(next, m)),
+        );
+        if (!lost.length) break;
+        barred.push(...lost);
+      }
+    },
+    dressCourt(t) {
+      // A different caster can change who tends the hawk or takes a loan.
+      t.colours ??= Array(6).fill(null);
+      dressCourt(t, makeChoices(t, false).weavers);
+    },
+  });
+  orchardRules.make.record(town);
 }
 function colourPosition(slot) {
   return 432 + (slot < 3 ? -1 : 1) * (26 + 20 * Math.abs(slot - (slot < 3 ? 2 : 3)));
@@ -2467,15 +2547,6 @@ function advanceTown(town, arrivals) {
       member.face = 1;
       member.action = "Aboard";
     }
-    shifts.book(town, {
-      bookShops,
-      assignFreight,
-      planKiln,
-      bookMews,
-      bookGarden,
-      bookCommission,
-      dressCourt,
-      staffAnvil,
-    });
+    bookCrossing(town);
   }
 }

@@ -15,7 +15,7 @@ type Shift = "freight" | "kiln" | "mews" | "garden" | "loan" | "loom" | "anvil" 
 // Only consult jobs already booked for this crossing. Later records can
 // still describe the previous crossing. The upper and lower decks separate
 // garden and mews workers from freight and the two sides of a glass loan.
-export function available(town: Jobs, member: Hand, shift: Shift) {
+export function available(town: Jobs, member: Hand, shift: Shift, garden = member.garden) {
   if (shift === "freight") return !member.settingTrip;
   if (member.booking) return false;
   if (shift === "mews" || shift === "garden") return member !== town.kiln?.maker;
@@ -31,7 +31,7 @@ export function available(town: Jobs, member: Hand, shift: Shift) {
     return false;
   // Bottling is work at the garden press during an existing shift.
   if (shift === "bottle") return !!member.garden && member !== town.freight?.smith;
-  return !member.garden && (shift === "loom" || !member.embroidery);
+  return !garden && (shift === "loom" || !member.embroidery);
 }
 
 export function canBottle(town: Jobs & { phase: string; expedition?: unknown }, member: Hand) {
@@ -43,10 +43,11 @@ export function loomHand(
   member: Hand,
   pending: number,
   trade: "iron" | "oil" | null,
+  garden = member.garden,
 ) {
   // A sole smith can weave a paid order when the forge has no work.
   return (
-    available(town, member, "loom") &&
+    available(town, member, "loom", garden) &&
     (!trade || (town.crew.length === 1 && pending > 0 && (!town.iron || town.parts >= 3)))
   );
 }

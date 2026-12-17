@@ -1,5 +1,9 @@
 # Tactics
 
+For Orchard Lock chat commands, see [Ordered Tactics](../orchard/LOCAL.md#ordered-tactics).
+That section lists the sensors and actions available at each decision,
+including requests for kiln and loom shifts.
+
 Tactics is the language every actor in Idlin is programmed in: adventurers and
 monsters alike. A program is a short, ordered list of rules. Each time its actor
 has nothing left to do, the rules are read from the top, and the first one whose

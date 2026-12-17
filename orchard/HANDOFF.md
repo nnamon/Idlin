@@ -519,6 +519,13 @@ until the ferry passenger reaches the quay.
 Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.
 
 **Ordered Tactics.** See [chat examples](LOCAL.md#ordered-tactics).
+At departure, `bookCrossing` previews the mews and glass loan before
+choosing the caster. If that choice shifts either job to a tentative
+weaver, the weaver can try a later row, including glass. Each retry
+excludes another weaver from the preview. The loom uses the actual
+bookings once the caster, keeper and loan are settled. Resume uses
+the saved jobs. `make-test.cjs` covers both conflicts at tick 8222.
+
 The citizen owns the rows, fallback and latest decision for each context.
 Pass the owner into stepBasin for voyage decisions. The scout keeps no
 second copy. The checkpoint reader validates programs before play and

@@ -8,6 +8,7 @@ const choices = {
   job: ["quay", "scout", "first", "second", "third"],
   hunt: ["stay", "leave"],
   bench: ["fit", "bank"],
+  make: ["glass", "weave"],
   site: sites.map((s) => s.id),
   hurt: ["return", "resume"],
 };
@@ -17,6 +18,7 @@ const sensors = {
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
+  make: ["held", "orders", "iron"],
   site: ["ticks", "saved", "wounds"],
   hurt: ["hp", "friends", "ticks"],
 } as const;
@@ -178,6 +180,7 @@ export function decide<C extends Context>(
 function validResult(c: Context, value: string) {
   return (
     choices[c].includes(value) ||
+    (c === "make" && value === "default") ||
     (c === "job" && ["oil", "iron", "still", "forge", "lift"].includes(value)) ||
     (c === "site" && value === "home")
   );

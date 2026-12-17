@@ -46,7 +46,12 @@ function check(rules) {
     ["commission", "maker", ["loom", "anvil"]],
   ]) {
     const other = { ...town, [job]: { [role]: hand } };
-    for (const shift of blocked) assert(!available(other, hand, shift), `${job} ${role} ${shift}`);
+    for (const shift of ["kiln", "mews", "garden", "loan", "loom", "anvil"])
+      assert.equal(
+        available(other, hand, shift),
+        !blocked.includes(shift),
+        `${job} ${role} ${shift}`,
+      );
     hand.garden = true;
     assert(!canBottle(other, hand));
     delete hand.garden;

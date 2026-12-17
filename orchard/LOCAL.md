@@ -247,7 +247,7 @@ send a hunter home with 15 seconds or less to spare, even in a group.
 100 ticks left, the hunter now stays. `!set hunt 2 180` changes the time
 threshold on the second line. `!remove hunt 1` deletes the group rule.
 Use `!clear hunt` to restore the previous hunt plan or `!clear all` to
-remove all six ordered programs. Existing single orders stay in place.
+remove all seven ordered programs. Existing single orders stay in place.
 
 | Decision | When it runs                                   | Read                 | Choose                            |
 | -------- | ---------------------------------------------- | -------------------- | --------------------------------- |
@@ -255,6 +255,7 @@ remove all six ordered programs. Existing single orders stay in place.
 | work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts   | oil, iron, still, forge, lift     |
 | hunt     | First quarry falls                             | ticks, friends, load | stay, leave                       |
 | bench    | Eligible for a fitting                         | glass, held, fur     | bank, fit                         |
+| make     | After bench and freight bookings at departure  | held, orders, iron   | glass, weave                      |
 | site     | Leaving for the Basin or starting another trip | ticks, saved, wounds | site ID                           |
 | hurt     | Recovering from a hit in the Basin             | hp, friends, ticks   | return, resume                    |
 
@@ -277,6 +278,26 @@ plan runs.
   Load is cargo before the first kill pays out. Ticks run at ten per
   second. Held counts fitted glass, and fur is the mantle material rank.
   `!rule bench bank if glass<2` holds off fitting until you have a spare.
+- `!rule make weave if orders>0` asks for a paid loom shift.
+  Add `!rule make glass if held<3` to try the kiln if you miss the loom.
+  Orders counts paid garments still waiting for a weaver. Iron is the
+  city's stock after reserving freight. These values are read when the
+  crew boards, even if a Basin stop comes before work starts. Editing a
+  rule after booking leaves the job in place until the next crossing.
+  The kiln needs two oil and one iron. You must prefer quay work, have
+  fewer than three glass fittings and be free of bench, freight and press
+  reservations. Fewest previous castings wins, then crew order.
+  The loom takes the oldest orders first, breaking ties by client seat.
+  You need time to walk there, sew and return. Bench, freight, garden,
+  mews and glass loan work rule you out. The regular oil and iron hands
+  keep their posts, except a lone smith when the forge has no work.
+  The east loom normally starts 47 ticks after the west loom. A long
+  walk back can bring either start forward.
+  Volunteers come first at each shop. The west loom goes first when
+  both sides volunteer for one order. On each side, fewer honours wins,
+  then the nearer berth, then crew order. A lost place lets the next
+  legal row run. `!rules make` shows the winning row and actual job.
+  A result of `default` means you took neither paid weaving nor casting.
 - `!rule site silver if ticks>900` and `!else site iron` try Silver while
   there is time. Empty sites and trips that cannot fit before departure
   are skipped. Use a lowercase site name with hyphens, such as `bog-oak`

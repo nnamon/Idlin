@@ -10,6 +10,7 @@ export * as freight from "./freight.ts";
 export * as jewels from "./jewels.ts";
 export * as kiln from "./kiln.ts";
 export * as loot from "./loot.ts";
+export * as make from "./make.ts";
 export * as occupations from "./occupations.ts";
 export * as population from "./population.ts";
 export * as programs from "./programs.ts";

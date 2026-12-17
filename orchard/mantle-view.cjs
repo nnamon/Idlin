@@ -6,7 +6,7 @@ const { tmpdir } = require("node:os");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
-function samples(load, court, jewel) {
+function samples(load, court, jewel, make) {
   const groups = [];
   const r = load("runtime");
   function run(size, name, save) {
@@ -51,6 +51,10 @@ function samples(load, court, jewel) {
       state: () => r.unpackWorld(owner.snapshot(), names),
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
+  }
+  if (make) {
+    require("./make-view.cjs")(run, r);
+    return groups;
   }
   if (jewel) {
     require("./jewel-view.cjs")(run, r);
@@ -181,13 +185,16 @@ async function inspect({ who, item, stage }) {
     pose: copy.toDataURL(),
     portrait: get("likeness").toDataURL(),
     card: orders.innerText,
+    activity: get("activity").innerText,
+    hints: [...orders.querySelectorAll("[title]")].map((n) => n.title),
     box: [b.left, b.top, b.width, b.height],
   };
 }
 async function run() {
   const court = process.argv.includes("--court");
   const jewel = process.argv.includes("--jewel");
-  const prefix = jewel ? "jewel" : court ? "court" : "mantle";
+  const make = process.argv.includes("--make");
+  const prefix = make ? "make" : jewel ? "jewel" : court ? "court" : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -197,7 +204,8 @@ async function run() {
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
     const errors = [];
     const beforeConversion = new Map();
-    for (const { names, shots, start, labels } of samples(load, court, jewel)) {
+    const controls = new Map();
+    for (const { names, shots, start, labels } of samples(load, court, jewel, make)) {
       if (
         jewel &&
         process.argv.includes("--layers") &&
@@ -286,6 +294,32 @@ async function run() {
               }),
             );
             assert.equal(a.card, b.card, stage);
+            if (make) {
+              assert.equal(a.activity, b.activity, stage);
+              assert.deepEqual(a.hints, b.hints, stage);
+              if (stage.endsWith("rename-kit")) assert(a.hints.includes("Woven by Reed"));
+              const key = stage.replace(/^control-/, "") + width;
+              if (/^(held-|late-edit)/.test(key)) {
+                const evidence = [frame, a.card, a.activity, a.pose, a.portrait];
+                if (stage.startsWith("control-")) controls.set(key, evidence);
+                else assert.deepEqual(evidence, controls.get(key), stage);
+              }
+              const privateText =
+                /"plans"|"(?:applied|context)"\s*:|(?:weave|glass) if |orders[<>=]|held[<>=]|iron[<>=]|volunteer/i;
+              assert.doesNotMatch(frame, privateText);
+              for (const viewer of [live, replay])
+                assert.doesNotMatch(
+                  await viewer.evaluate(
+                    () =>
+                      document.body.innerText +
+                      " " +
+                      [...document.querySelectorAll("[title],[aria-label]")]
+                        .flatMap((el) => [el.title, el.getAttribute("aria-label")])
+                        .join(" "),
+                  ),
+                  privateText,
+                );
+            }
             if (stage === (jewel ? "layers" : "upgrade-before") || stage === "both")
               beforeConversion.set(width, a);
             if (stage === "legacy") {

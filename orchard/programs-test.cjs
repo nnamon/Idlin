@@ -282,9 +282,24 @@ try {
   assert.ok(!first.send({ ...msg, id: "foreign", account: "unknown" }));
   assert.ok(!first.owner.snapshot().includes("ticks>137"));
   assert.deepEqual(reports.splice(0), [["local:3", { accepted: true }]]);
+  assert.ok(
+    first.send({ ...msg, id: "make", account: "local:5", text: "!rule make weave if orders>0" }),
+  );
+  assert.deepEqual(reports.splice(0), [["local:5", { accepted: true }]]);
+  assert.ok(!first.owner.snapshot().includes("orders>0"));
   first.owner.stop();
   citizens[3].name = "Elder";
+  citizens[5].name = "Beech";
   const second = open();
+  assert.ok(second.send({ ...msg, id: "maker", account: "local:5", text: "!rules make" }));
+  assert.ok(second.send({ ...msg, id: "peer", account: "local:6", text: "!rules make" }));
+  assert.deepEqual(
+    reports.splice(0).map(([key, plan]) => [key, plan.rows]),
+    [
+      ["local:5", ["weave if orders>0"]],
+      ["local:6", []],
+    ],
+  );
   assert.ok(!second.send(msg));
   assert.ok(second.send({ ...msg, id: "inspect", text: "!rules hunt" }));
   assert.ok(second.send({ ...msg, id: "other", account: "local:4", text: "!rules hunt" }));
