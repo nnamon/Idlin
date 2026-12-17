@@ -2,9 +2,17 @@ import { syscall } from "../packages/sim/src/syscalls.ts";
 import { compileTactics } from "../packages/sim/src/tactics.ts";
 import { MEMORY_SLOTS, type Program, runDecision } from "../packages/sim/src/vm.ts";
 import { sites } from "./destinations.ts";
-import { snareLevel, snareTicks } from "./progression.ts";
+import {
+  braceLevel,
+  braceTicks,
+  engineeringLevel,
+  liftDuration,
+  snareLevel,
+  snareTicks,
+} from "./progression.ts";
 
 const choices = {
+  lift: ["brace"],
   work: ["oil", "iron", "still", "forge", "lift"],
   job: ["quay", "scout", "first", "second", "third"],
   hunt: ["stay", "leave", "snare"],
@@ -16,6 +24,7 @@ const choices = {
 };
 type Context = keyof typeof choices;
 const sensors = {
+  lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
@@ -152,6 +161,7 @@ export function edit(actor: Actor, order: string) {
 }
 
 const examples: Record<Context, string> = {
+  lift: "brace if glass>=2",
   job: "third if fuel>=1",
   work: "oil if fuel<2",
   hunt: "leave if ticks<=150",
@@ -189,7 +199,13 @@ export function help(c: string) {
           " spends 1 glass to delay a charge " +
           snareTicks / 10 +
           " s."
-        : ""),
+        : c === "lift"
+          ? " At Engineering " +
+            braceLevel +
+            ", spend 1 glass for " +
+            braceTicks / 10 +
+            " s more on the lift."
+          : ""),
     example: c === "hunt" ? "!rule hunt snare if friends>=1" : example(c),
   };
 }
@@ -254,7 +270,7 @@ export function decide<C extends Context>(
 function validResult(c: Context, value: string) {
   return (
     (choices[c].includes(value) && value !== "match") ||
-    (c === "make" && value === "default") ||
+    ((c === "make" || c === "lift") && value === "default") ||
     (c === "job" && ["oil", "iron", "still", "forge", "lift"].includes(value)) ||
     (c === "site" && value === "home")
   );
@@ -262,4 +278,27 @@ function validResult(c: Context, value: string) {
 export function applied(actor: Actor, c: Context, action: string) {
   const last = actor.plans?.find((p) => p.context === c)?.last;
   if (last) last.applied = action;
+}
+
+export function openLift(
+  town: { tick: number; glass: number; setGlass: number; brace?: { by: number; at: number } },
+  operator: Actor & { index: number; stash: number; xp?: { engineering?: number } },
+  solo: boolean,
+) {
+  const level = engineeringLevel(operator);
+  const glass = operator.stash;
+  const duration = liftDuration(operator, solo, town.glass);
+  const action = decide(
+    operator,
+    "lift",
+    town.tick,
+    { glass, level },
+    () => level >= braceLevel && glass > 0,
+  );
+  applied(operator, "lift", action);
+  if (action !== "brace") return duration;
+  operator.stash--;
+  town.setGlass++;
+  town.brace = { at: town.tick, by: operator.index };
+  return duration + braceTicks;
 }

@@ -628,6 +628,13 @@ Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
 for the paired heron hunt and `broadcast-test.cjs --chat-events` for
 a custom condition that survives a rename.
 
+The operator decides whether to brace the lift just before earning the
+opening XP. `programs.openLift` adds three seconds for one personal glass
+at Engineering 2. The city’s lifetime glass count stays put. The spend
+goes into `setGlass` and the three-second `brace` receipt stays visible alongside `award`. Check `brace-test.cjs`
+and `mantle-view.cjs --brace` at tick 76479. The extra time lets
+Ravenclaw_Rae and zzz_jen bring back pieces #90 and #91.
+
 Guard XP lands before the hunt decision. At Hunting 20 the first
 eligible snare row in crew order reserves the pack’s only snare.
 That hunter stays and pays with the first glass before it enters

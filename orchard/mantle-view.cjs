@@ -60,6 +60,34 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--brace")) {
+    const who = "tinytoaster",
+      names = require("./crew.cjs").readCrew().names;
+    const control = run(names, who);
+    control.shot(1, "learning", "skills", /Brace at 2/);
+    control.advance(76478);
+    const collision = control.state();
+    Object.assign(collision.crew[14], {
+      direction: -1,
+      progress: 1,
+      load: 1,
+      creditor: collision.crew[0].name,
+    });
+    collision.crew[0].client = collision.crew[14].name;
+    const repayment = run(names, who, r.packWorld(collision));
+    repayment.order("else lift brace");
+    repayment.shot(76479, "repaid", "skills", /Brace ready/);
+    const trip = run(names, who, control.save());
+    trip.order("rule lift brace if glass>=2");
+    trip.restart();
+    control.shot(76479, "ordinary", "skills", /Brace ready/);
+    trip.shot(76479, "braced", "skills", /Brace ready/);
+    trip.restart();
+    trip.shot(76499, "paid", "skills", /Brace ready/);
+    trip.shot(76509, "brace-ended", "skills", /Brace ready/);
+
+    return groups;
+  }
   if (process.argv.includes("--snare")) {
     const who = "xXxKittyKatxXx";
     const group = require("./crew.cjs").readCrew().names;
@@ -227,6 +255,16 @@ async function inspect({ who, item, stage }) {
   toggleOrders(true);
   if (item === "skills") {
     orders.querySelector('[aria-label="Show skills"]').click();
+    const credit = get("brace").textContent;
+    if (credit !== (["braced", "paid", "repaid"].includes(stage) ? who + "−1Brace +3 s" : ""))
+      throw Error("Wrong lift credit " + credit);
+    if (
+      stage === "repaid" &&
+      (!get("job").textContent.includes("LuckyLuka_") ||
+        !get("subject").textContent.includes("zzz_jen"))
+    )
+      throw Error("Missing repayment " + get("job").textContent);
+    if (document.body.innerText.includes("glass>=2")) throw Error("Private lift rule visible");
     const receipt = get("snare0").textContent;
     const seconds = { unlocked: 3, sluice: 3, held: 1, last: 1 }[stage];
     if (seconds ? receipt !== who + "−1Snare " + seconds + " s" : receipt)
@@ -306,8 +344,8 @@ async function run() {
   const glass = process.argv.includes("--glass");
   const style = process.argv.includes("--style");
   const prefix =
-    ["snare", "blot", "temper", "stash", "style", "glass", "make", "jewel", "court"].find((key) =>
-      process.argv.includes("--" + key),
+    ["brace", "snare", "blot", "temper", "stash", "style", "glass", "make", "jewel", "court"].find(
+      (key) => process.argv.includes("--" + key),
     ) ?? "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
@@ -491,7 +529,12 @@ async function run() {
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
             assert.ok(await live.locator("#save-status").isHidden(), stage + " disconnected");
             const file = "orchard/dist/" + prefix + "-" + stage + "-" + width + ".jpg";
-            if (process.argv.includes("--temper") || prefix === "blot" || prefix === "snare")
+            if (
+              process.argv.includes("--temper") ||
+              prefix === "blot" ||
+              prefix === "snare" ||
+              prefix === "brace"
+            )
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });
             const pixels = await live.screenshot({ path: file, quality: 95 });
             if (stage === "restart")

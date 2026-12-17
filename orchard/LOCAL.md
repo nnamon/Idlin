@@ -309,6 +309,7 @@ remove all eight ordered programs. Existing single orders stay in place.
 | -------- | ---------------------------------------------- | --------------------------- | --------------------------------- |
 | job      | Next landing assignment                        | glass, fuel, parts          | quay, scout, first, second, third |
 | work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts          | oil, iron, still, forge, lift     |
+| lift     | Opening the lift                               | glass, level                | brace                             |
 | hunt     | First quarry falls                             | ticks, friends, load        | stay, leave, snare                |
 | bench    | Eligible for a fitting                         | glass, held, fur            | bank, fit                         |
 | make     | After bench and freight bookings at departure  | held, orders, iron          | glass, weave                      |
@@ -331,6 +332,12 @@ plan runs.
   `!else job quay` and `!rule work forge if parts<2`
   request the forge when parts run low. If someone has claimed it,
   the next eligible rule gets a turn.
+- At Engineering 2, `!rule lift brace if glass>=2` spends one of your
+  banked glass to keep the crossing open for three extra seconds. Only
+  the operator can pay. Here `level` is your Engineering level before
+  the lift awards XP. Use `!else lift brace` to spend even your last
+  glass. If you lack the level or the glass, the next rule gets a turn.
+  You can ask for the lever with `!else job quay` and `!else work lift`.
 - At Hunting 20, `!rule hunt snare if friends>=1` keeps you fighting
   alongside a companion and spends your first kill’s glass to delay
   the leader’s charge by three seconds. The rest of your rewards stay

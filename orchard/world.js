@@ -2061,6 +2061,7 @@ function stepTown(town, arrivals) {
 }
 function advanceTown(town, arrivals) {
   town.tick++;
+  if (town.brace && town.tick - town.brace.at >= progression.braceTicks) delete town.brace;
   if (town.phase === "travel") {
     for (const member of town.crew) deckWork(town, member);
     if (++town.travel >= journeyTicks) {
@@ -2441,10 +2442,7 @@ function advanceTown(town, arrivals) {
             town.packs = newPacks(regionIndex(town), town.journeys);
           town.packs[0].waiting = false;
           town.earlyIce = null;
-          town.open = town.duration =
-            (solo ? 700 : 470) +
-            10 * progression.mastery(member, "engineering") +
-            Math.min(90, Math.floor(town.glass / 3) * 20);
+          town.open = town.duration = programs.openLift(town, member, solo);
           town.raises++;
           town.notice = [name, "Started the lift", "lift"];
           if (solo && member.preference >= 0) {

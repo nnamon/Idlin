@@ -36,6 +36,21 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const braceLevel = 2;
+export const braceTicks = 30;
+
+export function engineeringLevel(member: Citizen) {
+  return levelFor(member.xp?.engineering ?? 0);
+}
+
+export function liftDuration(operator: Citizen, solo: boolean, glass: number) {
+  return (
+    (solo ? 700 : 470) +
+    10 * mastery(operator, "engineering") +
+    Math.min(90, Math.floor(glass / 3) * 20)
+  );
+}
+
 export const snareLevel = 20;
 export const snareTicks = 30;
 export const guardXP = 4500;

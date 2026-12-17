@@ -549,6 +549,17 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   loot.validate(world, frame);
   orchardRules.jewels.bind(world);
   orchardRules.spotlight.validate(world, frame);
+  const brace = world.brace;
+  if (
+    brace !== undefined &&
+    (!Number.isSafeInteger(brace?.at) ||
+      brace.at < 1 ||
+      brace.at > world.tick ||
+      world.tick - brace.at >= progression.braceTicks ||
+      !Number.isSafeInteger(brace.by) ||
+      !world.crew[brace.by])
+  )
+    throw Error("Invalid brace receipt");
   if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);
   const field = world.expedition;
   if (field)

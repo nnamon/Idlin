@@ -23,6 +23,7 @@ const shapes: Record<string, Shape> = {
       post: "post",
       ferry: "ferry",
       award: "award",
+      brace: "brace",
       boar: "boar",
       balm: "values",
       colours: "colour[]",
@@ -137,6 +138,7 @@ const shapes: Record<string, Shape> = {
     delivered: "values",
   }),
   ferry: shape("slide previous secured lost weighted duration returning", { riders: "owner[]" }),
+  brace: shape("at by"),
   award: shape("at", { notice: "notice" }),
   boar: shape("otter health started next hit rush breakAt hitSide side impact fall previousSide", {
     contacts: "contact[]",

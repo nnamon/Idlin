@@ -1315,9 +1315,17 @@ function gait(member, work, trip, laden, scale, fraction) {
     // At the bank the load has already changed. Begin the unloading hold
     // on the same foot even when the viewer missed the inbound walk.
     const banking = !work && !trip && member.role >= 5 && member.progress === 0 && member.hold;
+    // Plant the operator's feet as the load goes into the lift.
+    const lifting =
+      !work &&
+      !trip &&
+      member.role === 4 &&
+      member.hold &&
+      town.open === town.duration &&
+      town.open > 0;
     const start = batch
       ? seed + (member.walk - strideDistance) / strideLength
-      : !banking && step?.tick === town.tick - 1
+      : !banking && !lifting && step?.tick === town.tick - 1
         ? step.end
         : seed;
     const prior = step;
@@ -2774,6 +2782,14 @@ function draw() {
   }
   const risk = town.open && floodRisk(town);
   roadCounters(town, risk);
+  if (town.brace)
+    counter(
+      "brace",
+      [null, citizenLabel(town.crew[town.brace.by].name)],
+      ["glass", "−1"],
+      [null, "Brace +" + progression.braceTicks / 10 + " s"],
+    );
+  else if (get("brace").firstChild) counter("brace");
   for (const place of [0, 2]) {
     const pack = town.packs[place];
     const left = pack?.entry + progression.snareTicks - town.tick;
@@ -3676,18 +3692,23 @@ function refreshOrders() {
         const detail = document.createElement("small");
         detail.textContent = piece;
         entry.append(name, count, detail);
-        if (name.startsWith("Hunting ")) {
+        if (name.startsWith("Hunting ") || name.startsWith("Engineering ")) {
+          const hunt = name.startsWith("Hunting ");
+          const threshold = hunt ? progression.snareLevel : progression.braceLevel;
+          const level = hunt
+            ? progression.huntingLevel(owner)
+            : progression.engineeringLevel(owner);
           const skill = document.createElement("small");
           skill.className = "snare";
           skill.textContent =
-            (progression.huntingLevel(owner) >= progression.snareLevel
-              ? "Snare ready"
-              : "Snare at " + progression.snareLevel) +
+            (hunt ? "Snare" : "Brace") +
+            (level >= threshold ? " ready" : " at " + threshold) +
             " · 1 glass · " +
-            progression.snareTicks / 10 +
-            " s delay";
+            (hunt
+              ? progression.snareTicks / 10 + " s delay"
+              : "+" + progression.braceTicks / 10 + " s on lift");
           const command = document.createElement("code");
-          command.textContent = "!else hunt snare";
+          command.textContent = hunt ? "!else hunt snare" : "!else lift brace";
           skill.append(command);
           entry.append(skill);
         }
