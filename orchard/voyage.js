@@ -68,6 +68,23 @@ function validFieldRisk(member, tick) {
 const { wheelAvailable, orderWheel } = orchardRules.ward;
 
 function fieldKitMatches(scout, owner) {
+  if (
+    scout.hoisted !== undefined &&
+    (scout.wounds !== 4 ||
+      !["hurt", "back"].includes(scout.state) ||
+      !loot
+        .worn(owner)
+        .some(
+          (p) =>
+            p.id === scout.hoisted &&
+            p.item.base === "padded_coat" &&
+            p.item.level >= 10 &&
+            p.item.rarity === "magic" &&
+            p.item.lines.length === 1 &&
+            !p.plain,
+        ))
+  )
+    return false;
   if (scout.casualties && !scout.lostKit && loot.worn(owner).length) return false;
   const expectedItems = scout.lostKit ? [] : loot.worn(owner);
   const pieces = scout.loot ?? [];

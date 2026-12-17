@@ -172,6 +172,7 @@ function lifePips(node, member) {
 }
 
 function fieldTag(m, world) {
+  if (m.hoisted) return "Hoist torn · #" + m.hoisted;
   switch (m.state) {
     case "fight":
       return "Fighting";
@@ -3413,6 +3414,8 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "hoist")
+    note("Basin · Tears on a lethal hit. Return with 1 HP. Pursuit can still kill.");
   if (piece.item.unique === "rattle")
     note("Draw trail charges. Finish as the target for a second rare roll for everyone fighting.");
   if (piece.item.unique === "blot")
@@ -3579,6 +3582,27 @@ function showRewards(ledger, pieces, aboard) {
       if (stream) choice.textContent += " · " + price;
     });
     if (menu.childElementCount > 1) row.append(menu);
+    const rigs = loot.hoists(piece);
+    if (rigs.length) {
+      const rig = document.createElement("details");
+      rig.className = "craft hoist";
+      rig.name = "craft";
+      const summary = document.createElement("summary");
+      const { glass, Hemp, Wool } = rigs[0].cost;
+      const price = glass + " glass + " + Hemp + " Hemp + " + Wool + " Wool";
+      summary.textContent = "Hoist · " + price;
+      rig.append(summary, "Survive one lethal Basin hit and retreat.");
+      for (const [index, r] of rigs.entries())
+        craft(
+          rig,
+          r.command,
+          "Rig line " + (index + 1),
+          price,
+          "Keep " + r.keep + (r.lose ? " · Lose " + r.lose : ""),
+          selected.stash >= glass && town.stores?.Hemp >= Hemp && town.stores?.Wool >= Wool,
+        );
+      row.append(rig);
+    }
     const recipes = loot.reforging(piece, town.stores);
     if (recipes.length) {
       const forge = document.createElement("details");

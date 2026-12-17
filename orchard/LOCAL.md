@@ -489,6 +489,17 @@ Numbers in parentheses show your glass and the city's stock. Send `!else site co
 to seek Copper in the Basin. Chat spends immediately. The local card
 asks you to confirm. The same locks apply as for Temper. Send `!help reforge` for the prices.
 
+During travel, rig a stored level 10 or higher magic padded coat with
+`!hoist 43 keep 1`. Replace 43 with its number and choose the line to keep.
+The other line is lost. Hoist costs 3 personal glass, 4 city Hemp and 2 city
+Wool. The same locks apply as for Temper. Loot shows both choices before
+you pay. Send `!help hoist` for the recipe.
+
+Wear Hoist into the Basin. On a fifth wound it tears back to a magic coat
+with the same number and the line you kept. You turn home with 1 HP even
+if you chose Push. Another blow or missing departure still costs your gear.
+You can rig the coat again during travel.
+
 ### Hunt loot and crafted clothing
 
 Press I and open Loot to read a piece’s number and modifiers. The local

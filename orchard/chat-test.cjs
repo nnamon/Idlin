@@ -62,6 +62,12 @@ async function check(folder) {
   );
   assert.equal(replies.at(-2)[1].example, "!reforge 1 1 fire");
   assert.match(replies.at(-1)[1].hint, /!help reforge/);
+  assert(message(host, "rig-help", "!help hoist"));
+  assert(!message(host, "rig", "!hoist 43 keep 1"));
+  await flush();
+  assert.equal(replies.at(-2)[0], host);
+  assert.equal(replies.at(-2)[1].example, "!hoist 43 keep 1");
+  assert.match(replies.at(-1)[1].hint, /!help hoist/);
   assert.equal(room.length, 0);
   assert.equal(fs.readFileSync(file, "utf8"), before);
   const edit = "!rule hunt stay if ticks>137";

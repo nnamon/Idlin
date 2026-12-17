@@ -61,6 +61,31 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--hoist")) {
+    for (const rig of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
+      trip.advance(21548);
+      if (rig) {
+        trip.shot(21548, "recipe", 43, /!hoist 43 keep 1.*Lose.*!hoist 43 keep 2/s);
+        trip.order("hoist 43 keep 1");
+        trip.shot(21549, "rigged", 43, /Hoist.*lethal/s);
+      }
+      trip.order("wear 43");
+      const start = rig ? 26265 : 26208;
+      trip.advance(start);
+      trip.order("gather Opal");
+      trip.order("bow");
+      trip.advance(start + 1);
+      trip.order("push");
+      if (rig) {
+        trip.shot(26901, "rescue", 0);
+        trip.restart();
+        trip.shot(27000, "returning", 0);
+        trip.shot(27411, "aboard", 0);
+      } else trip.shot(26840, "fallen", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--dredger")) {
     const trip = run(require("./crew.cjs").readCrew().names, "quietkoala");
     trip.advance(36000);
@@ -430,6 +455,11 @@ async function inspect({ who, item, stage }) {
     const end = lost.parentElement.getBoundingClientRect().bottom;
     ledger.scrollTop += Math.max(0, Math.ceil(end - ledger.getBoundingClientRect().bottom));
   }
+  if (stage === "recipe") {
+    const rig = orders.querySelector(".hoist");
+    rig.open = true;
+    if (rig.querySelector("button")) throw Error("Public Hoist control");
+  }
   if (stage === "forge-menu") {
     const forge = orders.querySelector(".reforge");
     forge.open = true;
@@ -515,6 +545,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "hoist",
       "dredger",
       "pack",
       "rush",
@@ -540,6 +571,15 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
+    if (prefix === "hoist")
+      await require("./stash-view.cjs").controls(
+        browser,
+        folder,
+        load("runtime"),
+        false,
+        false,
+        true,
+      );
     if (prefix === "reforge")
       await require("./stash-view.cjs").controls(browser, folder, load("runtime"), false, true);
     if (process.argv.includes("--stash") || process.argv.includes("--temper"))
@@ -712,6 +752,12 @@ async function run() {
               ),
             );
             assert.doesNotMatch(a.card, /undefined/);
+            if (prefix === "hoist") {
+              assert.equal(a.activity, b.activity);
+              if (["rescue", "returning"].includes(stage))
+                assert.match(a.activity, /Hoist torn · #43/);
+              if (stage === "fallen") assert.match(a.activity, /Fallen/);
+            }
             if (pattern) assert.match(a.card, pattern);
             if (!court && stage === "donor") assert.doesNotMatch(a.card, /mantle/i);
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
@@ -722,6 +768,7 @@ async function run() {
               prefix === "blot" ||
               prefix === "snare" ||
               prefix === "rattle" ||
+              prefix === "hoist" ||
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "brace"

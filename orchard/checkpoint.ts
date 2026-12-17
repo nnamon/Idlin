@@ -160,7 +160,7 @@ const shapes: Record<string, Shape> = {
   scout: shape(
     `name index identity rosin tusk otterFang mantle plume collarOnly style returnLength recovery
     unloading push pendingHunting casualties lostJewel fell millOrder milled recall priorRun run priorDeck deckAt
-    state delay beat saved bundle wounds madderEarned retreatRule`,
+    state delay beat saved bundle wounds madderEarned retreatRule hoisted`,
     {
       look: "look",
       originalLook: "look",

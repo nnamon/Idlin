@@ -637,6 +637,12 @@ The Loot card and chat both call `loot.reforging`. The owner checks the
 current material balance when the order arrives. See `reforge-test.cjs`
 and `mantle-view.cjs --reforge` for pixel_pete’s first coat at Calder.
 
+Hoist changes a stored magic padded coat in place. The field scout and owner
+share the numbered piece, so tearing it on the fifth wound changes both
+views. The optional scout field `hoisted` names the torn coat until the
+scout returns, falls or misses departure. It drives the Followed card only.
+Run `hoist-test.cjs` and `mantle-view.cjs --hoist` for #43 on the Opal road.
+
 A numbered drop starts the haul decision in `programs.haulDrop`. A paid
 dash records the carried serial until the runner banks or boards the ferry.
 At tick 7768 in `dash-test.cjs`, Demo11 pays from stash and brings #11

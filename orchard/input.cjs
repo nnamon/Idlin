@@ -234,13 +234,19 @@ function orderInput(crew, owner, output = {}) {
         if (message.length > 48) return false;
         if (message === "!help" || message.startsWith("!help ")) {
           response =
-            message === "!help reforge"
+            message === "!help hoist"
               ? {
                   accepted: true,
-                  help: "Change a stored resistance during travel. Spend 1 personal glass and 2 city materials. Fire uses Copper, cold uses River glass and lightning uses Lead.",
-                  example: "!reforge 1 1 fire",
+                  help: "Rig a stored Lv 10+ magic padded coat during travel. Keep one line. Spend 3 glass, 4 city Hemp and 2 Wool to survive one lethal Basin hit.",
+                  example: "!hoist 43 keep 1",
                 }
-              : programs.help(message.slice(6));
+              : message === "!help reforge"
+                ? {
+                    accepted: true,
+                    help: "Change a stored resistance during travel. Spend 1 personal glass and 2 city materials. Fire uses Copper, cold uses River glass and lightning uses Lead.",
+                    example: "!reforge 1 1 fire",
+                  }
+                : programs.help(message.slice(6));
           return response.accepted;
         }
         if (pending) {
@@ -280,9 +286,11 @@ function orderInput(crew, owner, output = {}) {
           response.hint =
             city && !streamer
               ? "Only the streamer can give that order."
-              : /^!reforge(?: |$)/.test(message)
-                ? "Check the stored piece, resistance line and stock during travel. Try !help reforge."
-                : "Order refused. Check the command and when it can be used.";
+              : /^!hoist(?: |$)/.test(message)
+                ? "Check the stored coat, line and stock during travel. Try !help hoist."
+                : /^!reforge(?: |$)/.test(message)
+                  ? "Check the stored piece, resistance line and stock during travel. Try !help reforge."
+                  : "Order refused. Check the command and when it can be used.";
       }
       return accepted;
     };

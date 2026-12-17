@@ -342,6 +342,7 @@ function resetBasin(world, journeys = 0) {
     member.casualties = member.pendingHunting = 0;
     member.fell = member.lostJewel = null;
     delete member.retreatRule;
+    delete member.hoisted;
     delete member.lastRecovery;
     delete member.lostKit;
     member.millOrder = false;
@@ -549,17 +550,28 @@ function stepBasin(world, town) {
       target.wounds++;
       target.state = "hurt";
       if (target.wounds >= 5) {
-        target.state = "fallen";
-        if (target.lastRecovery?.hurt) delete target.lastRecovery;
-        target.casualties++;
-        target.lostJewel ??= target.jewel?.kind ?? null;
-        target.lostKit ??= loseFieldKit(target);
-        target.push = false;
-        target.nextSite = null;
-        target.recall = true;
-        world.lost += target.bundle;
-        target.bundle = 0;
-        target.fell = world.tick;
+        const serial = loot.tearHoist(target);
+        if (serial) {
+          target.hoisted = serial;
+          target.wounds = 4;
+          target.push = false;
+          target.nextSite = null;
+          target.recall = true;
+          delete target.lastRecovery;
+        } else {
+          delete target.hoisted;
+          target.state = "fallen";
+          if (target.lastRecovery?.hurt) delete target.lastRecovery;
+          target.casualties++;
+          target.lostJewel ??= target.jewel?.kind ?? null;
+          target.lostKit ??= loseFieldKit(target);
+          target.push = false;
+          target.nextSite = null;
+          target.recall = true;
+          world.lost += target.bundle;
+          target.bundle = 0;
+          target.fell = world.tick;
+        }
       }
       target.beat = 0;
     }
@@ -600,6 +612,7 @@ function stepBasin(world, town) {
     if (world.tick === basinDeadline) {
       world.lost += member.bundle;
       member.bundle = 0;
+      delete member.hoisted;
       member.state = member.run ? "stranded" : "home";
       if (member.run) member.lostKit ??= loseFieldKit(member);
       continue;
@@ -712,6 +725,7 @@ function stepBasin(world, town) {
           member.state = "out";
           continue;
         }
+        delete member.hoisted;
         world.banked += member.bundle;
         if (member.lastRecovery?.hurt) delete member.lastRecovery;
         member.returnLength = null;

@@ -26,7 +26,14 @@ module.exports = (run, r) => {
   full.shot(34947, "reserve-new", p.loot.at(-1).id, /Bag 6\/6 · Stash 12\/12/);
 };
 
-module.exports.controls = async (browser, folder, r, temper = false, reforge = false) => {
+module.exports.controls = async (
+  browser,
+  folder,
+  r,
+  temper = false,
+  reforge = false,
+  hoist = false,
+) => {
   const path = require("node:path");
   const t = r.valley(names, true);
   t.voyage = true;
@@ -35,7 +42,7 @@ module.exports.controls = async (browser, folder, r, temper = false, reforge = f
     r.programs.edit(pete, "else site copper");
     r.programs.edit(pete, "else bench bank");
   }
-  while (t.tick < (reforge ? 6550 : 31982)) r.stepVoyage(t);
+  while (t.tick < (hoist ? 21548 : reforge ? 6550 : 31982)) r.stepVoyage(t);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
@@ -46,18 +53,40 @@ module.exports.controls = async (browser, folder, r, temper = false, reforge = f
   );
   await page.goto("http://orchard.test/index.html?voyage");
   await page.waitForFunction(() => window.built);
-  await page.evaluate(() => {
-    selected = town.crew.find((m) => m.name === "pixel_pete");
+  await page.evaluate((hoist) => {
+    selected = town.crew.find((m) => m.name === (hoist ? "dunkmaster3000" : "pixel_pete"));
     draw();
     toggleOrders(true);
     orders.querySelector('[aria-label="Inspect loot"]').click();
     for (
       let i = 0;
-      i < selected.loot.length && !orders.querySelector("small").textContent.startsWith("#1 ");
+      i < selected.loot.length &&
+      !orders.querySelector("small").textContent.startsWith(hoist ? "#43 " : "#1 ");
       i++
     )
       orders.querySelector('[aria-label="Next item"]').click();
-  });
+  }, hoist);
+  if (hoist) {
+    await page.locator(".hoist summary").click({ timeout: 3000 });
+    await page.locator(".hoist button").first().click({ timeout: 3000 });
+    if (!(await page.evaluate(() => town.stores.Hemp === 16 && selected.stash === 4)))
+      throw Error("Early charge");
+    await page.locator("#orders").screenshot({ path: "orchard/dist/hoist-confirm.png" });
+    await page
+      .getByRole("button", { name: "Spend 3 glass + 4 Hemp + 2 Wool?", exact: true })
+      .click({ timeout: 3000 });
+    await page.waitForFunction(
+      () =>
+        selected.loot.find((p) => p.id === 43).item.unique === "hoist" &&
+        town.stores.Hemp === 12 &&
+        town.stores.Wool === 12 &&
+        selected.stash === 1,
+      null,
+      { timeout: 3000 },
+    );
+    await page.close();
+    return;
+  }
   if (reforge) {
     await page.locator(".reforge summary").click({ timeout: 4000 });
     if (!(await page.locator(".reforge button").last().isDisabled()))

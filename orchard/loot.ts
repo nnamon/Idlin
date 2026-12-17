@@ -227,6 +227,8 @@ function huntItem(item: Item) {
   if (item.rarity === "unique") {
     if (item.level < uniqueLevel) return false;
     if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
+    if (item.unique === "hoist")
+      return item.base === "padded_coat" && allowed.has(item.lines[0]!.line);
     if (item.unique !== "blot") return false;
   }
   const base = baseOf(item.base)!;
@@ -559,6 +561,61 @@ export function temper(town: Town & { setGlass: number }, member: Customer, comm
   delete piece.plain;
   piece.item = recipe.item;
   return true;
+}
+
+const rigging = { glass: 3, Hemp: 4, Wool: 2 };
+export function hoists(piece: Piece) {
+  const { item } = piece;
+  if (
+    piece.state !== "stored" ||
+    piece.offer ||
+    !isRolled(item) ||
+    item.rarity !== "magic" ||
+    item.base !== "padded_coat" ||
+    item.level < uniqueLevel
+  )
+    return [];
+  return item.lines.map((line, i) => ({
+    command: "hoist " + piece.id + " keep " + (i + 1),
+    keep: rollText(line),
+    lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
+    cost: rigging,
+    item: { ...item, rarity: "unique", unique: "hoist", lines: [line] } as Item,
+  }));
+}
+export function hoist(
+  town: Town & { stores?: Record<string, number>; setGlass: number },
+  member: Customer,
+  command: string,
+) {
+  const match = /^hoist ([1-9][0-9]*) keep [12]$/.exec(command);
+  if (!match || glass.locked(town, member)) return false;
+  const piece = member.loot?.find((p) => p.id === Number(match[1]));
+  if (!piece) return false;
+  const recipe = hoists(piece).find((r) => r.command === command);
+  const { stores } = town;
+  if (
+    !recipe ||
+    !stores ||
+    !(member.stash >= rigging.glass && stores.Hemp! >= rigging.Hemp && stores.Wool! >= rigging.Wool)
+  )
+    return false;
+  member.stash -= rigging.glass;
+  town.setGlass += rigging.glass;
+  stores.Hemp! -= rigging.Hemp;
+  stores.Wool! -= rigging.Wool;
+  delete piece.plain;
+  piece.item = recipe.item;
+  return true;
+}
+
+export function tearHoist(scout: { loot?: Piece[] }) {
+  const coat = scout.loot?.find(
+    (p) => p.state === "worn" && isRolled(p.item) && p.item.unique === "hoist",
+  );
+  if (!coat || !isRolled(coat.item)) return;
+  coat.item = { ...coat.item, rarity: "magic", unique: "" };
+  return coat.id;
 }
 
 const reforgeMaterials = { fire: "Copper", cold: "River glass", lightning: "Lead" };
