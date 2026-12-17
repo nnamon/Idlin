@@ -701,6 +701,10 @@ watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
 land in the first six seconds of the attack. Gather Amber and Silver early
 so the streamer can order a lens before the shield goes up.
 
+At Hauling 30, send `!recall` while bringing a load back to walk at full
+speed instead of 85%. You keep the load and stay aboard after delivery.
+Ordering another site ends the speed bonus. Queues still apply.
+
 With more than 20 citizens, **Wave 1 · both banks** means some of the west
 flight will hit midway through the opening rush. Send `!recall` while
 there's still time to reach a winch. Anyone who stays out can keep hauling,

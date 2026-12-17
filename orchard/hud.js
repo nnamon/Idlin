@@ -274,7 +274,8 @@ function roadTag(action) {
 function actionGlyph(tag) {
   if (/^(Fighting|Incoming|Hit|Targeted|Staggered|Wounded|Hunting|Fallen|Fleeing)/.test(tag))
     return "fight";
-  if (/^(Rule|Wound|Recalled|Rerouting|Returning|Site empty|Changing)/.test(tag)) return "back";
+  if (/^(Rule|Wound|Fast recall|Recalled|Rerouting|Returning|Site empty|Changing)/.test(tag))
+    return "back";
   if (/^(Deliver|Hauling|Banked|Carrying|Gathering|Collecting)/.test(tag)) return "delivery";
   if (/^(Flood|Lost|Left behind)/.test(tag)) return "flood";
   if (/^(Queued|Wait|Need)/.test(tag)) return "time";

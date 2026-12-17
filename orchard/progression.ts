@@ -62,6 +62,19 @@ export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
 export const packLevel = 25;
+export const recallLevel = 30;
+export function fastRecall(
+  owner: Citizen | undefined,
+  runner: { recall?: boolean; bundle: number; state: string },
+) {
+  return (
+    runner.state === "back" &&
+    !!runner.recall &&
+    runner.bundle > 0 &&
+    !!owner &&
+    haulingLevel(owner) >= recallLevel
+  );
+}
 export const dashLevel = 2;
 export const dashBonus = 25;
 export const dashExample = "dash if ticks<=150";
@@ -154,12 +167,14 @@ export function ledger(member: Citizen) {
         ? "+" + (bonus || 1) + " hunt damage"
         : trade === "engineering"
           ? "+" + (bonus || 1) + " s on the lift"
-          : ((bonus || 1) / 10).toFixed(1) + " s faster unloading";
+          : "Unload −" + ((bonus || 1) / 10).toFixed(1) + " s";
     if (trade === "engineering" && level >= 10)
       effect +=
         " · Shield ×2 below " + surgeThreshold + (level < surgeLevel ? " at " + surgeLevel : "");
     if (trade === "hauling" && level >= 10)
       effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;
+    if (trade === "hauling" && level >= packLevel)
+      effect += level >= recallLevel ? " · !recall full pace" : " · Recall at " + recallLevel;
     const [name, threshold, benefit, command] = abilities[trade];
     const ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;

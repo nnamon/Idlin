@@ -723,7 +723,9 @@ function stepBasin(world, town) {
     } else if (member.state === "back") {
       member.returnLength ??= member.run;
       if (member.run <= site.road.length) member.pickup = null;
-      member.run = Math.max(0, member.run - (member.bundle ? basinPace * 0.85 : basinPace));
+      const loaded =
+        member.bundle && !orchardRules.progression.fastRecall(town?.crew[member.index], member);
+      member.run = Math.max(0, member.run - (loaded ? basinPace * 0.85 : basinPace));
       if (member.run === 0) {
         if (
           member.millOrder &&

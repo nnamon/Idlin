@@ -18,6 +18,14 @@ for (let level = 1; level <= 99; level++) {
   );
 }
 for (const api of [rules, browser]) {
+  const loaded = { state: "back", recall: true, bundle: 15 };
+  const veteran = { xp: { hauling: XP_TABLE[30] } };
+  assert(!api.fastRecall({ xp: { hauling: XP_TABLE[30] - 1 } }, loaded));
+  assert(api.fastRecall(veteran, loaded));
+  assert.match(api.ledger(veteran)[2][2], /!recall full pace/);
+  for (const change of [{ recall: false }, { state: "out" }, { bundle: 0 }])
+    assert(!api.fastRecall(veteran, { ...loaded, ...change }));
+  assert(!api.fastRecall(undefined, loaded));
   const capped = { xp: { hauling: MAX_XP - 1, engineering: MAX_XP - 1 } };
   api.settleBasin(capped, { saved: 1, pendingHunting: 0 }, true);
   api.award(capped, "engineering", api.strokeXP);

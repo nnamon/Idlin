@@ -128,6 +128,21 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(56966, "pack-bank", 86, /Bag 6\/6 · Stash 1\/12/);
     return groups;
   }
+  if (process.argv.includes("--recall")) {
+    const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const trip = run(names, "Demo41");
+    for (const at of [15351, 28663, 41957]) {
+      trip.advance(at);
+      trip.flywheel();
+    }
+    trip.shot(95355, "recall-skill", "skills", /!recall full pace/);
+    trip.shot(97407, "recall-ready", 0);
+    trip.order("recall");
+    trip.restart();
+    trip.shot(97557, "recall-fast", 0);
+    trip.shot(97969, "recall-shield", 0);
+    return groups;
+  }
   if (process.argv.includes("--flank")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
@@ -627,6 +642,7 @@ async function run() {
       "rush",
       "opening",
       "flank",
+      "recall",
       "aim",
       "rattle",
       "reforge",
@@ -830,6 +846,17 @@ async function run() {
               ),
             );
             assert.doesNotMatch(a.card, /undefined/);
+            if (prefix === "recall" && stage !== "recall-skill") {
+              assert.equal(a.activity, b.activity);
+              assert.equal(
+                a.activity,
+                {
+                  "recall-ready": "Delivering",
+                  "recall-fast": "Fast recall",
+                  "recall-shield": "Shield",
+                }[stage],
+              );
+            }
             if (prefix === "returns") {
               assert.equal(a.activity, b.activity);
               assert.equal(a.activity, stage === "queued" ? "Queued" : "Shield");
@@ -856,6 +883,7 @@ async function run() {
               prefix === "dash" ||
               prefix === "opening" ||
               prefix === "flank" ||
+              prefix === "recall" ||
               prefix === "brace"
             )
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });

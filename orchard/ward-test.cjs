@@ -550,8 +550,10 @@ for (let tick = 1; tick <= 161; tick++) {
   const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
   const town = native.valley(names, true);
   town.voyage = true;
+  let loaded;
   for (let visits = 0; visits < 9; ) {
     native.stepVoyage(town);
+    if (town.tick === 97407) loaded = native.packWorld(town);
     if (town.expedition?.tick !== 1) continue;
     visits++;
     if (visits >= 2 && visits <= 4) assert(native.orderWheel(town));
@@ -559,6 +561,43 @@ for (let tick = 1; tick <= 161; tick++) {
   const advance = (api, t, tick) => {
     while (t.expedition.tick < tick) api.stepVoyage(t);
   };
+  // A loaded runner can still reach a winch before the final strike.
+  const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+  assert(loaded);
+  for (const api of [native, bundled]) {
+    for (const qualified of [false, true]) {
+      const run = api.unpackWorld(loaded, names);
+      const scout = run.expedition.crew[40],
+        owner = run.crew[40];
+      assert.equal(scout.bundle, 15);
+      const saved = scout.saved,
+        xp = owner.xp.engineering;
+      owner.xp.hauling = XP_TABLE[30] - Number(!qualified);
+      assert(api.fieldCommand(run.expedition, scout.name, "recall", run));
+      advance(api, run, 2200);
+      const resume = api.unpackWorld(api.packWorld(run), names);
+      const reroute = api.unpackWorld(api.packWorld(run), names);
+      const destination = reroute.expedition.sites.find((site) => site.stock);
+      assert(
+        api.fieldCommand(
+          reroute.expedition,
+          scout.name,
+          "gather " + destination.name.toLowerCase(),
+          reroute,
+        ),
+      );
+      const runner = reroute.expedition.crew[40],
+        prior = runner.run;
+      api.stepVoyage(reroute);
+      assert.equal(runner.run, prior - api.basinPace * 0.85);
+      while (scout.bundle && run.expedition.tick < 2650) api.stepVoyage(run);
+      assert.equal(run.tick, qualified ? 97900 : 97987);
+      assert.equal(scout.saved, saved + 15);
+      for (const t of [run, resume]) advance(api, t, 2650);
+      assert.equal(api.packWorld(run), api.packWorld(resume));
+      assert.equal(owner.xp.engineering > xp, qualified);
+    }
+  }
   advance(native, town, 1750);
   const save = native.packWorld(town);
   for (const api of [native, bundled]) {
