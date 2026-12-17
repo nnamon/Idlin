@@ -583,6 +583,11 @@ At the top of a tier, three glass buys the first value of the next tier
 if the item's level allows it. A level 10 charm can go from +2 fire
 (T6) to +4 (T5). A level 2 charm stops at +2.
 
+At Engineering 30, add `silver` when crossing a tier to get its highest
+roll. For example, `!temper 44 1 silver` takes +2 fire to +6 instead of
++4. It spends three of your glass and four each of the city's Silver
+and Salt. Send `!help temper` for the prices.
+
 Take the item out of the shipboard stash first. You can't temper an
 offered item, during a Basin trip, or while booked for work or a loan.
 The improvement stays on the item when you give it away.

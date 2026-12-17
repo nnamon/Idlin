@@ -188,6 +188,12 @@ async function check(folder) {
     ["Willow", "Iris", "Willow"],
   );
   while (owner.currentTick() < 4100) owner.step();
+  assert(message(host, "temper-help", "!help temper"));
+  assert(!message(host, "temper-silver", "!temper 44 1 silver"));
+  await flush();
+  assert.equal(replies.at(-2)[0], host);
+  assert.equal(replies.at(-2)[1].example, "!temper 44 1 silver");
+  assert.match(replies.at(-1)[1].hint, /!help temper/);
   const pete = citizens.find((c) => c.name === "pixel_pete").id;
   const saved = fs.readFileSync(file, "utf8");
   const snapshot = owner.snapshot();

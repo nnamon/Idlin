@@ -3572,6 +3572,19 @@ function showRewards(ledger, pieces, aboard) {
         selected.stash >= recipe.cost,
       );
       if (stream) choice.textContent += " · " + price;
+      const silver = loot.tempering(piece, i + 1, selected);
+      if (!silver) return;
+      const materials = loot.silverCost + " Silver + " + loot.silverCost + " Salt";
+      const fee = price + " + " + materials;
+      const option = craft(
+        menu,
+        "temper " + piece.id + " " + (i + 1) + " silver",
+        "Silver · Line " + (i + 1),
+        fee,
+        silver.before + " → " + silver.after + " · " + (stream ? materials : fee),
+        selected.stash >= silver.cost && loot.silverReady(town.stores),
+      );
+      if (stream) option.textContent += " · " + price;
     });
     if (menu.childElementCount > 1) row.append(menu);
     const rigs = loot.hoists(piece);

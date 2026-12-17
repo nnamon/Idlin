@@ -34,6 +34,7 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 }
 
 export const strokeXP = 60;
+export const silverLevel = 30;
 export const surgeLevel = 25;
 export const surgeThreshold = 8;
 export function shieldStroke(
@@ -171,6 +172,8 @@ export function ledger(member: Citizen) {
     if (trade === "engineering" && level >= 10)
       effect +=
         " · Shield ×2 below " + surgeThreshold + (level < surgeLevel ? " at " + surgeLevel : "");
+    if (trade === "engineering" && level >= silverLevel)
+      effect = "+" + bonus + " s lift · Shield ×2 <" + surgeThreshold + " · !help temper";
     if (trade === "hauling" && level >= 10)
       effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;
     if (trade === "hauling" && level >= packLevel)

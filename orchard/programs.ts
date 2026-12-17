@@ -191,11 +191,17 @@ function example(c: Context) {
 }
 
 export function help(c: string) {
+  if (c === "temper")
+    return {
+      accepted: true,
+      help: "Stored gear during travel. Spend 1 glass for +1 or 3 for the next tier. At Engineering 30 add silver to a tier step for its max roll. Costs 4 Silver and 4 Salt extra.",
+      example: "!temper 44 1 silver",
+    };
   if (!c)
     return {
       accepted: true,
       help:
-        "Find gear with !bag and !item N. Recipes in !help reforge and !help hoist. Try !help style. Decisions are " +
+        "Find gear with !bag and !item N. Recipes in !help temper, !help reforge and !help hoist. Try !help style. Decisions are " +
         decisions +
         ".",
       example: example("style"),

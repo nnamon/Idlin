@@ -329,7 +329,9 @@ function orderInput(crew, owner, output = {}) {
                 ? "Check the stored coat, line and stock during travel. Try !help hoist."
                 : /^!reforge(?: |$)/.test(message)
                   ? "Check the stored piece, resistance line and stock during travel. Try !help reforge."
-                  : "Order refused. Check the command and when it can be used.";
+                  : /^!temper(?: |$)/.test(message)
+                    ? "Check the stored line, tier and stock during travel. Try !help temper."
+                    : "Order refused. Check the command and when it can be used.";
       }
       return accepted;
     };

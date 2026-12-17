@@ -84,9 +84,42 @@ function check(rules) {
   const before = owner().stash;
   const upgrade = "temper 44 1";
   assert(!rules.loot.temper(t, { ...owner(), stash: 2 }, upgrade));
+  const silver = upgrade + " silver";
+  const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+  const veteran = { ...owner(), xp: { engineering: XP_TABLE[30] } };
+  const stock = { Silver: 4, Salt: 4 };
+  const trial = { ...t, stores: stock };
+  const check = JSON.stringify([trial.stores, veteran, t.setGlass]);
+  for (const member of [
+    { ...veteran, stash: 2 },
+    { ...veteran, xp: { engineering: XP_TABLE[30] - 1 } },
+    { ...veteran, booking: {} },
+  ])
+    assert(!rules.loot.temper(trial, member, silver));
+  for (const stores of [undefined, {}, { ...stock, Silver: 3 }, { ...stock, Salt: 3 }]) {
+    const prior = JSON.stringify(stores);
+    assert(!rules.loot.temper({ ...trial, stores }, veteran, silver));
+    assert.equal(JSON.stringify(stores), prior);
+  }
+  assert.equal(JSON.stringify([trial.stores, veteran, trial.setGlass]), check);
+  const original = r.packWorld(t);
+  owner().xp.engineering = XP_TABLE[30];
+  t.stores.Silver = 4;
+  t.stores.Salt = 4;
+  const set = t.setGlass;
+  assert(order(silver));
+  assert.equal(owner().stash, before - 3);
+  assert.equal(t.setGlass, set + 3);
+  assert.equal(t.stores.Silver, 0);
+  assert.equal(t.stores.Salt, 0);
+  assert.deepEqual(piece(44).item.lines, [{ line: "fire", tier: 5, value: 6 }]);
+  const result = r.packWorld(t);
+  assert.equal(r.packWorld(r.unpackWorld(result, names)), result);
+  t = r.unpackWorld(original, names);
   assert(order(upgrade));
   assert.equal(owner().stash, before - 3);
   assert.deepEqual(piece(44).item.lines, [{ line: "fire", tier: 5, value: 4 }]);
+  assert(!rules.loot.tempering(piece(44), 1, veteran));
   const save = r.packWorld(t);
   assert.equal(r.packWorld(r.unpackWorld(save, names)), save);
   return start;

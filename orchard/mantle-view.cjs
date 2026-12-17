@@ -337,6 +337,33 @@ function samples(load, court, jewel, make, glass) {
     require("./blot-view.cjs")(run, r);
     return groups;
   }
+  if (process.argv.includes("--silver")) {
+    const names = require("./crew.cjs").readCrew().names;
+    for (const silver of [false, true]) {
+      const trip = run(names, "joshyboy88");
+      for (const tick of [14489, 26223, 37974]) {
+        trip.advance(tick);
+        trip.flywheel();
+      }
+      trip.advance(99951);
+      if (silver) {
+        trip.shot(99951, "silver-skills", "skills", /!help temper/);
+        trip.shot(
+          99951,
+          "recipe-silver",
+          44,
+          /!temper 44 1.*\+4 T5.*!temper 44 1 silver.*\+6 T5.*4 Silver.*4 Salt/s,
+        );
+      }
+      trip.order("temper 44 1" + (silver ? " silver" : ""));
+      trip.restart();
+      trip.advance(99952);
+      trip.order("wear 44");
+      for (let i = 0; i < 3; i++) trip.order("trail");
+      trip.shot(100866, silver ? "silver-finish" : "ordinary-hit", [silver ? "Kill −13" : "−12"]);
+    }
+    return groups;
+  }
   if (process.argv.includes("--temper")) {
     require("./temper-view.cjs")(run);
     return groups;
@@ -650,6 +677,7 @@ async function run() {
       "brace",
       "snare",
       "blot",
+      "silver",
       "temper",
       "stash",
       "style",
@@ -879,6 +907,7 @@ async function run() {
               prefix === "rattle" ||
               prefix === "returns" ||
               prefix === "hoist" ||
+              prefix === "silver" ||
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "opening" ||

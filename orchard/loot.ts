@@ -27,7 +27,7 @@ import * as court from "./court.ts";
 import * as glass from "./glass.ts";
 import * as jewels from "./jewels.ts";
 import * as programs from "./programs.ts";
-import { haulingLevel, packLevel } from "./progression.ts";
+import { engineeringLevel, haulingLevel, packLevel, silverLevel } from "./progression.ts";
 
 // A piece has one owner (the containing citizen) and one location.
 export type Piece = {
@@ -525,7 +525,9 @@ function rollUnit(line: string) {
 function rollText(roll: ItemLine) {
   return roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll);
 }
-export function tempering(piece: Piece, index: number) {
+type Smith = { xp?: { engineering?: number } };
+export const silverCost = 4;
+export function tempering(piece: Piece, index: number, smith?: Smith) {
   const { item } = piece;
   if (piece.state !== "stored" || piece.offer || !isRolled(item) || item.unique) return;
   const roll = item.lines[index - 1];
@@ -537,9 +539,10 @@ export function tempering(piece: Piece, index: number) {
   const step = roll.value === range[1];
   const next = tiers?.[at + 1];
   if (step && (!next || at + 1 >= tiersAt(item.level))) return;
+  if (smith && (!step || engineeringLevel(smith) < silverLevel)) return;
   const improved =
     step && next
-      ? { ...roll, tier: roll.tier - 1, value: next[0] }
+      ? { ...roll, tier: roll.tier - 1, value: next[smith ? 1 : 0] }
       : { ...roll, value: roll.value + 1 };
   return {
     cost: step ? 3 : 1,
@@ -549,13 +552,26 @@ export function tempering(piece: Piece, index: number) {
   };
 }
 
-export function temper(town: Town & { setGlass: number }, member: Customer, command: string) {
-  const match = /^temper ([1-9][0-9]*) ([1-9])$/.exec(command);
+export function silverReady(stores?: Record<string, number>) {
+  return (stores?.Silver ?? 0) >= silverCost && (stores?.Salt ?? 0) >= silverCost;
+}
+export function temper(
+  town: Town & { setGlass: number; stores?: Record<string, number> },
+  member: Customer & Smith,
+  command: string,
+) {
+  const match = /^temper ([1-9][0-9]*) ([1-9])( silver)?$/.exec(command);
   if (!match || glass.locked(town, member)) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
   if (!piece) return false;
-  const recipe = tempering(piece, Number(match[2]));
+  const recipe = tempering(piece, Number(match[2]), match[3] ? member : undefined);
   if (!recipe || !(member.stash >= recipe.cost)) return false;
+  if (match[3]) {
+    const { stores } = town;
+    if (!stores || !silverReady(stores)) return false;
+    stores.Silver! -= silverCost;
+    stores.Salt! -= silverCost;
+  }
   member.stash -= recipe.cost;
   town.setGlass += recipe.cost;
   delete piece.plain;
