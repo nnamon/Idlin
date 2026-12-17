@@ -903,6 +903,44 @@ export function describe(piece: Piece) {
   };
 }
 
+// A Basin loss clears the scout's gear before the owner's bag settles.
+export function inventory(member: Member, lost: boolean, message: string) {
+  const pieces = (member.loot ?? []).filter((p) => !lost || p.state !== "worn");
+  const serial = /^!item ([1-9][0-9]*)$/.exec(message);
+  const label = (p: Piece) =>
+    "#" + p.id + " " + title(p.item) + " (" + (p.offer ? "offered" : p.state) + ")";
+  if (serial) {
+    const piece = pieces.find((p) => p.id === Number(serial[1]));
+    if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
+    const item = describe(piece);
+    const lines = item.lines.map((line, i) => i + 1 + ". " + line);
+    const level = isRolled(piece.item) ? [item.rarity + " Lv " + item.level] : [];
+    return {
+      accepted: true,
+      help: [label(piece), ...level, ...lines].join(" · ") + ". Back to",
+      example: "!bag",
+    };
+  }
+  const match = /^!bag(?: ([1-9][0-9]*))?$/.exec(message);
+  const page = Number(match?.[1] ?? 1);
+  const pages = Math.max(1, Math.ceil(pieces.length / 3));
+  if (!match || page > pages)
+    return { accepted: false, hint: "Try !bag for your gear or !item followed by its number." };
+  const header =
+    "Bag " + load(pieces) + "/" + capacity + " · Stash " + stashed(pieces) + "/" + stashCapacity;
+  if (!pieces.length)
+    return { accepted: true, help: header + " · No gear yet.", example: "!help hunt" };
+  const rows = pieces.sort((a, b) => a.id - b.id).slice((page - 1) * 3, page * 3);
+  return {
+    accepted: true,
+    help:
+      [header, "Page " + page + "/" + pages, ...rows.map(label)].join(" · ") +
+      (page < pages ? ". Next page with !bag " + (page + 1) : "") +
+      ". Inspect with",
+    example: "!item " + rows[0]!.id,
+  };
+}
+
 type Stat = {
   label: string;
   value: number;

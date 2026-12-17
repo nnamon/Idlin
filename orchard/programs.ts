@@ -194,7 +194,10 @@ export function help(c: string) {
   if (!c)
     return {
       accepted: true,
-      help: "Try !help style. Decisions are " + decisions + ".",
+      help:
+        "Find gear with !bag and !item N. Recipes in !help reforge and !help hoist. Try !help style. Decisions are " +
+        decisions +
+        ".",
       example: example("style"),
     };
   if (!context(c)) return { accepted: false, hint: unknown };

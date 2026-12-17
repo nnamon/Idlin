@@ -93,9 +93,18 @@ async function check() {
     await send("!lens");
     await wait("inbox", "Only the streamer");
     await shot("refused");
+    await send("!bag");
+    await wait("inbox", "#1 Plated padded coat");
+    await send("!item 1");
+    await wait("inbox", "lightning res");
+    await shot("bag");
+    assert.doesNotMatch(await get("room").innerText(), /Plated padded coat|lightning res/);
     await get("host").click();
     await wait("title", host.name);
-    assert.doesNotMatch(await get("inbox").innerText(), /Only the streamer/);
+    assert.doesNotMatch(
+      await get("inbox").innerText(),
+      /Only the streamer|Plated padded coat|lightning res/,
+    );
     await send("!lens");
     await wait("room", "shield lens");
     await shot("streamer");

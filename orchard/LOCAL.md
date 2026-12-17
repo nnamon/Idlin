@@ -109,7 +109,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-Read-only `!rules` and `!help` requests count toward the session window only. They
+Read-only `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
 can be repeated after restart and never displace saved order receipts.
 
 The first accepted order upgrades older custom saves to at least version 4. The owner
@@ -281,6 +281,12 @@ the longer since your last hit, the earlier you go among volunteers.
 On a crowded glass run, the crew with less Engineering gets first turn.
 
 ### Ordered Tactics
+
+With private replies, send `!bag` for the first three pieces you own,
+including worn and stashed gear. Use `!bag 2` for the next page.
+Send `!item 43` to read #43 and its numbered rolls before choosing
+a line to temper, reforge or keep. Gear lost in the Basin drops out
+of the list immediately.
 
 With a private reply adapter, send `!help` for the decision names.
 Send `!help style` to see the available actions and sensors and get

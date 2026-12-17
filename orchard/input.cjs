@@ -221,7 +221,8 @@ function orderInput(crew, owner, output = {}) {
     }
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
-    const inspection = typeof message === "string" && /^!(?:rules|help)(?: |$)/.test(message);
+    const inspection =
+      typeof message === "string" && /^!(?:rules|help|bag|item)(?: |$)/.test(message);
     const waiting = {
       accepted: false,
       hint: "You board at the next landing. Try !help while you wait.",
@@ -252,6 +253,10 @@ function orderInput(crew, owner, output = {}) {
         if (pending) {
           response = waiting;
           return false;
+        }
+        if (/^!(?:bag|item)(?: |$)/.test(message)) {
+          response = owner.inventory(sender, message);
+          return !!response?.accepted;
         }
         const plan = owner.inspect(sender, message.slice(7));
         response = plan || { accepted: false, hint: programs.hint(message, 0) };

@@ -17,6 +17,26 @@ function check(rules) {
   const cmd = "hoist 43 keep 1";
   advance(21548);
   const start = r.packWorld(t);
+  const clock = () =>
+    require("./clock.cjs").localClock(names, r.packWorld(t), null, undefined, true);
+  const inspect = clock();
+  const bag = (cmd) => inspect.inventory(who, cmd);
+  assert.equal(bag("!bag").example, "!item 11");
+  assert.match(bag("!bag").help, /!bag 2/);
+  assert.match(bag("!bag 2").help, /2\/2 · #43/);
+  assert.match(bag("!item 43").help, /1\. .*cold res.*2\. .*armour/);
+  for (const invalid of [
+    "!bag 0",
+    "!bag 3",
+    "!item",
+    "!item 043",
+    "!item 43 name",
+    "!bag quietkoala",
+  ])
+    assert(!bag(invalid).accepted);
+  assert.equal(inspect.snapshot(), start);
+  assert(inspect.chat(who, "!stash 43"));
+  assert.match(bag("!bag 2").help, /Bag 2\/6 · Stash 1\/12.*stashed/);
   const lines = coat().item.lines;
   const paid = t.setGlass;
   for (const bad of [
@@ -68,6 +88,7 @@ function check(rules) {
   road(26208);
   advance(26840);
   assert.equal(scout().state, "fallen");
+  assert(!clock().inventory(who, "!item 43").accepted);
   t = r.unpackWorld(start, names);
   assert(order(cmd));
   assert(!order(cmd));
@@ -84,6 +105,7 @@ function check(rules) {
   advance(26901);
   const after = r.packWorld(t);
   assert.equal(scout().hoisted, 43);
+  assert.match(clock().inventory(who, "!item 43").help, /magic Lv 10/);
   assert.equal(scout().pendingHunting, xp);
   assert.equal(scout().wounds, 4);
   assert(scout().recall && !scout().push && !scout().nextSite);

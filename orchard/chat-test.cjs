@@ -83,6 +83,9 @@ async function check(folder) {
   const arrival = "local:guest";
   assert(dispatch({ type: "join", account: arrival, name: "Iris" }));
   assert(message(arrival, "help", "!help"));
+  assert(!message(arrival, "waiting-bag", "!bag"));
+  await flush();
+  assert.match(replies.at(-1)[1].hint, /board/);
   assert(!message(arrival, "wait", "!trail"));
   await flush();
   assert.match(replies.at(-1)[1].hint, /board/);
@@ -106,6 +109,26 @@ async function check(folder) {
     ["Willow", "Iris", "Willow"],
   );
   while (owner.currentTick() < 4100) owner.step();
+  const pete = citizens.find((c) => c.name === "pixel_pete").id;
+  const saved = fs.readFileSync(file, "utf8");
+  const snapshot = owner.snapshot();
+  const frame = owner.frame();
+  assert(message(pete, "gear", "!bag"));
+  assert(!message(pete, "gear", "!bag"));
+  assert(message(pete, "coat", "!item 1"));
+  assert(!message(one, "foreign", "!item 1"));
+  await flush();
+  assert.deepEqual(
+    replies.slice(-3).map(([id]) => id),
+    [pete, pete, one],
+  );
+  assert.match(replies.at(-3)[1].help, /Bag 2\/6.*#1 .*#3 /);
+  assert.match(replies.at(-2)[1].help, /lightning res/);
+  assert.match(replies.at(-1)[1].hint, /No such item/);
+  assert.equal(room.length, 0);
+  assert.equal(fs.readFileSync(file, "utf8"), saved);
+  assert.equal(owner.snapshot(), snapshot);
+  assert.equal(owner.frame(), frame);
   assert(!message(one, "lens", "!lens"));
   assert(message(host, "lens", "!lens"));
   await flush();
@@ -116,6 +139,7 @@ async function check(folder) {
   owner = open();
   dispatch = orderInput(crew, owner, { publicMessage: transport.publicMessage });
   assert(!message(host, "lens", "!lens"));
+  assert(!message(one, "silent-bag", "!bag"));
   assert(!message(one, "unsupported", "!rules hunt"));
   assert(message(two, "quiet", edit));
   // Record the same two orders in a control without a reply transport.
