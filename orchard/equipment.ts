@@ -50,17 +50,28 @@ export function equipmentRecord(world: Party) {
           ({ id, item, state, offer }): Piece => ({
             id,
             item:
-              item.rarity === "court"
-                ? { base: item.base, rarity: "court", lines: [], maker: item.maker, at: item.at }
-                : item.rarity === "tailored"
-                  ? { base: item.base, rarity: "tailored", lines: [] }
-                  : {
-                      base: item.base,
-                      level: item.level,
-                      rarity: item.rarity,
-                      unique: item.unique,
-                      lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
-                    },
+              item.rarity === "guard"
+                ? {
+                    base: item.base,
+                    rarity: item.rarity,
+                    lines: [],
+                    kind: item.kind,
+                    rank: item.rank,
+                    finder: item.finder,
+                    ...(item.amber !== undefined ? { amber: item.amber } : {}),
+                    ...(item.opal !== undefined ? { opal: item.opal } : {}),
+                  }
+                : item.rarity === "court"
+                  ? { base: item.base, rarity: "court", lines: [], maker: item.maker, at: item.at }
+                  : item.rarity === "tailored"
+                    ? { base: item.base, rarity: "tailored", lines: [] }
+                    : {
+                        base: item.base,
+                        level: item.level,
+                        rarity: item.rarity,
+                        unique: item.unique,
+                        lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
+                      },
             state,
             ...(offer === undefined ? {} : { offer }),
           }),

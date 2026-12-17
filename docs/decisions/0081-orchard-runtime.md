@@ -264,7 +264,9 @@ tick 5049 and repays the maker at 7494.
    The bench spends at most three glass on the edge, feet and back
    slots together. The runtime projects those slots onto the existing
    inlay, grip and harness fields for movement, combat and painting.
-   Court garments, jewels and trophies still have separate save fields.
+   Court garments and guard jewels use bag serials. The jewel counter
+   keeps those serials out of the hunt roll seed after a loss or trade.
+   Trophies still have separate save fields.
 6. **Content and build.** [The circuit](../../orchard/content.ts) selects
    the trails, machine, guard and hazard at each stop. The content test
    adds a stop using an existing event rule without changing the reader.

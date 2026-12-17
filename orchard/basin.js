@@ -422,7 +422,7 @@ function inPursuit(site, member) {
   );
 }
 function fieldStagger(member) {
-  const ticks = 9 - (member.jewel?.opal ? member.jewel.rank : 0);
+  const ticks = 9 - orchardRules.jewels.basin(member.jewel);
   if (!member.loot?.length) return ticks;
   return loot.stagger(
     member,
@@ -433,7 +433,8 @@ function fieldStagger(member) {
 // The expedition carries equipped rewards. Stored pieces stay aboard.
 function loseFieldKit(member) {
   const lost = member.loot ? loot.lose(member, "worn") : {};
-  if (member.jewel) {
+  // Older field records still name the lost stone without a serial.
+  if (member.jewel && member.jewel.rarity !== "guard") {
     const { kind, rank } = member.jewel;
     lost[bankGuards[kind].loot[rank - 1]] = 1;
     if (member.jewels) delete member.jewels[kind];

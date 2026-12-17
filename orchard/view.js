@@ -1311,9 +1311,12 @@ function gait(member, work, trip, laden, scale, fraction) {
     const batch = stream && work && (work.batch || member.booking) && town.phase === "travel";
     const strideLength = batch ? 64 * (0.7 + berth(member)[1] * 0.00034) * scale * 1.08 : length;
     const strideDistance = batch ? Math.hypot(across, slope) : distance;
+    // At the bank the load has already changed. Begin the unloading hold
+    // on the same foot even when the viewer missed the inbound walk.
+    const banking = !work && !trip && member.role >= 5 && member.progress === 0 && member.hold;
     const start = batch
       ? seed + (member.walk - strideDistance) / strideLength
-      : step?.tick === town.tick - 1
+      : !banking && step?.tick === town.tick - 1
         ? step.end
         : seed;
     const prior = step;
@@ -3031,13 +3034,14 @@ function fieldInventory(field, member) {
         const piece = town.crew[member.index]?.loot?.find((p) =>
           label.startsWith("#" + p.id + " "),
         );
+        if (piece?.item.rarity === "guard") return [label, count, piece.item];
         return [piece?.item.level ? label + " · Level " + piece.item.level : label, count];
       }),
     ],
     [
       "Worn",
       Object.entries(kit).map(([name, count]) =>
-        member.jewel && name === bankGuards[member.jewel.kind].loot[member.jewel.rank - 1]
+        member.jewel && name.endsWith(" " + orchardRules.jewels.name(member.jewel))
           ? [name, count, member.jewel]
           : [name, count],
       ),
@@ -3055,18 +3059,20 @@ function inventoryGroups(member) {
     carried.push([member.role >= 5 ? "River glass" : cargo[member.role], member.load]);
   if (member.quill) carried.push([feather(member.quill), 1]);
   if (member.find) carried.push([bankGuards[member.find.kind].loot[member.find.rank - 1], 1]);
-  for (const piece of Object.values(member.jewels ?? {}))
-    (member.jewel === piece ? equipped : stored).push([
-      bankGuards[piece.kind].loot[piece.rank - 1],
-      1,
-      piece,
-    ]);
   for (const part of member.scrap ?? []) carried.push([part, 1]);
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
   if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
   for (const piece of member.loot ?? []) {
+    if (piece.item.rarity === "guard") {
+      (piece.state === "worn" ? equipped : stored).push([
+        "#" + piece.id + " " + loot.describe(piece).name,
+        1,
+        piece.item,
+      ]);
+      continue;
+    }
     if (!loot.weaponStyle(piece) && !loot.rank(piece) && piece.item.rarity !== "court") continue;
     const group = piece.state === "worn" ? equipped : piece.state === "stored" ? stored : carried;
     group.push(["#" + piece.id + " " + loot.describe(piece).name, 1, null, piece.item.base]);
@@ -3247,6 +3253,7 @@ function showRewards(ledger, pieces, aboard) {
   lootPage = Math.min(lootPage, pieces.length - 1);
   const piece = pieces[pieces.length - 1 - lootPage];
   const detail = loot.describe(piece);
+  const jewel = piece.item.rarity === "guard" ? piece.item : null;
   const row = document.createElement("article");
   row.className = "reward " + detail.rarity;
   const title = document.createElement("h4");
@@ -3259,6 +3266,8 @@ function showRewards(ledger, pieces, aboard) {
   for (const value of [
     detail.rarity,
     preview.slot,
+    jewel && "Rank " + jewel.rank,
+    jewel?.amber ? "amber" : jewel?.opal ? "opal" : null,
     detail.level && "Lv " + detail.level,
     piece.offer ? "offered" : detail.state,
   ]) {
@@ -3267,13 +3276,18 @@ function showRewards(ledger, pieces, aboard) {
     badge.textContent = value;
     info.append(badge);
   }
-  row.append(itemStudy(piece.item.base), title, info);
+  row.append(jewel ? itemStudy(detail.name, jewel) : itemStudy(piece.item.base), title, info);
   function note(message, icon) {
     const text = document.createElement("p");
     text.className = "item-note";
     if (icon) text.append(glyph(icon));
     text.append(message);
     row.append(text);
+    return text;
+  }
+  if (jewel) {
+    const finder = citizenLabel(jewel.finder);
+    note(finder, "fight").setAttribute("aria-label", "Found by " + finder);
   }
   if (piece.item.rarity === "court") {
     note(citizenLabel(piece.item.maker), "loom");
@@ -3296,16 +3310,29 @@ function showRewards(ledger, pieces, aboard) {
   if (preview.inactive) note("Off-style");
   for (const stat of preview.stats) {
     const line = document.createElement("p");
-    line.className = preview.inactive ? "stat inactive" : "stat";
+    const elite = jewel && stat.label.startsWith("Elite");
+    const inactive = elite && !!town.expedition;
+    line.className = preview.inactive || inactive ? "stat inactive" : "stat";
     const label = document.createElement("span");
     label.textContent = stat.label;
+    if (elite || stat.label === "Basin stagger") {
+      const tag = document.createElement("sup");
+      if (inactive) {
+        tag.textContent = "Inactive";
+        label.append(tag);
+      } else {
+        const [scope, effect] = stat.label.split(" ");
+        tag.textContent = scope;
+        label.replaceChildren(tag, " " + effect);
+      }
+    }
     if (stat.tier) {
       const tier = document.createElement("sup");
       tier.textContent = "T" + stat.tier;
       label.append(tier);
     }
     const amount = document.createElement("span");
-    const format = (n) => String(n).replace("-", "−") + stat.unit;
+    const format = (n) => (elite && n > 0 ? "+" : "") + String(n).replace("-", "−") + stat.unit;
     amount.textContent =
       (stat.previous === undefined ? "" : format(stat.previous) + " → ") + format(stat.value);
     line.append(label, amount);
@@ -3325,7 +3352,9 @@ function showRewards(ledger, pieces, aboard) {
   }
   if (preview.replaces) note("Replaces #" + preview.replaces);
   if (piece.offer) note("Offered  " + citizenLabel(piece.offer));
-  if (pieces.length >= loot.capacity) note("Gifts Full");
+  if (jewel && piece.offer && town.crew.find((m) => m.name === piece.offer)?.jewels?.[jewel.kind])
+    note("Duplicate");
+  if (!jewel && loot.giftCount(pieces) >= loot.capacity) note("Gifts Full");
   const controls = document.createElement("footer");
   if (pieces.length > 1) {
     const flip = document.createElement("button");
@@ -3338,7 +3367,7 @@ function showRewards(ledger, pieces, aboard) {
     };
     controls.append(flip);
   }
-  if (aboard && !stream) {
+  if (aboard && !stream && !(jewel && orchardRules.jewels.locked(selected))) {
     const verb = piece.state === "worn" ? "store" : "wear";
     const action = document.createElement("button");
     action.textContent = verb === "store" ? "Store" : "Wear";
@@ -3381,7 +3410,11 @@ function refreshOrders() {
       ? inventoryGroups(selected)
       : [];
   const owner = field && !basinMode ? town.crew[selected.index] : selected;
-  const pieces = inspecting && !field ? (selected.loot ?? []) : [];
+  const pieces = !inspecting
+    ? []
+    : field
+      ? (selected.loot ?? []).filter((p) => p.item.rarity === "guard")
+      : (selected.loot ?? []);
   if (!pieces.length) showingLoot = false;
   if (showingLoot) groups.length = 0;
   if (showingSkills && !field)
@@ -3406,6 +3439,8 @@ function refreshOrders() {
       pieces.map((p) => [
         p.offer && citizenLabel(p.offer),
         p.item.maker && citizenLabel(p.item.maker),
+        p.item.finder && citizenLabel(p.item.finder),
+        p.offer && !!town.crew.find((m) => m.name === p.offer)?.jewels?.[p.item.kind],
       ]),
     showingLoot && selected.jewel,
     groups,
@@ -3473,7 +3508,7 @@ function refreshOrders() {
   orders.scrollTop = 0;
   const ledger = inspecting ? document.createElement("section") : null;
   if (ledger) orders.append(ledger);
-  if (showingLoot) showRewards(ledger, pieces, town.phase === "travel");
+  if (showingLoot) showRewards(ledger, pieces, !field && town.phase === "travel");
   for (const [title, items] of groups) {
     if (!items.length && groups.length > 3) continue;
     const list = document.createElement("dl");
@@ -3508,27 +3543,28 @@ function refreshOrders() {
         if (work) entry.title = "Woven by " + citizenLabel(work.maker);
       }
       if (piece) {
-        entry.append(itemStudy(name, piece));
+        entry.append(itemStudy(orchardRules.jewels.name(piece), piece));
         const label = document.createElement("span");
         label.className = "jewel-name";
         label.textContent = name;
         const detail = document.createElement("small");
-        detail.textContent = piece.opal
-          ? opalBenefit(piece)
-          : piece.amber
-            ? amberBenefit(piece)
-            : "−" + piece.rank + " hunt stagger";
-        label.append(detail);
-        entry.title = piece.opal
-          ? "Opal setting · Basin recovery reduced by " +
-            piece.rank +
-            (piece.rank === 1 ? " tick" : " ticks")
-          : piece.amber
-            ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
-            : "Set amber or opal during travel · " +
-              amberBenefit(piece) +
-              " or " +
-              opalBenefit(piece);
+        detail.textContent = piece.opal ? "Opal" : piece.amber ? "Amber" : "";
+        if (detail.textContent) label.append(detail);
+        entry.setAttribute(
+          "aria-label",
+          name +
+            " " +
+            (piece.opal
+              ? "Opal setting · Basin recovery reduced by " +
+                piece.rank +
+                (piece.rank === 1 ? " tick" : " ticks")
+              : piece.amber
+                ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
+                : "Set amber or opal during travel · " +
+                  amberBenefit(piece) +
+                  " or " +
+                  opalBenefit(piece)),
+        );
         entry.append(label);
         list.append(entry);
         continue;

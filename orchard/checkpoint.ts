@@ -8,7 +8,7 @@ function shape(fields: string, children: Record<string, string> = {}): Shape {
 const shapes: Record<string, Shape> = {
   town: shape(
     `lockCircuit tick oil iron fuel parts open raises glass lost shipments drive
-    journeys phase travel setGlass standing dispatchGap voyage earlyIce duration nextLoot tailored woven floodTick
+    journeys phase travel setGlass standing dispatchGap voyage earlyIce duration nextLoot tailored woven jeweled floodTick
     docked extraOil counterweight reelBearing governor governorTick seedWheel meter winchDrum
     drumTick capstan flywheel`,
     {
@@ -386,6 +386,8 @@ function records(world: World, stop: string, equipment: unknown, b: Bindings, fr
     function field(key: string, child?: string) {
       if (!Object.hasOwn(row, key)) return;
       const data = row[key];
+      if (world.jeweled !== undefined && (key === "jewel" || key === "jewels") && data != null)
+        return;
       if (data === undefined) {
         absent.push(key);
         return;

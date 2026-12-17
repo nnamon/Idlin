@@ -28,7 +28,7 @@ module.exports = (run, r) => {
   loom.order("sash");
   loom.shot(6720, "sash-order", 0, /Sash ordered/i);
   loom.shot(10020, "sash-before", 0, /Weaving/);
-  loom.shot(10021, "finished", 12, /Stagger/);
+  loom.shot(10021, "finished", 16, /Stagger/);
   loom.shot(10021, "clasp", 9, /Cosmetic/);
   const finished = loom.save();
   loom.order("store 7", "Ravenclaw_Rae");
@@ -47,10 +47,10 @@ module.exports = (run, r) => {
   loom.order("laurel");
   loom.shot(10023, "uncovered", 7, /mantle/i);
   loom.order("laurel");
-  loom.order("store 12");
-  loom.shot(10024, "store", 12, /stored/i);
-  loom.order("wear 12");
-  loom.shot(10025, "wear", 12, /worn/i);
+  loom.order("store 16");
+  loom.shot(10024, "store", 16, /stored/i);
+  loom.order("wear 16");
+  loom.shot(10025, "wear", 16, /worn/i);
   const gift = run(names, who, finished);
   gift.order("store 9");
   gift.order("give 9 " + friend);
@@ -60,11 +60,11 @@ module.exports = (run, r) => {
   gift.order("accept 9", friend);
   gift.shot(10023, "accept", 9, /stored/i, friend);
   gift.order("wear 9", friend);
-  gift.order("store 12");
-  gift.order("give 12 " + friend);
-  gift.order("accept 12", friend);
-  gift.order("wear 12", friend);
-  gift.shot(10024, "recipient", 12, /worn/i, friend);
+  gift.order("store 16");
+  gift.order("give 16 " + friend);
+  gift.order("accept 16", friend);
+  gift.order("wear 16", friend);
+  gift.shot(10024, "recipient", 16, /worn/i, friend);
   gift.shot(10024, "donor", 0);
   gift.shot(10700, "landing", 9, /worn/i, friend);
   gift.shot(10700, "landing-donor", 0);
@@ -85,7 +85,7 @@ module.exports = (run, r) => {
   for (const [id, donor] of [
     [5, "dunkmaster3000"],
     [6, "joshyboy88"],
-    [10, "xXxKittyKatxXx"],
+    [12, "xXxKittyKatxXx"],
   ]) {
     full.order("give " + id + " " + who, donor);
     full.order("accept " + id);
@@ -104,7 +104,7 @@ module.exports = (run, r) => {
     assert(probe.expedition);
     const stage = missed ? "missed" : "fall";
     loss.shot(probe.tick - 1, stage + "-before", 0);
-    loss.shot(probe.tick, stage, 0, /#12 Silver sash/i);
+    loss.shot(probe.tick, stage, 0, /#16 Silver sash/i);
     loss.shot(17139, stage + "-return", 5, /stored/i);
   }
 };

@@ -231,6 +231,8 @@ function paintCordial(ink, fill = 1, cork = 1) {
   path("M-3 -10L3 -9M6 -9L11 -8", "#c16a46", 1);
 }
 function itemStudy(name, jewel) {
+  const rewardName = name.replace(/^#\d+ /, "");
+  if (guardRewards.has(rewardName)) name = rewardName;
   if (name === "sash" || /^#[0-9]+ Silver sash$/.test(name)) name = "Silver sash";
   if (name === "laurel" || /^#[0-9]+ Laurel cloak$/.test(name)) name = "Laurel cloak";
   if (name.startsWith("#")) {

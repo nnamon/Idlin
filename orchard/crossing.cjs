@@ -124,9 +124,9 @@ function embark() {
   const town = valley(names, true);
   for (const member of town.crew.slice(0, 2)) {
     member.find = { kind: "keeper", rank: 2 };
-    bankJewel(member);
+    bankJewel(town, member);
     member.find = { kind: "veil", rank: 1 };
-    bankJewel(member);
+    bankJewel(town, member);
   }
   while (!town.expedition && town.tick < 3000) stepVoyage(town);
   assert.equal(town.tick, 2284);
@@ -163,7 +163,7 @@ function embark() {
   assert.ok(!scout.laurel && !scout.harness && !scout.mantle && !scout.grip);
   assert.equal(scout.sash, stored);
   const receipt = {
-    "Sun brooch": 1,
+    "#1 Sun brooch": 1,
     "Glass inlay": 1,
     "Ice cleats": 1,
     "Pack harness": 1,
@@ -379,7 +379,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(scout.state, "fallen");
   assert.equal(scout.jewel, null);
   assert.equal(scout.lostJewel, "keeper");
-  assert.deepEqual(scout.lostKit, { "Sun brooch": 1 });
+  assert.deepEqual(scout.lostKit, { "#1 Sun brooch": 1 });
   town = unpackWorld(packWorld(town), names);
   const field = town.expedition,
     recovered = field.crew[0];
@@ -407,7 +407,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
     }
     while (trip.tick < basinDeadline && scout.casualties === 1) stepVoyage(retry);
     assert.equal(scout.state, stranded ? "stranded" : "fallen");
-    assert.deepEqual(scout.lostKit, { "Sun brooch": 1 });
+    assert.deepEqual(scout.lostKit, { "#1 Sun brooch": 1 });
     assert.equal(scout.lostJewel, "keeper");
     const priorHauling = retry.crew[0].xp.hauling ?? 0;
     const resumed = unpackWorld(packWorld(retry), names);
@@ -664,7 +664,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
       assert.equal(scout.casualties, 1);
       while (run.expedition && run.tick < 19000) stepVoyage(run);
       assert.ok(!run.expedition);
-      assert.equal(!!run.crew[wearer.index].jewels.keeper?.opal, store);
+      assert.equal(!!run.crew[wearer.index].jewels?.keeper?.opal, store);
     }
     return result;
   };

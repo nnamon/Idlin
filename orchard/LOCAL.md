@@ -367,7 +367,7 @@ these during travel between landings, outside the Basin.
   piece until then. Wearing it cancels the offer. A new offer replaces it.
 - `!discard 1` permanently removes a stored piece.
 
-You can wear a coat, a charm, one weapon, a mantle, a sash and a cloak.
+You can wear a coat, a charm, one weapon, a mantle, a sash, a cloak and a jewel.
 Choose `!sword` for blades, `!bow` for bows, `!musket` for guns or
 `!briar` for thorn switches and staves while style changes are available. A mismatched piece stays worn and can still be lost in the
 Basin. Its modifiers are inactive until the style matches.
@@ -387,9 +387,10 @@ a separate silver mantle for one glass. Without glass, you keep the
 fur for a later crossing.
 
 You have six places for hunt items, including worn gear. One mantle
-fits alongside them, as do one sash and one cloak. A second mantle takes a regular place. Gifts
-require fewer than six pieces in total when offered and accepted.
-Full on the card means you cannot accept a gift.
+fits alongside them, as do one sash, one cloak and one jewel of each
+family. A second mantle takes a regular place. Gifts other than jewels
+require fewer than six non-jewel pieces when offered and accepted.
+Gifts Full still lets you accept a missing jewel family.
 A stored or offered mantle gives no protection. It stays aboard if
 you fall or miss the departure in Alder Basin. A worn mantle is lost
 in either case, but survives an ordinary flood rescue.
@@ -430,13 +431,28 @@ minimum. The card compares a nine-tick fire hit with and without the sash.
 A cloak covers a mantle without changing its protection. A fall or missed
 departure costs both layers if worn. Stored pieces survive.
 
-For quicker recovery after a hit in the Basin, send `!setOpal` during
-travel. This uses six opal and two silver. A jewel takes either opal or
-amber. The setting stays with the piece until it is lost.
+### Guard jewels
 
-During travel, send `!setAmber` to spend two amber and one silver on
-your worn jewel. Inspect its hunting bonus in the inventory. Use
-`!storeJewel` to take it off and `!jewel` to wear it again or cycle pieces.
+Bring a guard find back to the city to give it a number. A better find
+of the same family raises its rank and keeps the number, the setting and
+the original finder's name. You can keep one scale, one pearl and one
+keeper piece alongside the six hunt places. Only one goes on the clasp.
+Use `!storeJewel` to take it off and `!jewel` to wear it again or cycle
+through your pieces in the order you got them.
+
+During travel, use the numbered Loot orders to wear, store, discard or
+trade a jewel. The recipient needs room for that family even when they
+accept a pending offer. A gift arrives stored with its setting intact.
+Falling or missing departure costs the worn piece. Stored pieces survive.
+
+Each rank on the clasp cuts road stagger by one tick. During travel,
+choose one permanent setting for the worn piece.
+
+- `!setOpal` costs six opal and two silver. Each rank cuts Basin stagger
+  by one tick.
+- `!setAmber` costs two amber and one silver. Each rank adds one damage
+  against elites on a scale, one glass per elite on a keeper piece or
+  another tick of road stagger reduction on a pearl.
 
 On a later Basin stop the fixture streamer can spend six tin, five
 quartz and four bog oak from previous trips on a permanent flywheel.

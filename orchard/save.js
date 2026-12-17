@@ -236,6 +236,13 @@ function packGraph(world, frame = false) {
       const fields = Object.keys(value);
       if (frame && !Array.isArray(value) && !ordered.has(field)) fields.sort();
       for (const key of fields) {
+        if (
+          citizen &&
+          world.jeweled !== undefined &&
+          (key === "jewel" || key === "jewels") &&
+          value[key] != null
+        )
+          continue;
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
         if (frame && (key === "fitRule" || key === "plans")) continue;
         if (frame && key === "retreatRule") record[key] = true;
@@ -539,6 +546,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
   loot.validate(world);
+  orchardRules.jewels.bind(world);
   orchardRules.spotlight.validate(world, frame);
   if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);
   const field = world.expedition;
@@ -581,11 +589,17 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   // The earliest Basin saves removed only the jewel on a fall. Check
   // the original kit above before converting that pending loss.
-  if ((world.tailored === undefined || world.woven === undefined) && world.expedition) {
+  if (
+    (world.tailored === undefined || world.woven === undefined || world.jeweled === undefined) &&
+    world.expedition
+  ) {
     for (const scout of world.expedition.crew) {
       const owner = world.crew[scout.index];
       if (
-        (owner.mantle || owner.sash?.worn || owner.laurel?.worn) &&
+        (owner.mantle ||
+          owner.sash?.worn ||
+          owner.laurel?.worn ||
+          (world.jeweled === undefined && owner.jewel)) &&
         scout.casualties &&
         !scout.lostKit
       ) {
@@ -674,21 +688,24 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     }
     if (citizen.basinStyle != null && !Object.hasOwn(basinStyles, citizen.basinStyle))
       throw Error("Unknown hunting style");
-    for (const [kind, item] of Object.entries(citizen.jewels ?? {})) {
-      if (typeof item === "number") {
-        const piece = ownedJewel(citizen.name, kind, item);
-        citizen.jewels[kind] = piece;
-        if (citizen.jewel?.kind === kind) citizen.jewel = piece;
-      } else if (
-        !item ||
-        (item.amber != null && item.amber !== true) ||
-        (item.opal != null && (item.opal !== true || item.amber)) ||
-        item.kind !== kind ||
-        item.owner !== citizen.name ||
-        item.id !== ownedJewel(citizen.name, kind, item.rank).id
-      )
-        throw Error("Invalid jewel ownership");
-    }
+    if (citizen.find != null && !orchardRules.jewels.validFind(citizen.find))
+      throw Error("Invalid jewel find");
+    if (world.jeweled === undefined)
+      for (const [kind, item] of Object.entries(citizen.jewels ?? {})) {
+        if (typeof item === "number") {
+          const piece = ownedJewel(citizen.name, kind, item);
+          citizen.jewels[kind] = piece;
+          if (citizen.jewel?.kind === kind) citizen.jewel = piece;
+        } else if (
+          !item ||
+          (item.amber != null && item.amber !== true) ||
+          (item.opal != null && (item.opal !== true || item.amber)) ||
+          item.kind !== kind ||
+          item.owner !== citizen.name ||
+          item.id !== ownedJewel(citizen.name, kind, item.rank).id
+        )
+          throw Error("Invalid jewel ownership");
+      }
     if (
       (citizen.jewel && citizen.jewels?.[citizen.jewel.kind] !== citizen.jewel) ||
       (citizen.jewelStored != null &&
@@ -711,6 +728,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       throw Error("Invalid citizen appearance");
   }
   orchardRules.court.restore(world);
+  orchardRules.jewels.migrate(world);
   return world;
 }
 

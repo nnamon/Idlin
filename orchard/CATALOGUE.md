@@ -1740,6 +1740,12 @@ Run the [commands](README.md#build-and-verify) from the repo root.
   against a fresh replay at 1920 and 1280. Check the numbered mantle
   through fitting, upgrade, storage, offer and acceptance. Compare the
   two Basin losses with the ferry rescue and the stored replacement.
+- Run `mantle-view.cjs --jewel` for the clasp, inventory and Loot card.
+  Compare `jewel-carried-strip.png` with `jewel-bank-kit-strip.png` at
+  the city and `jewel-bare-contact-strip.png` with `jewel-amber-contact-strip.png`
+  after the gift. The 64-person run includes a repeat find at tick 21170
+  and a rank increase at 51650. Use `--layers` with `--jewel` for the
+  flood rescue and the cloak, mantle and sash through conversion.
 - `mantles.png` pairs full and collar-only fittings when xXxKittyKatxXx
   earns silver fur and OatmilkOtis earns tawny fur. `mantles.webp` loops the profile walk.
   Compare `mantles-rear.webp` at the same stride (24 frames in 0.88 seconds).

@@ -45,7 +45,7 @@ function run(rules) {
   assert.equal(t.nextLoot, serial);
   order(owner, "sash");
   while (!t.expedition && t.tick < 16000) r.stepVoyage(t);
-  assert.equal(person().loot.length, 9);
+  assert.equal(person().loot.length, 10);
   assert(t.nextLoot > serial);
   assert.equal(loot.drop(t, person()), undefined);
   reload();
@@ -66,7 +66,7 @@ function run(rules) {
   equipment.bag = equipment.bag.filter((p) => !retired.includes(p.id));
   equipment.field.worn = equipment.field.worn.filter((id) => !retired.includes(id));
   t = r.unpackWorld(JSON.stringify(old), names);
-  assert.equal(person().loot.length, 9);
+  assert.equal(person().loot.length, 10);
   assert.equal(t.woven, 2);
   assert.equal(loot.drop(t, person()), undefined);
   reload();

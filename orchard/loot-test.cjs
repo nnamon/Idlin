@@ -90,7 +90,7 @@ while (!next.expedition && next.tick < 15500) stepVoyage(next);
 assert.ok(next.expedition);
 assert.deepEqual(
   next.expedition.crew[0].loot.map((p) => p.id),
-  [1],
+  [1, 14],
 );
 // Schema 2 linked each bag and its worn pieces through the world graph.
 // Use the graph writer for the old links, including the field aliases.
@@ -156,7 +156,7 @@ for (const runtime of [native, bundled]) {
   assert.equal(root.$schema, 4);
   const first = root.equipment[0];
   assert.equal(first.owner, recipient);
-  assert.deepEqual(first.field.worn, [1]);
+  assert.deepEqual(first.field.worn, [1, 14]);
   assert.equal(first.bag[0].item.base, next.crew[0].loot[0].item.base);
   assert(root.equipment.some((m) => m.glass.feet === "ice-cleats"));
   assert(root.equipment.some((m) => m.glass.edge > 0));

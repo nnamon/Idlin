@@ -102,7 +102,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           ink.drawImage(outfits.get(selected).layer, 144 + i * 320, 0);
         }
         return {
-          id: selected.jewel?.id,
+          id: selected.loot?.find((p) => p.item === selected.jewel)?.id,
           groups: inventoryGroups(selected),
           image: panel.toDataURL(),
         };

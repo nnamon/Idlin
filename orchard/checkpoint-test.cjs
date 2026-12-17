@@ -57,9 +57,9 @@ for (const r of [native, bundled]) {
     const owner = original.crew[0];
     for (const kind of found) {
       owner.find = { kind, rank: 1 };
-      r.bankJewel(owner);
+      r.bankJewel(original, owner);
     }
-    if (found.length === 2) owner.jewel = null;
+    if (found.length === 2) assert.ok(r.issueOrder(original, owner.name, "storeJewel"));
     const expected = owner.jewel ? found[1] : found[0];
     const save = r.packWorld(original);
     const loaded = r.unpackWorld(save, names);

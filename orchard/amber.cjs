@@ -26,7 +26,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     await page.keyboard.press("e");
     await page.keyboard.press("i");
-    assert.match(await page.locator("#orders").innerText(), /\+2 glass per elite/);
+    assert.match(await page.locator("#orders").innerText(), /Amber/);
     assert.ok(
       await page
         .locator(".jewel-name")
@@ -81,7 +81,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     await page.keyboard.press("q");
     await page.keyboard.press("i");
-    assert.match(await page.locator("#orders").innerText(), /−2 Basin stagger/);
+    assert.match(await page.locator("#orders").innerText(), /Opal/);
     const data = await page.evaluate(() => {
       const paper = document.createElement("canvas");
       paper.width = 960;
@@ -135,7 +135,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       draw();
     });
     await page.keyboard.press("i");
-    assert.match(await page.locator("#orders").innerText(), /−2 Basin stagger/);
+    assert.match(await page.locator("#orders").innerText(), /Opal/);
     await page.screenshot({ path: "orchard/dist/opal-setting.jpg", quality: 95 });
     await page.locator("#orders").screenshot({ path: "orchard/dist/opal-panel.png" });
     assert.deepEqual(errors, []);

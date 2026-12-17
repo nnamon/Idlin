@@ -165,11 +165,9 @@ function availableOrders(world, citizen) {
         citizen.collarOnly = !citizen.collarOnly;
       },
     );
-  const jewels = Object.keys(citizen.jewels ?? {});
-  const locked =
-    citizen.fighting &&
-    Object.values(citizen.jewels ?? {}).some((piece) => piece.amber || piece.opal);
-  if (citizen.jewel && !locked) {
+  const jewels = world.expedition ? [] : Object.keys(citizen.jewels ?? {});
+  const locked = orchardRules.jewels.locked(citizen);
+  if (!world.expedition && citizen.jewel && !locked) {
     const bare =
       world.phase === "travel" && !world.expedition && !citizen.jewel.amber && !citizen.jewel.opal;
     if (bare && world.stores?.Opal >= 6 && world.stores.Silver >= 2) {
@@ -188,8 +186,7 @@ function availableOrders(world, citizen) {
     }
     const { kind, rank } = citizen.jewel;
     offer("storeJewel", `Remove ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
-      citizen.jewelStored = kind;
-      citizen.jewel = null;
+      orchardRules.jewels.setWorn(citizen, null);
     });
   }
   if (!locked && (jewels.length > 1 || (!citizen.jewel && jewels.length))) {
@@ -197,8 +194,7 @@ function availableOrders(world, citizen) {
       citizen.jewelStored ?? jewels[(jewels.indexOf(citizen.jewel?.kind) + 1) % jewels.length];
     const { rank } = citizen.jewels[kind];
     offer("jewel", `Wear ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
-      citizen.jewel = citizen.jewels[kind];
-      citizen.jewelStored = null;
+      orchardRules.jewels.setWorn(citizen, kind);
     });
   }
   if (citizen.role < 5 || citizen.rescue) return choices;

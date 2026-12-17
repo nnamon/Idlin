@@ -6,7 +6,7 @@ const { tmpdir } = require("node:os");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
-function samples(load, court) {
+function samples(load, court, jewel) {
   const groups = [];
   const r = load("runtime");
   function run(size, name, save) {
@@ -52,6 +52,10 @@ function samples(load, court) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (jewel) {
+    require("./jewel-view.cjs")(run, r);
+    return groups;
+  }
   if (court) {
     require("./court-view.cjs")(run, r);
     return groups;
@@ -74,12 +78,12 @@ function samples(load, court) {
   const full = run(3, "Demo3", winter.save());
   full.order("store 1");
   full.order("give 1 Demo1");
-  for (const id of [3, 6, 7]) {
+  for (const id of [6, 9, 10]) {
     full.order("give " + id + " Demo1");
     full.order("accept " + id, "Demo1");
   }
   full.refuse("Demo1", "accept 1");
-  full.shot(23828, "full", 7, /Full/, "Demo1");
+  full.shot(23828, "full", 10, /Full/, "Demo1");
   winter.order("mantle");
   winter.shot(23828, "collar", 1, /worn/i);
   winter.order("store 1");
@@ -98,7 +102,7 @@ function samples(load, court) {
   winter.shot(23834, "donor", 0, null);
   const second = run(3, "Demo3", first);
   second.order("store 1");
-  second.shot(23831, "replacement", 1, /Replaces #8/);
+  second.shot(23831, "replacement", 1, /Replaces #11/);
   second.advance(35114);
   for (const missed of [false, true]) {
     const label = missed ? "missed" : "fall";
@@ -111,7 +115,7 @@ function samples(load, court) {
     const probe = loss.state();
     while (!probe.expedition.crew[2].lostKit) r.stepVoyage(probe);
     loss.shot(probe.tick - 1, label + "-before", 0);
-    loss.shot(probe.tick, label, 0, /#8 Silver mantle/i);
+    loss.shot(probe.tick, label, 0, /#11 Silver mantle/i);
     loss.shot(35114 + r.basinDeadline + 1, label + "-return", 1, /stored/i);
   }
   const drive = run(15, "Demo7");
@@ -182,7 +186,8 @@ async function inspect({ who, item, stage }) {
 }
 async function run() {
   const court = process.argv.includes("--court");
-  const prefix = court ? "court" : "mantle";
+  const jewel = process.argv.includes("--jewel");
+  const prefix = jewel ? "jewel" : court ? "court" : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -192,7 +197,13 @@ async function run() {
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
     const errors = [];
     const beforeConversion = new Map();
-    for (const { names, shots, start, labels } of samples(load, court)) {
+    for (const { names, shots, start, labels } of samples(load, court, jewel)) {
+      if (
+        jewel &&
+        process.argv.includes("--layers") &&
+        !shots.some((s) => ["layers", "legacy", "flood"].includes(s.stage))
+      )
+        continue;
       let current = start,
         publish;
       const display = load("broadcast").broadcast(
@@ -250,7 +261,7 @@ async function run() {
         )
           continue;
         const onlyLegacy = process.argv.includes("--legacy");
-        const compare = (s) => ["upgrade-before", "legacy"].includes(s.stage);
+        const compare = (s) => [jewel ? "layers" : "upgrade-before", "legacy"].includes(s.stage);
         if (onlyLegacy && !shots.some(compare)) continue;
         const live = await page(false);
         for (const { stage, tick, frame, item, pattern, who } of shots) {
@@ -275,7 +286,8 @@ async function run() {
               }),
             );
             assert.equal(a.card, b.card, stage);
-            if (stage === "upgrade-before" || stage === "both") beforeConversion.set(width, a);
+            if (stage === (jewel ? "layers" : "upgrade-before") || stage === "both")
+              beforeConversion.set(width, a);
             if (stage === "legacy") {
               const original = beforeConversion.get(width);
               assert.ok(

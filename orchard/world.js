@@ -353,25 +353,14 @@ function amberBenefit({ kind, rank }) {
   return "−" + rank + " extra stagger";
 }
 function settingPower(member, kind) {
-  const piece = member.jewel;
-  return piece?.amber && piece.kind === kind ? piece.rank : 0;
+  return orchardRules.jewels.amber(member.jewel, kind);
 }
 function ownedJewel(owner, kind, rank) {
   if (!Object.hasOwn(bankGuards, kind) || ![1, 2].includes(rank)) throw Error("Invalid jewel");
   return { id: JSON.stringify([owner, kind]), owner, kind, rank };
 }
-function bankJewel(member) {
-  const { kind, rank } = member.find;
-  member.jewels ??= {};
-  member.jewels[kind] ??= ownedJewel(member.name, kind, rank);
-  const item = member.jewels[kind];
-  item.rank = Math.max(rank, item.rank);
-  if (
-    !member.jewelStored &&
-    (!member.jewel || (!member.jewel.amber && !member.jewel.opal && rank > member.jewel.rank))
-  )
-    member.jewel = item;
-  member.find = null;
+function bankJewel(town, member) {
+  return orchardRules.jewels.bank(town, member);
 }
 function packCapacity(pack, place, age) {
   const engine = fieldEngines[pack.engine];
@@ -583,11 +572,7 @@ function keeperFall(pack, tick, aim) {
 function roadStagger(target, ticks, element, sash = target.sash?.worn) {
   return loot.stagger(
     target,
-    ticks -
-      2 * (target.mantle || 0) -
-      (target.jewel?.rank ?? 0) -
-      settingPower(target, "veil") -
-      Number(!!sash),
+    ticks - 2 * (target.mantle || 0) - orchardRules.jewels.road(target.jewel) - Number(!!sash),
     element,
   );
 }
@@ -2375,10 +2360,8 @@ function advanceTown(town, arrivals) {
       }
       if (scout) member.rosin = false;
       loot.bank(member);
-      if (member.find) {
+      if (member.find && bankJewel(town, member))
         orchardRules.spotlight.note(town, member.name, "jewel");
-        bankJewel(member);
-      }
       if (member.scrap?.length) {
         town.parts += member.scrap.length;
         if (!town.reelBearing && member.scrap.includes("Reel bearing")) {

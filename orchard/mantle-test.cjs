@@ -109,7 +109,11 @@ function check(r, loot) {
   advance(34961);
   // Convert a field reference, then convert the same save after loss.
   function legacyField(beforeReceipts = false) {
-    const save = JSON.parse(r.packWorld(t));
+    // The pre-receipt save also predates jewel serials. Restore its shared
+    // clasp records so a fallen scout has no numbered gear left to lose.
+    const prior = r.unpackWorld(r.packWorld(t), names);
+    require("./legacy-jewels.cjs")(prior);
+    const save = JSON.parse(r.packWorld(prior));
     delete save.town.tailored;
     const q = save.equipment[2];
     q.bag = q.bag.filter((p) => p.id !== id);

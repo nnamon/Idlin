@@ -346,8 +346,10 @@ and `dist/replay-3250.jpg` for the request and return reason.
 
 The replay then removes an earned shoulder piece, reloads and puts it back
 on. See `resume.cjs` for ownership, older saves and stagger with the slot
-empty or filled. The ID follows one family of jewellery for one fixed
-roster name. Other fittings still use flags and counts.
+empty or filled. Guard jewels use the same serials as hunt drops. The
+finder stays on the piece through trades. `jewels.ts` rebuilds the
+clasp and family index from bag order and the scout's worn serials.
+Run `jewel-test.cjs` for competing offers, settings and legacy conversion.
 
 **Shared rules.** `runtime.cjs` loads the simulation for the owner and its
 tests. In a checkout it imports `rules.ts` directly. The portable
@@ -476,7 +478,7 @@ and at release for Basin shots. Coat armour and matching resistance
 reduce stagger to a minimum of three ticks.
 
 The containing citizen owns each record. `nextLoot` starts at one for
-older saves. Subtract the lifetime count of tailored pieces from the
+older saves. Subtract the lifetime counts of mantles, court pieces and jewels from the
 next serial to recover the hunt roll number. An upgrade keeps its serial.
 The Basin references worn records and checks their identity
 on load. A loss receipt removes them from the owner on departure. Offers
@@ -511,7 +513,7 @@ on the Opal road. The two `worn-*-20fps.webp` sheets each hold 64
 consecutive 320 × 224 crops in eight columns, read left to right.
 The 20-citizen run in `worn-view.cjs --gear-only` checks the same
 portrait and pose pixels live and on replay. In `gear-compare.jpg`
-joshyboy88 replaces #19 with #56. The preview shows Hit 8 → 9 and
+joshyboy88 replaces #25 with #71. The preview shows Hit 8 → 9 and
 Fire 1 → 0. The long blade hits for 9 at tick 48220. The flood receipt lasts
 until the ferry passenger reaches the quay.
 Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.

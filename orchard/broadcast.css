@@ -1254,8 +1254,12 @@ main#reed {
 #orders .reward.unique h4 {
   color: #ffb287;
 }
+#orders .reward.guard h4,
 #orders .reward.court h4 {
   color: #faedcf;
+}
+#orders .reward.guard p.inactive {
+  opacity: 0.6;
 }
 #orders .reward .item-note .glyph {
   vertical-align: middle;

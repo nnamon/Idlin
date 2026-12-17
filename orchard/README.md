@@ -411,9 +411,14 @@ credits it at departure. The fifth
 hit costs your equipped rewards and carried load. You return aboard eight seconds
 later or at departure if sooner.
 
+Bank a guard jewel to give it a number. Open Loot to see its finder
+and compare it with the one on your clasp. You can trade a stored
+jewel during travel if the recipient lacks that family. A higher rank
+keeps the number and the original finder. See [Guard jewels](LOCAL.md#guard-jewels).
+
 During travel between landings, use E or `!setAmber` to set the worn
 jewel with two amber and one silver from city stores. The setting stays
-with the piece when stored or upgraded. A drake scale adds damage against
+with the piece when stored, traded or upgraded. A drake scale adds damage against
 elites, a pearl shortens stagger and a keeper pin or brooch adds glass
 to the haul from an elite. The bonus equals the jewel rank. These effects
 apply on ordinary hunts. J changes the worn piece and U removes it.

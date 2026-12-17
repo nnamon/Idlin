@@ -7,6 +7,7 @@ const viewers = fs
   .flatMap((line) => line.split(" ").slice(1));
 const {
   valley,
+  bankJewel,
   stepTown,
   assignments,
   shorePoint,
@@ -1064,7 +1065,8 @@ for (const stocked of [false, true]) {
   const wearer = town.crew.find((member) => member.jewel);
   const original = wearer.jewel.kind;
   const other = original === "veil" ? "keeper" : "veil";
-  wearer.jewels[other] = { kind: other, rank: 2 };
+  wearer.find = { kind: other, rank: 1 };
+  bankJewel(town, wearer);
   wearer.role = 0;
   assert.ok(issueOrder(town, wearer.name, "jewel"));
   assert.notEqual(wearer.jewel.kind, original);

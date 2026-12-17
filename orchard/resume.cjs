@@ -22,17 +22,17 @@ const {
   legacy.crew[0].jewel = { kind: "keeper", rank: 1 };
   const world = unpackWorld(packGraph(legacy), names);
   const owner = world.crew[0];
-  const id = owner.jewel.id;
+  const id = owner.loot.find((p) => p.item === owner.jewel).id;
   assert.equal(owner.jewel, owner.jewels.keeper);
-  assert.equal(owner.jewel.owner, owner.name);
+  assert.equal(owner.jewel.finder, owner.name);
   assert(issueOrder(world, owner.name, "storeJewel"));
   assert(!issueOrder(world, owner.name, "storeJewel"));
   const restored = unpackWorld(packWorld(world), names);
   const wearer = restored.crew[0];
   wearer.find = { kind: "keeper", rank: 2 };
-  bankJewel(wearer);
+  bankJewel(restored, wearer);
   assert.equal(wearer.jewel, null);
-  assert.equal(wearer.jewels.keeper.id, id);
+  assert.equal(wearer.loot.find((p) => p.item === wearer.jewels.keeper).id, id);
   const stagger = () => {
     const target = { ...wearer, role: 7, fighting: true, mantle: 0 };
     hunt({ ...restored, crew: [target] }, { charge: 1, target, rank: 1 }, 2);
@@ -40,9 +40,9 @@ const {
   };
   assert.equal(stagger(), 9);
   assert(issueOrder(restored, wearer.name, "jewel"));
-  assert.equal(wearer.jewel.id, id);
+  assert.equal(wearer.loot.find((p) => p.item === wearer.jewel).id, id);
   assert.equal(stagger(), 7);
-  restored.crew[1].jewels = { keeper: wearer.jewel };
+  wearer.jewel.finder = "unknown";
   assert.throws(() => unpackWorld(packWorld(restored), names), /ownership/);
 }
 const control = valley(names, true);

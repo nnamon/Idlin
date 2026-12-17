@@ -343,12 +343,12 @@ async function gearVoyage(browser, folder) {
     advance(44411);
     // The tailored mantle fills the sixth gift space. Retire the spare bow.
     order("discard 5");
-    order("wear 19");
-    order("give 56 " + hero, "E");
-    order("accept 56");
-    const comparison = await shot("compare", 44412, 56, /Replaces #19/);
-    order("wear 56");
-    const swap = await shot("swap", 44413, 56, /worn/i);
+    order("wear 25");
+    order("give 71 " + hero, "E");
+    order("accept 71");
+    const comparison = await shot("compare", 44412, 71, /Replaces #25/);
+    order("wear 71");
+    const swap = await shot("swap", 44413, 71, /worn/i);
     assert.notEqual(comparison.portrait, swap.portrait);
     advance(48219);
     const hp = state().packs[0].health;
@@ -386,17 +386,17 @@ async function compare(browser, folder, baseline) {
   advance(13084);
   const crew = state().crew;
   const command = (i, text) => assert.ok(owner.chat(crew[i].name, "!" + text), text);
-  for (const id of [1, 3, 9]) {
+  for (const id of [1, 3, 15]) {
     command(10, "give " + id + " " + crew[3].name);
     command(3, "accept " + id);
   }
   command(3, "wear 1");
-  command(3, "wear 9");
+  command(3, "wear 15");
   const saved = owner.snapshot();
   owner.stop();
   owner = open();
   assert.equal(owner.snapshot(), saved);
-  assert.ok(!state().crew[10].loot.some((p) => [1, 3, 9].includes(p.id)));
+  assert.ok(!state().crew[10].loot.some((p) => [1, 3, 15].includes(p.id)));
   const initial = owner.snapshot();
   const errors = [];
   const display = load("broadcast").broadcast(owner, true, (e) => errors.push(e.message));
@@ -474,8 +474,8 @@ async function compare(browser, folder, baseline) {
       console.log(stage, clock, expected, a.state);
       return a;
     };
-    const loaded = await check("reload", both, 9);
-    command(3, "store 9");
+    const loaded = await check("reload", both, 15);
+    command(3, "store 15");
     await sync(++tick);
     const coat = await check("coat", "padded_coat", 1);
     command(3, "wear 3");
@@ -485,9 +485,9 @@ async function compare(browser, folder, baseline) {
     command(3, "store 3");
     await sync(++tick);
     const bare = await check("stored", "");
-    command(3, "wear 9");
+    command(3, "wear 15");
     await sync(++tick);
-    const charm = await check("charm", "charm", 9);
+    const charm = await check("charm", "charm", 15);
     command(3, "wear 1");
     await sync(++tick);
     const worn = await check("both", both, 1);
