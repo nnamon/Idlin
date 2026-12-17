@@ -123,8 +123,10 @@ export function advance(
       const shared = high && upper(other.index) ? top : ramp;
       // The approach to the back rail crosses the projection of the
       // stair. Leave two strides of extra room when the routes differ.
+      const lower = (high ? other : member).deckPath.points.at(-1)!;
       const crosses =
-        high !== upper(other.index) && (high ? other : member).deckPath.points.at(-1)?.[1] === 405;
+        high !== upper(other.index) &&
+        (wide(crew.length) ? lower[0] < 870 && lower[1] < 436 : lower[1] === 405);
       const spacing = gap + pace + (crosses ? 2 * pace : 0);
       // A departure reserves a clear descent. After the last tread a
       // worker headed to a distant winch no longer holds the flight.
@@ -137,6 +139,105 @@ export function advance(
     }
   }
   return Math.max(0, Math.min(path.length, at + direction * pace));
+}
+
+const wardStations: [number, number][] = [
+  [660, 432],
+  [720, 425],
+  [780, 426],
+  [851, 430],
+  [920, 427],
+  [690, 429],
+  [750, 429],
+  [812, 429],
+  [756, 458],
+  [796, 458],
+  [724, 384],
+  [748, 377],
+  [772, 374],
+  [796, 377],
+  [820, 383],
+  [726, 450],
+  [826, 450],
+  [886, 428],
+  [948, 422],
+  [974, 411],
+];
+
+// Fill gaps in the painted rails, leaving the ramp mouth at (922, 436) clear.
+// The original twenty keep their stations and paths as the roster grows.
+const wardRails: [number, number, number][] = [
+  [636, 878, 405],
+  [641, 866, 447],
+  [697, 855, 469],
+  [638, 846, 384],
+  [942, 988, 395],
+  [636, 845, 365],
+];
+const railStations = wardStations.slice();
+for (const [start, end, y] of wardRails) {
+  for (let x = start; x <= end; x++) {
+    if (railStations.every(([u, v]) => (x - u) ** 2 + (y - v) ** 2 >= 18 ** 2))
+      railStations.push([x, y]);
+  }
+}
+
+// Beyond 64 workers, refit the winches in pairs of rows. The stair cuts
+// diagonally across the middle pair. Leave the ramp mouth and its approach
+// open on both of the nearer rails.
+const wideStations: [number, number][] = [];
+for (const [start, end, y] of [
+  [636, 834, 365],
+  [636, 816, 383],
+  [636, 978, 405],
+  [637, 979, 425],
+  [637, 979, 449],
+  [637, 979, 469],
+] as const) {
+  for (let x: number = start; x <= end; x += 18) {
+    if ((y === 425 && x === 871) || ((y === 425 || y === 449) && x === 925)) continue;
+    wideStations.push([x >= 943 && y >= 449 ? x + 9 : x, y]);
+  }
+}
+// Assign the longer walks first so the tail of a recall clears the ramp.
+wideStations.sort(([x], [u]) => Math.abs(u - 922) - Math.abs(x - 922));
+export function wide(count: number) {
+  return count > railStations.length;
+}
+export function station(index: number, count: number) {
+  const point = (wide(count) ? wideStations : railStations)[index];
+  if (!point) throw Error("No shield winch");
+  return point;
+}
+const rows = new Map<number, number[]>();
+wideStations.forEach(([, y], i) => {
+  if (!rows.has(y)) rows.set(y, []);
+  rows.get(y)!.push(i);
+});
+export const wideRails = Array.from(rows.values(), (row) =>
+  row.sort((i, j) => wideStations[i]![0] - wideStations[j]![0]),
+);
+export function wideAisle(x: number, y: number): [number, number][] {
+  if (y === 365) {
+    const turn = x === 834 ? 825 : x + 9;
+    return [
+      [turn, 392],
+      [turn, 371],
+    ];
+  }
+  if (y < 400) return [[x, 392]];
+  if (y >= 449 && x > 940)
+    return [
+      [951, 431],
+      [961, 442],
+      [961, 459],
+      [x, 459],
+    ];
+  const lane = y < 436 ? 415 : 459;
+  return [
+    [y < 436 ? 922 : 916, lane],
+    [x, lane],
+  ];
 }
 
 // Walk between the rails, then branch to the assigned winch. The far

@@ -17,76 +17,29 @@ function wardStock(world) {
 }
 const wardCycle = 24;
 const deckPace = 2.65;
-const wardStations = [
-  [660, 432],
-  [720, 425],
-  [780, 426],
-  [851, 430],
-  [920, 427],
-  [690, 429],
-  [750, 429],
-  [812, 429],
-  [756, 458],
-  [796, 458],
-  [724, 384],
-  [748, 377],
-  [772, 374],
-  [796, 377],
-  [820, 383],
-  [726, 450],
-  [826, 450],
-  [886, 428],
-  [948, 422],
-  [974, 411],
-];
-
-// Fill gaps in the painted rails, leaving the ramp mouth at (922, 436) clear.
-// The original twenty keep their stations and paths as the roster grows.
-const wardRails = [
-  [636, 878, 405],
-  [641, 866, 447],
-  [697, 855, 469],
-  [638, 846, 384],
-  [942, 988, 395],
-  [636, 845, 365],
-];
-const railStations = wardStations.slice();
-for (const [start, end, y] of wardRails) {
-  for (let x = start; x <= end; x++) {
-    if (railStations.every(([u, v]) => (x - u) ** 2 + (y - v) ** 2 >= 18 ** 2))
-      railStations.push([x, y]);
-  }
-}
-function wardStation(index) {
-  if (index < railStations.length) return railStations[index];
-  // Simulation probes can exceed the seats approved for the viewer.
-  const offset = index - railStations.length;
-  return [
-    665 + (offset % 16) * 20,
-    400 + 16 * orchardRules.deck.rankOffset(Math.floor(offset / 16)),
-  ];
-}
-function upperWard(index) {
-  const [left, base] = wardStation(index);
+const { station: wardStation, wide: wideWard } = orchardRules.ward;
+function upperWard(index, count = 0) {
+  const [left, base] = wardStation(index, count);
   return base < 400 && left < 850;
 }
 
 function wardRoute(index, count) {
-  const [left, base] = wardStation(index);
+  const [left, base] = wardStation(index, count);
   const project = ([across, level]) => [
     basinGate[0] + (across - 847) * basinScale,
     basinGate[1] + (level - 526) * basinScale,
   ];
   const deck = [basinGate, project([827, 447]), project([785, 402])];
   // On a busy deck, walk the side of the flight between the two rail workers.
-  const upper = upperWard(index);
+  const upper = upperWard(index, count);
   if (upper) {
     for (const step of [stairs[1], stairs[0]]) {
       const [x, y] = project(step);
       deck.push(count > 20 ? (step === stairs[1] ? [x - 5, y + 4] : [x - 3, y]) : [x, y]);
     }
   }
-  if (count > 20) deck.push(...orchardRules.ward.aisle(left, base, upper));
+  if (wideWard(count)) deck.push(...orchardRules.ward.wideAisle(left, base));
+  else if (count > 20) deck.push(...orchardRules.ward.aisle(left, base, upper));
   else if (!upper && base > 450) deck.push([871, 438], [829, 440], [806, 452]);
   else if (!upper && left < 850) deck.push([871, 438], [830, 438]);
   deck.push([left, base]);
@@ -97,7 +50,14 @@ function wardRoute(index, count) {
 // so reversing an order or reloading needs no separate reservation record.
 function wardStep(world, member, previousDeck, turn) {
   if (world.crew.length > 20)
-    return orchardRules.ward.advance(world.crew, member, previousDeck, deckPace, upperWard, turn);
+    return orchardRules.ward.advance(
+      world.crew,
+      member,
+      previousDeck,
+      wideWard(world.crew.length) ? orchardRules.deck.pace : deckPace,
+      (index) => upperWard(index, world.crew.length),
+      turn,
+    );
   const path = member.deckPath;
   const up = member.state === "home";
   const next = up

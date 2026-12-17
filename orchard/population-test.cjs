@@ -135,7 +135,11 @@ function voyage(size, initial, visits) {
         for (const m of t.crew.slice(initial)) assert.equal(m.joinedAt, t.tick);
         const starts = t.crew.slice(initial).map((m) => m.transfer.path.points.at(-1));
         unique(starts);
-        assert.ok(starts.every(([x, y]) => x >= 650 && x <= 1000 && y >= 521 && y <= 695));
+        assert.ok(
+          starts.every(
+            ([x, y]) => x >= (size > 66 ? 489 : 650) && x <= 1000 && y >= 521 && y <= 695,
+          ),
+        );
         const arrival = t.crew.at(-1);
         for (const invalid of [0, t.tick + 1, 1.5, "1"]) {
           arrival.joinedAt = invalid;
@@ -564,4 +568,6 @@ if (process.env.IDLIN_LONG === "1") {
   }
   voyage(64, 15, 1);
   wideQuay(64);
+  voyage(100, 100, 2);
+  voyage(100, 64, 1);
 } else voyage(64, 20, 1);

@@ -335,8 +335,14 @@ for fixed and growing crews through two expeditions, up to 64.
 The quay probe also runs 100 starters and a crew growing from 64 to 100.
 The six files extend west by six places each for crews over 66.
 Use `node orchard/population-view.cjs --quay` for the five 100-person
-landing and transfer scenes at both widths. The full 100-person capture
-still fails the Basin winch spacing check. Public admissions stop at 64.
+landing and transfer scenes at both widths. Run `node orchard/population-view.cjs 100` for the full trip
+including the winch close-up. Public admissions stop at 64.
+
+For 65 to 100 workers, the Basin uses three pairs of winch rails. The
+outer pair stands on a split timber apron. The workers walk at the city
+deck pace and take the longer routes first. The existing layouts and
+slower stair pace apply through 64. Both the painter and the walkers use
+`ward.station`. Check staggered recalls with `node orchard/ward-test.cjs`.
 See CATALOGUE for broadcast and replay captures.
 
 The 15 founding likenesses have preferred slots and `member.look`

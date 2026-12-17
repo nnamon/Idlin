@@ -395,27 +395,57 @@ function quartzWheel(siege, clock, fraction) {
   }
   pen.restore();
 }
+// The outer winches sit beyond the curving edge of the foredeck.
+// Split the planking where the gangway comes through the front rail.
+function winchApron() {
+  const { rod, disc } = ironwork(pen);
+  for (const [west, east] of [
+    [628, 933],
+    [946, 999],
+  ]) {
+    for (let x = west + 4; x < east; x += 24) {
+      rod(x, 474, x + 5, 480, 4, "#27242a");
+      rod(x + 5, 480, x + 12, 474, 3, "#594030");
+    }
+    for (let y = 443; y <= 473; y += 5) {
+      rod(west, y, east, y, 5, "#372724");
+      rod(west, y - 1, east, y - 1, 3.6, y % 2 ? "#765136" : "#885b38");
+      rod(west, y - 2, east, y - 2, 0.8, "#b8844f");
+    }
+    rod(west, 475, east, 475, 5, "#25242a");
+    rod(west, 473, east, 473, 1.3, "#ca9959");
+    for (let x = west + 4; x < east; x += 24) {
+      rod(x, 469, x, 477, 3, "#3e4140");
+      disc(x, 474, 1, 1, "#c99857");
+    }
+  }
+}
 function wardMachinery(world, fraction) {
+  if (wideWard(world.crew.length)) winchApron();
   if (world.siege.reserve != null) quartzWheel(world.siege, world.tick + fraction, fraction);
   amberLens(world.siege, world.tick + fraction);
   const { path, rod, disc, wash } = ironwork(pen);
   const stations = Array.from({ length: Math.max(15, world.crew.length) }, (_, i) =>
-    wardStation(i),
+    wardStation(i, world.crew.length),
   );
-  const rows = [
-    [0, 5, 1, 6],
-    [2, 7, 3, 17],
-    [4, 18, 19],
-    [10, 11, 12, 13, 14],
-    [15, 8, 9, 16],
-  ];
+  const wide = wideWard(world.crew.length);
+  const rows = wide
+    ? orchardRules.ward.wideRails
+    : [
+        [0, 5, 1, 6],
+        [2, 7, 3, 17],
+        [4, 18, 19],
+        [10, 11, 12, 13, 14],
+        [15, 8, 9, 16],
+      ];
   // Run feed pipes along each occupied rail, with no new floors above the city.
-  for (let i = wardStations.length; i < stations.length; i++) {
-    if (i === wardStations.length || stations[i][1] !== stations[i - 1][1]) rows.push([]);
+  for (let i = 20; !wide && i < stations.length; i++) {
+    if (i === 20 || stations[i][1] !== stations[i - 1][1]) rows.push([]);
     rows.at(-1).push(i);
   }
   for (const row of rows) {
     const group = row.filter((index) => index < stations.length);
+    if (!group.length) continue;
     const anchors = group.map((index) => [stations[index][0] + 7, stations[index][1] - 21]);
     const feed = `M${anchors[0][0] - 5} ${anchors[0][1]}L${anchors.map((point) => point.join(" ")).join(" ")}h5`;
     path(feed, "#1f2026", 4);

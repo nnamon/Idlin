@@ -21,6 +21,7 @@ function stages(names) {
   }
   assert.equal(samples.size, 6);
   if (names.length > 20) {
+    if (names.length > 64) samples.set("winches", samples.get("siege") + 5);
     samples.set("quiet", 60);
     samples.set("gangway", 1810);
     samples.set("aboard", 1920);
@@ -49,7 +50,12 @@ async function holdClock(page) {
     AbortSignal.timeout = (ms) => timeout(ms === 2500 ? 15000 : ms);
   });
 }
-async function inspect() {
+async function inspect(scene) {
+  if (scene === "winches") {
+    const field = circuitControls.field;
+    field.focus = [818, 419];
+    field.zoom = 4;
+  }
   playing = false;
   cancelAnimationFrame(request);
   elapsed = 99.99;
@@ -200,7 +206,7 @@ async function inspect() {
   }
   const stations = world.crew
     .filter((m) => (world === town ? false : tendingWard(m, world.tick)))
-    .map((m) => wardStation(m.index));
+    .map((m) => wardStation(m.index, world.crew.length));
   for (const [i, [x, y]] of stations.entries())
     for (const [u, v] of stations.slice(0, i))
       if (Math.hypot(x - u, y - v) < 18) throw Error("Overlapping winches");
@@ -649,7 +655,7 @@ async function run() {
                       await replay.evaluate((data) => stream.receive(data), owner.snapshot()),
                     );
                   await page.setViewportSize({ width, height });
-                  results.push(await page.evaluate(inspect));
+                  results.push(await page.evaluate(inspect, scene));
                   if (!(await page.locator("#save-status").isHidden()))
                     throw Error(key + " signal lost");
                   images.push(await page.screenshot({ type: "png" }));

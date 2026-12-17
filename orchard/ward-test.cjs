@@ -154,6 +154,12 @@ for (const n of long ? [15, 20, 21, 32, 48, 64] : [64])
       }
   }
 
+for (const reverse of [false, "stagger"]) {
+  const result = run(native, 100, 100, 1, reverse, false);
+  assert.deepEqual(run(bundled, 100, 100, 1, reverse, true), result);
+  console.log(JSON.stringify(result));
+}
+
 function departure(r) {
   const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
   const t = r.valley(names, true);
