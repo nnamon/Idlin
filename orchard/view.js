@@ -3525,22 +3525,12 @@ function showRewards(ledger, pieces, aboard) {
   }
 
   if (aboard && !orchardRules.glass.locked(town, selected)) {
-    const menu = document.createElement("details");
-    menu.className = "temper";
-    const heading = document.createElement("summary");
-    heading.textContent = "Temper · " + selected.stash + " glass available";
-    menu.append(heading);
-    piece.item.lines.forEach((_, i) => {
-      const recipe = loot.tempering(piece, i + 1);
-      if (!recipe) return;
-      const command = "temper " + piece.id + " " + (i + 1);
+    function craft(menu, command, label, price, preview, affordable) {
       const line = document.createElement("section");
       const choice = document.createElement(stream ? "span" : "button");
-      const price = recipe.cost + " glass";
-      choice.textContent = (stream ? "!" + command + " · " : "Line " + (i + 1) + " · ") + price;
+      choice.textContent = stream ? "!" + command : label;
       if (!stream) {
-        choice.disabled = selected.stash < recipe.cost;
-        const label = choice.textContent;
+        choice.disabled = !affordable;
         choice.onblur = () => {
           choice.textContent = label;
         };
@@ -3554,10 +3544,52 @@ function showRewards(ledger, pieces, aboard) {
           refreshOrders();
         };
       }
-      line.append(choice, document.createElement("br"), recipe.before + " → " + recipe.after);
+      line.append(choice, document.createElement("br"), preview);
       menu.append(line);
+      return choice;
+    }
+    const menu = document.createElement("details");
+    menu.name = "craft";
+    menu.className = "craft temper";
+    const heading = document.createElement("summary");
+    heading.textContent = "Temper · " + selected.stash + " glass available";
+    menu.append(heading);
+    piece.item.lines.forEach((_, i) => {
+      const recipe = loot.tempering(piece, i + 1);
+      if (!recipe) return;
+      const price = recipe.cost + " glass";
+      const choice = craft(
+        menu,
+        "temper " + piece.id + " " + (i + 1),
+        "Line " + (i + 1) + " · " + price,
+        price,
+        recipe.before + " → " + recipe.after,
+        selected.stash >= recipe.cost,
+      );
+      if (stream) choice.textContent += " · " + price;
     });
     if (menu.childElementCount > 1) row.append(menu);
+    const recipes = loot.reforging(piece, town.stores);
+    if (recipes.length) {
+      const forge = document.createElement("details");
+      forge.className = "craft reforge";
+      forge.name = "craft";
+      const summary = document.createElement("summary");
+      summary.textContent = "Reforge · 1 glass (" + selected.stash + ") + city stock";
+      forge.append(summary);
+      for (const r of recipes) {
+        const bill = r.cost + " " + r.material;
+        craft(
+          forge,
+          r.command,
+          "Line " + r.index + " · " + r.element,
+          "1 glass + " + bill,
+          r.value + "% " + r.from + " → " + r.element + " · " + bill + " (" + r.stock + ")",
+          selected.stash >= 1 && r.stock >= r.cost,
+        );
+      }
+      row.append(forge);
+    }
   }
   if (controls.childElementCount) row.append(controls);
   ledger.append(row);
@@ -3608,6 +3640,7 @@ function refreshOrders() {
       ]),
     showingLoot && selected.jewel,
     showingLoot && selected.stash,
+    showingLoot && town.stores,
     showingLoot && orchardRules.glass.locked(town, selected),
     groups,
     choices.map((choice) => choice.label),

@@ -466,6 +466,20 @@ your stored river glass. Invalid orders leave your rule alone. Send
 `!fit default` to resume automatic fittings. Send these orders outside
 the Basin.
 
+### Reforging resistance
+
+During travel, open a stored coat or charm in Loot and expand Reforge.
+For example, `!reforge 1 1 fire` changes the first line of #1 to fire
+resistance. You keep its tier and percentage and lose the previous
+resistance. Fire helps against the drake, cold against the lynx and
+lightning against machines. You can’t add the same resistance twice.
+
+Each change spends one of your banked glass and two units from city
+stores. Fire uses Copper, cold uses River glass and lightning uses Lead.
+Numbers in parentheses show your glass and the city's stock. Send `!else site copper`
+to seek Copper in the Basin. Chat spends immediately. The local card
+asks you to confirm. The same locks apply as for Temper. Send `!help reforge` for the prices.
+
 ### Hunt loot and crafted clothing
 
 Press I and open Loot to read a piece’s number and modifiers. The local

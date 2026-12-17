@@ -628,6 +628,10 @@ Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
 for the paired heron hunt and `broadcast-test.cjs --chat-events` for
 a custom condition that survives a rename.
 
+The Loot card and chat both call `loot.reforging`. The owner checks the
+current material balance when the order arrives. See `reforge-test.cjs`
+and `mantle-view.cjs --reforge` for pixel_pete’s first coat at Calder.
+
 A numbered drop starts the haul decision in `programs.haulDrop`. A paid
 dash records the carried serial until the runner banks or boards the ferry.
 At tick 7768 in `dash-test.cjs`, Demo11 pays from stash and brings #11

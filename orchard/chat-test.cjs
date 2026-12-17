@@ -53,6 +53,17 @@ async function check(folder) {
   assert.match(replies[1][1].hint, /refused/);
   assert(replies[2][1].hint);
   assert.equal(fs.readFileSync(file, "utf8"), before);
+  assert(message(host, "forge-help", "!help reforge"));
+  assert(!message(host, "forge", "!reforge 1 1 fire"));
+  await flush();
+  assert.deepEqual(
+    replies.slice(-2).map(([id]) => id),
+    [host, host],
+  );
+  assert.equal(replies.at(-2)[1].example, "!reforge 1 1 fire");
+  assert.match(replies.at(-1)[1].hint, /!help reforge/);
+  assert.equal(room.length, 0);
+  assert.equal(fs.readFileSync(file, "utf8"), before);
   const edit = "!rule hunt stay if ticks>137";
   assert(message(one, "edit", edit));
   assert(message(one, "inspect", "!rules hunt"));

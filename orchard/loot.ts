@@ -502,6 +502,57 @@ export function temper(town: Town & { setGlass: number }, member: Customer, comm
   return true;
 }
 
+const reforgeMaterials = { fire: "Copper", cold: "River glass", lightning: "Lead" };
+const materialCost = 2;
+
+export function reforging(piece: Piece, stores: Record<string, number> = {}) {
+  const { item } = piece;
+  if (piece.state !== "stored" || piece.offer || !isRolled(item) || item.unique) return [];
+  return item.lines.flatMap((roll, i) => {
+    if (!roll.line.endsWith("_res")) return [];
+    return Object.entries(reforgeMaterials).flatMap(([element, material]) => {
+      const line = element + "_res";
+      if (item.lines.some((other) => other.line === line)) return [];
+      const result = readItem(
+        { ...item, lines: item.lines.map((old, index) => (index === i ? { ...old, line } : old)) },
+        true,
+      );
+      if (!result) return [];
+      return [
+        {
+          command: "reforge " + piece.id + " " + (i + 1) + " " + element,
+          index: i + 1,
+          element,
+          material,
+          cost: materialCost,
+          stock: stores[material] ?? 0,
+          from: roll.line.slice(0, -4),
+          value: roll.value,
+          item: result,
+        },
+      ];
+    });
+  });
+}
+
+export function reforge(
+  town: Town & { stores?: Record<string, number>; setGlass: number },
+  member: Customer,
+  command: string,
+) {
+  const match = /^reforge ([1-9][0-9]*) [1-9] (fire|cold|lightning)$/.exec(command);
+  if (!match || !town.stores || !(member.stash >= 1) || glass.locked(town, member)) return false;
+  const piece = member.loot?.find((p) => p.id === Number(match[1]));
+  if (!piece) return false;
+  const recipe = reforging(piece, town.stores).find((r) => r.command === command);
+  if (!recipe || !(recipe.stock >= recipe.cost)) return false;
+  town.stores[recipe.material] = recipe.stock - recipe.cost;
+  member.stash--;
+  town.setGlass++;
+  piece.item = recipe.item;
+  return true;
+}
+
 export function order(town: Town, member: Member, command: string) {
   if (town.phase !== "travel" || town.expedition) return false;
   const accept = /^accept ([1-9][0-9]*)$/.exec(command);

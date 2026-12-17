@@ -233,7 +233,14 @@ function orderInput(crew, owner, output = {}) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
         if (message === "!help" || message.startsWith("!help ")) {
-          response = programs.help(message.slice(6));
+          response =
+            message === "!help reforge"
+              ? {
+                  accepted: true,
+                  help: "Change a stored resistance during travel. Spend 1 personal glass and 2 city materials. Fire uses Copper, cold uses River glass and lightning uses Lead.",
+                  example: "!reforge 1 1 fire",
+                }
+              : programs.help(message.slice(6));
           return response.accepted;
         }
         if (pending) {
@@ -273,7 +280,9 @@ function orderInput(crew, owner, output = {}) {
           response.hint =
             city && !streamer
               ? "Only the streamer can give that order."
-              : "Order refused. Check the command and when it can be used.";
+              : /^!reforge(?: |$)/.test(message)
+                ? "Check the stored piece, resistance line and stock during travel. Try !help reforge."
+                : "Order refused. Check the command and when it can be used.";
       }
       return accepted;
     };

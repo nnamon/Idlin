@@ -60,6 +60,31 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--reforge")) {
+    const who = "pixel_pete";
+    const seed = run(require("./crew.cjs").readCrew().names, who);
+    seed.order("else site copper");
+    seed.order("else bench bank");
+    seed.shot(6550, "forge-menu", 1, /!reforge 1 1 fire.*6% lightning → fire · 2 Copper \(84\)/s);
+    for (const change of [false, true]) {
+      const trip = run(seed.group.names, who, seed.save());
+      if (change) {
+        trip.order("reforge 1 1 fire");
+        trip.restart();
+        trip.shot(6551, "forged", 1, /Fire Resistance/i);
+      } else trip.advance(6551);
+      trip.order("wear 1");
+      trip.order("else job third");
+      trip.order("else hunt stay");
+      trip.shot(
+        7398,
+        change ? "drake-fire" : "drake-lightning",
+        1,
+        change ? /Fire Resistance/i : /Lightning Resistance/i,
+      );
+    }
+    return groups;
+  }
   if (process.argv.includes("--dash")) {
     const who = "Demo11";
     const control = run(12, who);
@@ -321,11 +346,20 @@ async function inspect({ who, item, stage }) {
     const end = lost.parentElement.getBoundingClientRect().bottom;
     ledger.scrollTop += Math.max(0, Math.ceil(end - ledger.getBoundingClientRect().bottom));
   }
+  if (stage === "forge-menu") {
+    const forge = orders.querySelector(".reforge");
+    forge.open = true;
+    if (forge.querySelector("button")) throw Error("Public reforge control");
+    await paint();
+  }
+  if (stage.startsWith("drake-") && selected.stagger !== (stage === "drake-fire" ? 5 : 6))
+    throw Error("Wrong stagger " + selected.stagger);
   if (stage.startsWith("recipe-")) {
     orders.querySelector(".temper").open = true;
     await paint();
   }
   if (
+    stage === "forge-menu" ||
     item === "skills" ||
     stage.startsWith("blot-") ||
     stage.startsWith("reserve-") ||
@@ -369,6 +403,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "reforge",
       "dash",
       "brace",
       "snare",
@@ -388,6 +423,8 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
+    if (prefix === "reforge")
+      await require("./stash-view.cjs").controls(browser, folder, load("runtime"), false, true);
     if (process.argv.includes("--stash") || process.argv.includes("--temper"))
       await require("./stash-view.cjs").controls(
         browser,
@@ -567,6 +604,7 @@ async function run() {
               process.argv.includes("--temper") ||
               prefix === "blot" ||
               prefix === "snare" ||
+              prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "brace"
             )

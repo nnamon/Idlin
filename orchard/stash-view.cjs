@@ -26,11 +26,16 @@ module.exports = (run, r) => {
   full.shot(34947, "reserve-new", p.loot.at(-1).id, /Bag 6\/6 · Stash 12\/12/);
 };
 
-module.exports.controls = async (browser, folder, r, temper = false) => {
+module.exports.controls = async (browser, folder, r, temper = false, reforge = false) => {
   const path = require("node:path");
   const t = r.valley(names, true);
   t.voyage = true;
-  while (t.tick < 31982) r.stepVoyage(t);
+  if (reforge) {
+    const pete = t.crew.find((m) => m.name === "pixel_pete");
+    r.programs.edit(pete, "else site copper");
+    r.programs.edit(pete, "else bench bank");
+  }
+  while (t.tick < (reforge ? 6550 : 31982)) r.stepVoyage(t);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
@@ -53,6 +58,28 @@ module.exports.controls = async (browser, folder, r, temper = false) => {
     )
       orders.querySelector('[aria-label="Next item"]').click();
   });
+  if (reforge) {
+    await page.locator(".reforge summary").click({ timeout: 4000 });
+    if (!(await page.locator(".reforge button").last().isDisabled()))
+      throw Error("Missing stock allowed");
+    await page.locator(".reforge button").first().click({ timeout: 3000 });
+    if (!(await page.evaluate(() => town.stores.Copper === 84 && selected.stash === 4)))
+      throw Error("Charged before confirmation");
+    await page.locator("#orders").screenshot({ path: "orchard/dist/reforge-confirm.png" });
+    await page
+      .getByRole("button", { name: "Spend 1 glass + 2 Copper?", exact: true })
+      .click({ timeout: 3000 });
+    await page.waitForFunction(
+      () =>
+        selected.loot.find((p) => p.id === 1).item.lines[0].line === "fire_res" &&
+        town.stores.Copper === 82 &&
+        selected.stash === 3,
+      null,
+      { timeout: 3000 },
+    );
+    await page.close();
+    return;
+  }
   if (temper) {
     await page.locator(".temper summary").click();
     const line = page.locator(".temper button").first();

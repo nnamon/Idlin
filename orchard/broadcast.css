@@ -493,22 +493,22 @@ main#reed {
 #orders.inventory > section.rewards-page {
   max-height: min(228px, 36dvh);
 }
-#orders .reward .temper {
+#orders .reward .craft {
   clear: both;
   font: 1.04cqw / 1.38 system-ui;
 }
-#orders .temper summary {
+#orders .craft summary {
   cursor: pointer;
   color: #f1cf8d;
 }
-#orders .temper section {
+#orders .craft section {
   border-top: 1px solid #dcc48e44;
   padding: 0.18cqw 0;
 }
-#orders .temper span {
+#orders .craft span {
   color: #91d7c6;
 }
-#orders .reward:has(.temper[open]) p.stat {
+#orders .reward:has(.craft[open]) p.stat {
   display: none;
 }
 #orders .reward footer {
