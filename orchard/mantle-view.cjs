@@ -52,6 +52,7 @@ function samples(load, court, jewel, make, glass) {
     return {
       group,
       flywheel: () => assert(owner.flywheel()),
+      lens: () => assert(owner.lens()),
       advance,
       order,
       shot,
@@ -125,6 +126,23 @@ function samples(load, court, jewel, make, glass) {
     trip.restart();
     trip.shot(56675, "pack-drop", 86, /carried/i);
     trip.shot(56966, "pack-bank", 86, /Bag 6\/6 · Stash 1\/12/);
+    return groups;
+  }
+  if (process.argv.includes("--opening")) {
+    const { names } = require("./crew.cjs").readCrew();
+    const trip = run(names, names[0]);
+    for (const tick of [14489, 26223, 37974]) {
+      trip.advance(tick);
+      trip.flywheel();
+    }
+    trip.advance(97301);
+    trip.order("gather Amber");
+    trip.order("gather Silver", names[1]);
+    trip.shot(97300 + 1800, "opening", 0);
+    trip.lens();
+    trip.restart();
+    trip.shot(97300 + 2140, "opening-hit", 0);
+    trip.shot(97300 + 2620, "opening-end", 0);
     return groups;
   }
   if (process.argv.includes("--rush")) {
@@ -480,14 +498,28 @@ async function inspect({ who, item, stage }) {
   }
   if (stage.startsWith("drake-") && selected.stagger !== (stage === "drake-fire" ? 5 : 6))
     throw Error("Wrong stagger " + selected.stagger);
-  if (["warning", "attack", "middle"].includes(stage)) {
+  if (["warning", "attack", "middle", "opening", "opening-hit"].includes(stage)) {
     const shield = get("shield-status");
     if (
       shield.hidden ||
-      !shield.textContent.includes(stage === "middle" ? "Wave 2 rush" : "Wave 3 rush")
+      !shield.textContent.includes(
+        stage.startsWith("opening")
+          ? "Wave 1 rush"
+          : stage === "middle"
+            ? "Wave 2 rush"
+            : "Wave 3 rush",
+      )
     )
       throw Error("Missing rush warning at " + stage);
   }
+  if (
+    stage === "opening-end" &&
+    (!get("shield-status").hidden ||
+      get("tank").textContent.trim() !== "256" ||
+      !get("cost").textContent.includes("3 spent") ||
+      !get("cost").textContent.includes("2 spoiled"))
+  )
+    throw Error("Wrong opening rush outcome");
   if (stage.startsWith("recipe-")) {
     orders.querySelector(".temper").open = true;
     await paint();
@@ -562,6 +594,7 @@ async function run() {
       "dredger",
       "pack",
       "rush",
+      "opening",
       "aim",
       "rattle",
       "reforge",
@@ -789,6 +822,7 @@ async function run() {
               prefix === "hoist" ||
               prefix === "reforge" ||
               prefix === "dash" ||
+              prefix === "opening" ||
               prefix === "brace"
             )
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });

@@ -696,8 +696,10 @@ XP. Each unit banked on that visit earns its carrier 80 Hauling XP on
 departure, up from 3. Later upgrades increase reserve capacity only.
 At Engineering 25 a stroke gives two charges below eight shield charges
 with no reserve left. It still earns 60 XP with a flywheel. From visit six,
-watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. That wave
-lands in six seconds. Gather Amber and Silver before ordering a lens.
+watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
+9, 12, 15 and every third visit after that, Wave 1 rushes instead. Its hits
+land in the first six seconds of the attack. Gather Amber and Silver early
+so the streamer can order a lens before the shield goes up.
 
 ```json
 { "sender": "joshyboy88", "message": "!flywheel" }

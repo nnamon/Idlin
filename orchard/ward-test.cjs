@@ -434,6 +434,11 @@ for (let tick = 1; tick <= 161; tick++) {
   for (const [journeys, wave, first] of [
     [30, 3, 2500],
     [36, 2, 2310],
+    [42, 3, 2500],
+    [48, 1, 2120],
+    [54, 3, 2500],
+    [60, 2, 2310],
+    [66, 1, 2120],
   ]) {
     const flight = nightwings(journeys);
     assert.equal(rushWave(flight, 0), wave);
@@ -486,4 +491,35 @@ for (let tick = 1; tick <= 161; tick++) {
   const paid = native.unpackWorld(clock.snapshot(), names).expedition.siege;
   assert.equal(paid.spoiled, 0);
   assert.equal(paid.spent, 3);
+
+  // Buy all three tiers and send two gatherers for a lens on visit nine.
+  const crew = require("./clock.cjs").localClock(names, null, null, undefined, true);
+  for (const tick of [14489, 26223, 37974, 97301]) {
+    while (crew.currentTick() < tick) crew.step();
+    if (tick < 97301) assert(crew.flywheel());
+  }
+  assert(crew.chat(names[0], "!gather Amber"));
+  assert(crew.chat(names[1], "!gather Silver"));
+  while (crew.currentTick() < 97300 + 1929) crew.step();
+  const unprotected = crew.snapshot();
+  assert(crew.lens());
+  for (const api of [native, bundled]) {
+    for (const lens of [false, true]) {
+      const city = api.unpackWorld(lens ? crew.snapshot() : unprotected, names);
+      assert.equal(city.flywheel, 3);
+      assert.equal(rushWave(city.expedition.siege.flight, 1929), 1);
+      advance(api, city, 97300 + 2140);
+      const resumed = api.unpackWorld(api.packWorld(city), names);
+      for (const state of [city, resumed]) advance(api, state, 97300 + 2620);
+      assert.equal(api.packWorld(city), api.packWorld(resumed));
+      const { siege, banked } = city.expedition;
+      assert.equal(siege.spent, lens ? 3 : 0);
+      assert.equal(siege.spoiled, lens ? 2 : 6);
+      assert.equal(banked - siege.spent - siege.spoiled, lens ? 256 : 255);
+    }
+    const legacy = api.unpackWorld(unprotected, names);
+    legacy.expedition.siege.flight = nightwings(36);
+    const restored = api.unpackWorld(api.packWorld(legacy), names);
+    assert.equal(rushWave(restored.expedition.siege.flight, 1929), 2);
+  }
 }

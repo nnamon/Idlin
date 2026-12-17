@@ -355,7 +355,7 @@ const wingSize = 60;
 
 export function nightwings(journeys: number) {
   const visit = Math.floor(journeys / 6) + 1;
-  const rush = visit < 6 ? -1 : visit % 2 ? 1 : 2;
+  const rush = visit < 6 ? -1 : visit >= 9 && visit % 3 === 0 ? 0 : visit % 2 ? 1 : 2;
   return waves.flatMap((first, wave) =>
     Array.from({ length: wingSize }, (_, index) => {
       const size = index % 7 === 0 ? 2 : 1;
