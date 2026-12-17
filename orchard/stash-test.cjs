@@ -141,6 +141,83 @@ function check(rules) {
     change(bad.crew[1].loot);
     assert.throws(() => r.unpackWorld(r.packWorld(bad), roster), /Invalid/);
   }
+
+  const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+  const trip = voyage(names);
+  trip.advance(14488);
+  assert(r.orderWheel(trip.t));
+  trip.advance(56215);
+  const packStart = r.packWorld(trip.t);
+  const who = "dunkmaster3000";
+  const actor = (t) => t.crew.find((m) => m.name === who);
+  const plan = "rule pack stash if bag>=6";
+  assert.equal(r.programs.help("pack").example, "!" + plan);
+  const crossing = r.unpackWorld(packStart, names);
+  const hauler = actor(crossing);
+  assert(r.programs.edit(hauler, plan));
+  assert(r.programs.edit(hauler, "else job quay"));
+  while (!crossing.expedition && crossing.tick < 65000) r.stepVoyage(crossing);
+  assert(crossing.expedition);
+  assert.equal(l.stashed(hauler.loot), 0);
+  assert.equal(r.programs.inspect(hauler, "pack").last, undefined);
+  const crafted = r.unpackWorld(packStart, names);
+  const maker = actor(crafted);
+  maker.stash = 10;
+  assert(l.temper(crafted, maker, "temper 11 1"));
+  assert.equal(maker.loot.find((p) => p.id === 11).plain, undefined);
+  assert(r.programs.edit(maker, plan));
+  r.stepVoyage(crafted);
+  assert.equal(r.programs.inspect(maker, "pack").last.applied, "stash #37");
+  const noPlan = r.unpackWorld(packStart, names);
+  assert(r.programs.edit(actor(noPlan), "else hunt stay"));
+  for (const change of [
+    (m) => {
+      m.xp.hauling = XP_TABLE[25] - 1;
+    },
+    (m) => {
+      for (const p of m.loot) delete p.plain;
+    },
+    (m) => {
+      for (const p of m.loot) if (p.plain) p.offer = "LuckyLuka_";
+    },
+    (m) => {
+      for (let i = 0; i < 12; i++) m.loot.push({ ...m.loot[0], id: 100 + i, state: "stashed" });
+    },
+    (m) => {
+      r.programs.edit(m, "else job quay");
+    },
+  ]) {
+    const t = r.unpackWorld(packStart, names);
+    const m = actor(t);
+    assert(r.programs.edit(m, plan));
+    change(m);
+    const n = l.stashed(m.loot);
+    r.stepVoyage(t);
+    assert.equal(l.stashed(m.loot), n);
+    assert.equal(l.load(m.loot), 6);
+  }
+  const m = actor(trip.t);
+  assert(r.programs.edit(m, "else hunt stay"));
+  assert(r.programs.edit(m, plan));
+  m.loot.reverse();
+  trip.advance(56216);
+  assert.equal(r.programs.inspect(m, "pack").last.applied, "stash #11");
+  assert.equal(m.loot.find((piece) => piece.id === 11).state, "stashed");
+  assert.equal(l.load(m.loot), 5);
+  assert.doesNotMatch(r.packWorld(trip.t, true), /stash #11|bag>=6|"plans"/);
+  trip.reload();
+  trip.advance(56675);
+  assert.equal(actor(trip.t).loot.find((piece) => piece.id === 86).state, "carried");
+  trip.advance(56966);
+  const final = actor(trip.t);
+  assert.equal(final.loot.find((piece) => piece.id === 86).state, "stored");
+  assert.equal(l.stashed(final.loot), 1);
+  while (noPlan.tick < 56966) r.stepVoyage(noPlan);
+  assert.equal(l.stashed(actor(noPlan).loot), 0);
+  assert(!actor(noPlan).loot.some((piece) => piece.id === 86));
+  const bad = r.unpackWorld(packStart, names);
+  actor(bad).loot.find((p) => p.item.rarity === "rare").plain = true;
+  assert.throws(() => r.unpackWorld(r.packWorld(bad), names), /Invalid/);
   return r.packWorld(big.t);
 }
 const bundled = Function(

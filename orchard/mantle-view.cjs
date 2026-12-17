@@ -61,6 +61,20 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--pack")) {
+    const who = "dunkmaster3000";
+    const trip = run(require("./crew.cjs").readCrew().names, who);
+    trip.advance(14488);
+    trip.flywheel();
+    trip.shot(56215, "pack-ready", "skills", /!help pack/);
+    trip.order("else hunt stay");
+    trip.order("rule pack stash if bag>=6");
+    trip.shot(56216, "pack-stashed", 11, /Bag 5\/6 · Stash 1\/12/);
+    trip.restart();
+    trip.shot(56675, "pack-drop", 86, /carried/i);
+    trip.shot(56966, "pack-bank", 86, /Bag 6\/6 · Stash 1\/12/);
+    return groups;
+  }
   if (process.argv.includes("--rush")) {
     const trip = run(require("./crew.cjs").readCrew().names, "SirNapsAlot");
     trip.advance(14488);
@@ -476,6 +490,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "pack",
       "rush",
       "aim",
       "rattle",

@@ -55,9 +55,12 @@ function check(rules) {
   assert.equal(rules.loot.reforging(multi, t.stores).length, 0);
   const before = structuredClone(coat());
   const counts = [t.nextLoot, t.nextRoll, t.glass, t.setGlass + 1];
+  assert(coat().plain);
   assert(order(command));
+  assert.equal(coat().plain, undefined);
   assert.deepEqual([t.nextLoot, t.nextRoll, t.glass, t.setGlass], counts);
   assert.deepEqual([t.stores.Copper, owner().stash], [82, 3]);
+  delete before.plain;
   before.item.lines[0].line = "fire_res";
   assert.deepEqual(coat(), before);
   assert(!order(command));

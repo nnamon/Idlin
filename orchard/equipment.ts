@@ -39,7 +39,7 @@ export function equipmentRecord(world: Party) {
       glass: glass(owner),
       bag:
         owner.loot?.map(
-          ({ id, item, state, offer }): Piece => ({
+          ({ id, item, state, offer, plain }): Piece => ({
             id,
             item:
               item.rarity === "glass"
@@ -80,6 +80,7 @@ export function equipmentRecord(world: Party) {
                           lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
                         },
             state,
+            ...(plain === undefined ? {} : { plain }),
             ...(offer === undefined ? {} : { offer }),
           }),
         ) ?? null,

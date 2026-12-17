@@ -339,6 +339,12 @@ plan runs.
   the lift awards XP. Use `!else lift brace` to spend even your last
   glass. If you lack the level or the glass, the next rule gets a turn.
   You can ask for the lever with `!else job quay` and `!else work lift`.
+- At Hauling 25, `!rule pack stash if bag>=6` moves one stored magic
+  drop into your shipboard stash before an ordinary trail fight. The lowest
+  eligible serial goes first. Worn gear, offers, tempered or reforged pieces
+  and drops from saves made before Pack stay put. Use `bag` for occupied
+  bag slots, `room` for free stash slots and `level` for Hauling.
+  `!rules pack` shows the last decision and the serial moved.
 - At Hauling 2, `!rule haul dash if ticks<=150` spends one banked glass
   to run 25% faster with a new hunt drop when at most 15 seconds remain.
   Here `level` is Hauling, `glass` counts your stash and `ticks` is 9999

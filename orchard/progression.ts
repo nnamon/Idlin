@@ -61,6 +61,7 @@ export function settleBasin(
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const packLevel = 25;
 export const dashLevel = 2;
 export const dashBonus = 25;
 export const dashExample = "dash if ticks<=150";
@@ -157,6 +158,8 @@ export function ledger(member: Citizen) {
     if (trade === "engineering" && level >= 10)
       effect +=
         " · Shield ×2 below " + surgeThreshold + (level < surgeLevel ? " at " + surgeLevel : "");
+    if (trade === "hauling" && level >= 10)
+      effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;
     const [name, threshold, benefit, command] = abilities[trade];
     const ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;

@@ -13,11 +13,13 @@ import {
   engineeringLevel,
   haulingLevel,
   liftDuration,
+  packLevel,
   snareLevel,
   snareTicks,
 } from "./progression.ts";
 
 const choices = {
+  pack: ["stash"],
   haul: ["dash"],
   lift: ["brace"],
   work: ["oil", "iron", "still", "forge", "lift"],
@@ -31,6 +33,7 @@ const choices = {
 };
 type Context = keyof typeof choices;
 const sensors = {
+  pack: ["level", "bag", "room"],
   haul: ["ticks", "glass", "level"],
   lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
@@ -169,6 +172,7 @@ export function edit(actor: Actor, order: string) {
 }
 
 const examples: Record<Context, string> = {
+  pack: "stash if bag>=6",
   haul: dashExample,
   lift: "brace if glass>=2",
   job: "third if fuel>=1",
@@ -194,6 +198,15 @@ export function help(c: string) {
       example: example("style"),
     };
   if (!context(c)) return { accepted: false, hint: unknown };
+  if (c === "pack")
+    return {
+      accepted: true,
+      help:
+        "Hauling " +
+        packLevel +
+        ". Before a hunt, stash the lowest # spare magic drop. Skips crafts and offers. Check level, bag, room.",
+      example: example(c),
+    };
   return {
     accepted: true,
     help:
@@ -287,6 +300,13 @@ export function decide<C extends Context>(
 }
 
 function validResult(c: Context, value: string) {
+  if (c === "pack")
+    return (
+      value === "default" ||
+      (typeof value === "string" &&
+        /^stash #[1-9][0-9]*$/.test(value) &&
+        Number.isSafeInteger(Number(value.slice(7))))
+    );
   return (
     (choices[c].includes(value) && value !== "match") ||
     ((c === "make" || c === "lift" || c === "haul") && value === "default") ||

@@ -26,6 +26,8 @@ import { createRng, nextInt } from "../packages/sim/src/rng.ts";
 import * as court from "./court.ts";
 import * as glass from "./glass.ts";
 import * as jewels from "./jewels.ts";
+import * as programs from "./programs.ts";
+import { haulingLevel, packLevel } from "./progression.ts";
 
 // A piece has one owner (the containing citizen) and one location.
 export type Piece = {
@@ -33,6 +35,7 @@ export type Piece = {
   item: Item | Mantle | court.Weaving | jewels.Jewel | glass.Glass;
   state: "carried" | "stored" | "worn" | "stashed";
   offer?: string;
+  plain?: true;
 };
 type Member = court.Client & {
   name: string;
@@ -345,6 +348,7 @@ export function validate(town: Town, frame = false) {
             : readItem(raw, true);
       if (
         !item ||
+        (piece.plain !== undefined && (piece.plain !== true || item.rarity !== "magic")) ||
         !Number.isSafeInteger(piece.id) ||
         piece.id < 1 ||
         piece.id >= next ||
@@ -433,7 +437,12 @@ export function drop(town: Town, member: Member, rattled = false) {
           rare ? "rare" : "magic",
           slot === "weapon" ? attackLines : allowed,
         );
-  pieces.push({ id, item, state: "carried" });
+  pieces.push({
+    id,
+    item,
+    state: "carried",
+    ...(item.rarity === "magic" ? { plain: true as const } : {}),
+  });
   town.nextLoot = id + 1;
   town.nextRoll = rollNumber + 1;
   return rare;
@@ -484,6 +493,30 @@ export function transfer(pieces: Piece[], piece: Piece) {
   if (piece.state === "stashed" && load(pieces) < capacity) return "take";
 }
 
+// Old saves cannot distinguish natural rolls from crafted lines. Leave them in the bag.
+export function packSpare(
+  member: programs.Actor & { loot?: Piece[]; xp?: { hauling?: number } },
+  tick: number,
+) {
+  if (!member.plans?.some((plan) => plan.context === "pack")) return;
+  const pieces = member.loot ?? [];
+  const level = haulingLevel(member);
+  const spare = pieces
+    .filter((p) => p.plain && transfer(pieces, p) === "stash")
+    .sort((a, b) => a.id - b.id)[0];
+  const choice = programs.decide(
+    member,
+    "pack",
+    tick,
+    { level, bag: load(pieces), room: stashCapacity - stashed(pieces) },
+    () => level >= packLevel && !!spare,
+  );
+  if (choice === "stash" && spare) {
+    spare.state = "stashed";
+    programs.applied(member, "pack", "stash #" + spare.id);
+  } else programs.applied(member, "pack", "default");
+}
+
 function rollUnit(line: string) {
   return line.endsWith("_res") || ["armour", "crit", "fortune"].includes(line) ? "%" : "";
 }
@@ -523,6 +556,7 @@ export function temper(town: Town & { setGlass: number }, member: Customer, comm
   if (!recipe || !(member.stash >= recipe.cost)) return false;
   member.stash -= recipe.cost;
   town.setGlass += recipe.cost;
+  delete piece.plain;
   piece.item = recipe.item;
   return true;
 }
@@ -574,6 +608,7 @@ export function reforge(
   town.stores[recipe.material] = recipe.stock - recipe.cost;
   member.stash--;
   town.setGlass++;
+  delete piece.plain;
   piece.item = recipe.item;
   return true;
 }

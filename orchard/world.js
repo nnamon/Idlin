@@ -320,8 +320,10 @@ function assignments(town) {
       const party = parties[role - 5],
         place = party.indexOf(member),
         row = place % 4;
-      if (role === 5 || role === 7)
+      if (role === 5 || role === 7) {
+        loot.packSpare(member, town.tick);
         orchardRules.styles.trail(member, town.tick, role - 4, party.length);
+      }
       member.road = trails(town)[role - 5];
       member.expeditions++;
       if (ordered.length > 20) member.partySize = party.length;
@@ -2073,7 +2075,6 @@ function advanceTown(town, arrivals) {
     for (const member of town.crew) deckWork(town, member);
     if (++town.travel >= journeyTicks) {
       town.phase = "unloading";
-      for (const member of town.crew) for (const piece of member.loot ?? []) delete piece.offer;
       town.journeys++;
       town.travel = 0;
       town.freight = null;
@@ -2096,6 +2097,8 @@ function advanceTown(town, arrivals) {
         assignLikenesses(town.crew, settled);
       }
       assignments(town);
+      // Pack must skip offers still open on the final travel tick.
+      for (const member of town.crew) for (const piece of member.loot ?? []) delete piece.offer;
       for (const member of town.crew) {
         const approach = boardingRoute(town, member);
         const path =
