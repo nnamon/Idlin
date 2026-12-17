@@ -115,11 +115,11 @@ function fieldCounters(world, carried) {
   clockSlip("Alder Basin", end ? "Ended" : "Departure", end ? null : basinDeadline - world.tick);
   const { charge, capacity, workers, spoiled, spent, reserve } = world.siege;
   const shield = get("shield-status");
-  const rush = orchardRules.ward.rushWave(world.siege.flight, world.tick);
+  const rush = orchardRules.ward.rushWarning(world.siege.flight, world.tick);
   const ward = [];
   if (showWardCharge(world))
     ward.push(["shield", charge + "/" + capacity, "Shield"], ["crew", workers, "Tending"]);
-  if (rush) ward.push(["moth", "Wave " + rush + " rush", "Nightwings"]);
+  if (rush) ward.push(["moth", rush, "Nightwings"]);
   shield.hidden = !ward.length;
   if (ward.length) counter("shield-status", ...ward);
   counter("tank", ["glass", wardStock(world), "Banked"]);

@@ -305,7 +305,7 @@ function resetBasin(world, journeys = 0) {
     banked: 0,
     stock: 0,
   };
-  world.siege = basinSiege(journeys);
+  world.siege = basinSiege(journeys, world.crew.length);
   world.lost = 0;
   world.sites = basinDefinitions.map(({ id, name, yieldSize, danger, west }) => ({
     id,

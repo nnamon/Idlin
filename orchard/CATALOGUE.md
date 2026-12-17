@@ -553,7 +553,9 @@ point for either facing. Smoke stays in world space during recoil.
 2310 and 2500. Each arrival is resolved once by `stepSiege`, after movement
 and deposits. From visit six the last wave on even visits and the middle
 wave on odd visits strike within six seconds. Starting on visit nine, every
-third visit brings the rush forward to the first wave. Loaded flights retain their
+third visit brings the rush forward to the first wave. For crews over 20,
+three west moths per extra seat join it, up to the crew size or 56, whichever
+is smaller. Their saved contacts drive the both-banks warning. Loaded flights retain their
 saved arrival times. From tick 1930 through 2619 a citizen at home and out of delay
 adds one charge on the working stroke of a 24-tick winch cycle. At Engineering 25 the stroke gives two charges if the shield
 has fewer than eight and the reserve is empty. It earns XP once. The 20 deck

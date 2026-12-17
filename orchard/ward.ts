@@ -350,17 +350,24 @@ export function fitWheel(city: City) {
   expedition.siege.fitted = wardStart;
 }
 
-const waves = [2120, 2310, 2500];
+const waves = [2120, 2310, 2500] as const;
 const wingSize = 60;
 
-export function nightwings(journeys: number) {
+export function nightwings(journeys: number, crew = 0) {
   const visit = Math.floor(journeys / 6) + 1;
   const rush = visit < 6 ? -1 : visit >= 9 && visit % 3 === 0 ? 0 : visit % 2 ? 1 : 2;
+  // Bring part of the west flight into the middle of the opening rush.
+  // Keep at least four west moths on the second pass.
+  const flank = rush === 0 ? Math.max(0, Math.min(wingSize - 4, crew, 3 * (crew - 20))) : 0;
   return waves.flatMap((first, wave) =>
     Array.from({ length: wingSize }, (_, index) => {
       const size = index % 7 === 0 ? 2 : 1;
       const offset = wave === rush ? Math.floor((index * 50) / wingSize) : Math.floor(index * 1.72);
-      const contact = first + offset + ((index * 23) % 11);
+      const arrival =
+        wave === 1 && index < flank
+          ? waves[0] + 15 + Math.floor((index * 20) / flank)
+          : first + offset;
+      const contact = arrival + ((index * 23) % 11);
       const span = 325 + ((index * 19) % 96);
       return { wave, index, size, contact, span, start: contact - span };
     }),
@@ -374,4 +381,12 @@ export function rushWave(flight: { wave: number; contact: number }[], tick: numb
     if (last?.wave === wave && last.contact < first + 60 && tick <= first + 59) return wave + 1;
   }
   return 0;
+}
+
+export function rushWarning(flight: { wave: number; contact: number }[], tick: number) {
+  const wave = rushWave(flight, tick);
+  if (!wave) return "";
+  const west = flight[wingSize];
+  if (wave === 1 && west?.wave === 1 && west.contact < waves[0] + 60) return "Wave 1 · both banks";
+  return "Wave " + wave + " rush";
 }

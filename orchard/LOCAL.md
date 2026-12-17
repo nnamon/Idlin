@@ -701,6 +701,11 @@ watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
 land in the first six seconds of the attack. Gather Amber and Silver early
 so the streamer can order a lens before the shield goes up.
 
+With more than 20 citizens, **Wave 1 · both banks** means some of the west
+flight will hit midway through the opening rush. Send `!recall` while
+there's still time to reach a winch. Anyone who stays out can keep hauling,
+but fewer hands will be there to recharge the shield.
+
 ```json
 { "sender": "joshyboy88", "message": "!flywheel" }
 ```

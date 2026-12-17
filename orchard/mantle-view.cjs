@@ -128,6 +128,22 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(56966, "pack-bank", 86, /Bag 6\/6 · Stash 1\/12/);
     return groups;
   }
+  if (process.argv.includes("--flank")) {
+    const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const trip = run(names, "Demo41");
+    for (const at of [15351, 28663, 41957]) {
+      trip.advance(at);
+      trip.flywheel();
+    }
+    trip.shot(108656 + 1750, "flank-warning", 0);
+    const control = run(names, "Demo41", trip.save());
+    control.shot(108656 + 2650, "flank-control", 0);
+    trip.order("recall");
+    trip.shot(108656 + 2145, "flank-hit", 0);
+    trip.restart();
+    trip.shot(108656 + 2650, "flank-end", 0);
+    return groups;
+  }
   if (process.argv.includes("--opening")) {
     const { names } = require("./crew.cjs").readCrew();
     const trip = run(names, names[0]);
@@ -498,6 +514,21 @@ async function inspect({ who, item, stage }) {
   }
   if (stage.startsWith("drake-") && selected.stagger !== (stage === "drake-fire" ? 5 : 6))
     throw Error("Wrong stagger " + selected.stagger);
+  if (
+    stage === "flank-control" &&
+    (get("tank").textContent.trim() !== "805" || !get("cost").textContent.includes("2 spoiled"))
+  )
+    throw Error("Wrong control cargo");
+  if (stage === "flank-warning" || stage === "flank-hit") {
+    const shield = get("shield-status");
+    if (shield.hidden || !shield.textContent.includes("Wave 1 · both banks"))
+      throw Error("Missing west flight");
+  }
+  if (
+    stage === "flank-end" &&
+    (get("tank").textContent.trim() !== "791" || !get("cost").textContent.includes("1 spoiled"))
+  )
+    throw Error("Wrong recall settlement");
   if (["warning", "attack", "middle", "opening", "opening-hit"].includes(stage)) {
     const shield = get("shield-status");
     if (
@@ -595,6 +626,7 @@ async function run() {
       "pack",
       "rush",
       "opening",
+      "flank",
       "aim",
       "rattle",
       "reforge",
@@ -823,6 +855,7 @@ async function run() {
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "opening" ||
+              prefix === "flank" ||
               prefix === "brace"
             )
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });

@@ -523,3 +523,59 @@ for (let tick = 1; tick <= 161; tick++) {
     assert.equal(rushWave(restored.expedition.siege.flight, 1929), 2);
   }
 }
+
+{
+  const { nightwings, rushWarning } = require("./rules.ts").ward;
+  for (const visit of [0, 30, 36, 42, 48, 54, 60, 66]) {
+    for (const count of [15, 20, 21, 32, 48, 64, 100]) {
+      const flight = nightwings(visit, count);
+      if (count <= 20 || ![48, 66].includes(visit)) {
+        assert.deepEqual(flight, nightwings(visit));
+        continue;
+      }
+      const west = flight.filter((m) => m.wave === 1 && m.contact < 2180);
+      assert.equal(west.length, Math.min(count, 56, 3 * (count - 20)));
+      assert(
+        west.every((m) => m.contact >= 2135 && m.contact < 2165 && m.start + m.span === m.contact),
+      );
+      assert.deepEqual(
+        flight.map((m) => m.size),
+        nightwings(visit).map((m) => m.size),
+      );
+      assert.equal(rushWarning(flight, 1750), "Wave 1 · both banks");
+      assert.equal(rushWarning(flight, 2180), "");
+    }
+  }
+  assert.equal(rushWarning(nightwings(48), 1750), "Wave 1 rush");
+  const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  const town = native.valley(names, true);
+  town.voyage = true;
+  for (let visits = 0; visits < 9; ) {
+    native.stepVoyage(town);
+    if (town.expedition?.tick !== 1) continue;
+    visits++;
+    if (visits >= 2 && visits <= 4) assert(native.orderWheel(town));
+  }
+  const advance = (api, t, tick) => {
+    while (t.expedition.tick < tick) api.stepVoyage(t);
+  };
+  advance(native, town, 1750);
+  const save = native.packWorld(town);
+  for (const api of [native, bundled]) {
+    for (const recall of [false, true]) {
+      const run = api.unpackWorld(save, names);
+      if (recall) assert(api.fieldCommand(run.expedition, "Demo41", "recall", run));
+      advance(api, run, 2145);
+      const resumed = api.unpackWorld(api.packWorld(run), names);
+      for (const t of [run, resumed]) {
+        advance(api, t, 2650);
+        api.stepVoyage(t);
+      }
+      assert.equal(api.packWorld(run), api.packWorld(resumed));
+      // The final 15 Opal arrive after the last moth. Recalling this
+      // carrier stops one breach but gives up the delivery.
+      assert.equal(run.lastBasin.spoiled, recall ? 1 : 2);
+      assert.equal(run.lastBasin.stock, recall ? 791 : 805);
+    }
+  }
+}

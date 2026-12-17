@@ -84,9 +84,9 @@ function wardStep(world, member, previousDeck, turn) {
   return up ? Math.max(member.deckAt, limit) : limit;
 }
 
-function basinSiege(journeys) {
+function basinSiege(journeys, crew) {
   return {
-    flight: orchardRules.ward.nightwings(journeys),
+    flight: orchardRules.ward.nightwings(journeys, crew),
     charge: 0,
     turned: 0,
     breaches: 0,
