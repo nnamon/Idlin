@@ -30,7 +30,11 @@ function broadcast(owner, voyage, onError, chat) {
   const hosts = new Set([...origins].map((origin) => new URL(origin).host));
   const root = voyage ? "/?voyage" : "/";
   const { index, files } = viewerFiles();
-  const view = fs.readFileSync(files.get("/view.js"), "utf8");
+  // Keep scripts and styles from the same checkout as the startup index.
+  const assets = new Map();
+  for (const [url, file] of files)
+    if (/\.(js|css)$/.test(url)) assets.set(url, fs.readFileSync(file));
+  const view = assets.get("/view.js").toString("utf8");
   const client = fs.readFileSync(path.join(__dirname, "watch.js"), "utf8");
   const mime = { ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
   let session = randomUUID();
@@ -121,6 +125,7 @@ function broadcast(owner, voyage, onError, chat) {
     }
     const file = files.get(url);
     if (!file) return finish(404);
+    if (assets.has(url)) return finish(200, assets.get(url), mime[path.extname(file)]);
     res.setHeader("Content-Type", mime[path.extname(file)]);
     const stream = fs.createReadStream(file);
     stream.on("error", () => (res.headersSent ? res.destroy() : finish(404)));

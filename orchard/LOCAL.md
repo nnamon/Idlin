@@ -9,6 +9,9 @@ In a terminal in this folder, run
 node orchard/owner.cjs data/voyage.json --voyage --viewer
 ```
 
+The owner loads browser scripts and styles at startup. After an update,
+restart the owner and reload the broadcast and any open chat windows.
+
 Open http://127.0.0.1:4320/ on this computer. Press S in the broadcast to toggle sound.
 Hits and musket shots are quiet. A double chime marks a hunt drop and a
 horn calls the crew to the shield. Sound starts off on each page load.

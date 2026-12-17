@@ -73,20 +73,16 @@ function localChat(crew, owner, roster, fail) {
     } else return;
     return { selected: handle, ok: !!ok };
   }
+  const read = (name) => fs.readFileSync(path.join(__dirname, name));
   const files = new Map([
-    ["/chat", ["chat.html", "text/html"]],
-    ["/chat.js", ["chat.js", "text/javascript"]],
-    ["/chat.css", ["chat.css", "text/css"]],
+    ["/chat", [read("chat.html"), "text/html"]],
+    ["/chat.js", [read("chat.js"), "text/javascript"]],
+    ["/chat.css", [read("chat.css"), "text/css"]],
   ]);
   function serve(req, res, finish) {
     res.setHeader("Referrer-Policy", "no-referrer");
     const file = files.get(req.url);
-    if (req.method === "GET" && file)
-      return finish(
-        200,
-        fs.readFileSync(path.join(__dirname, file[0])),
-        file[1] + "; charset=utf-8",
-      );
+    if (req.method === "GET" && file) return finish(200, file[0], file[1] + "; charset=utf-8");
     if (req.url !== "/chat/api") return finish(404);
     if (
       req.method !== "POST" ||

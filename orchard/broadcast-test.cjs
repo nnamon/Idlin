@@ -87,6 +87,13 @@ async function check() {
       }
     }
     await start();
+    const hud = path.join(bundle, "orchard", "hud.js");
+    const original = fs.readFileSync(hud, "utf8");
+    const changed = original + "\n// Next viewer build\n";
+    fs.writeFileSync(hud, changed);
+    const served = async () =>
+      (await fetch(url + "hud.js", { headers: { Connection: "close" } })).text();
+    assert.equal((await served()) === original, true, "running viewer changed after startup");
     for (const [host, origin, status] of [
       ["localhost:4320", "http://localhost:4320", 409],
       ["preview.invalid", "https://preview.invalid", 409],
@@ -172,6 +179,7 @@ async function check() {
     await page.waitForTimeout(350);
     assert.equal(await page.evaluate(() => town.tick), held);
     await start();
+    assert.equal((await served()) === changed, true, "restart missed updated viewer");
     await page.waitForFunction(
       (prior) =>
         window.built && window.orchardStream.session !== prior && window.orchardStream.serial > 1,
