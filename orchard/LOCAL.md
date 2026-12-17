@@ -12,7 +12,10 @@ node orchard/owner.cjs data/voyage.json --voyage --viewer
 Open http://127.0.0.1:4320/ on this computer. Choose Find citizen or
 press / to search current names, then use the arrows and Enter. Escape
 closes search. F follows the next citizen. A chevron marks danger
-and the card shows attack warnings.
+and the card shows attack warnings. When your followed citizen hits an
+enemy, a number above the target shows how much health that blow removed.
+Crit marks a critical hit. Kill marks the finishing blow, and Break marks
+the first stage of a machine going down.
 
 With up to 20 citizens, match your name at the bottom to the same number and
 cloth colour above your citizen. The gold name belongs to the citizen

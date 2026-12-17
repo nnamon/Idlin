@@ -588,6 +588,13 @@ It alternates five pairs of 5,400-tick runs after warmup. Every citizen
 has four conditions per decision in the programmed run. All miss, so
 the two checkpoints must match after removing the programs.
 
+**Followed hits.** A target keeps contacts for 20 ticks. The viewer
+shows the latest hit from the followed citizen for nine ticks. The
+optional `damage` field records health removed after the hit resolves.
+A killing blow sets `finish` even if the pack immediately changes rank.
+Older hits and loot awards carry no damage. Run `combat-test.cjs` and
+`mantle-view.cjs --hits` for simultaneous strikes and fresh replay.
+
 **Hunt decisions.** `tactics.ts` compiles the named programs once when
 the rules load. To give a pack a different target preference, add a
 program to `packs` and select it in `target`. Use `attack(carrier)` for

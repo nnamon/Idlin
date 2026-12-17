@@ -694,8 +694,9 @@ function hunt(town, pack, place) {
       huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
     pack.health -= strike.damage;
-    orchardRules.combat.impact(pack, town.tick, member.name, strike.crit);
-    progression.award(member, "hunting", (beforeHit - Math.max(0, pack.health)) * 4);
+    const removed = beforeHit - Math.max(0, pack.health);
+    orchardRules.combat.impact(pack, town.tick, member.name, strike.crit, removed, pack.health);
+    progression.award(member, "hunting", removed * 4);
     pack.lastHit = town.tick;
     if (tusk) {
       member.tusk = false;
@@ -1703,9 +1704,17 @@ function resolveDrive(town) {
     member.strike = (member.strike + 1) % 13;
     if (member.strike !== 8) continue;
     member.contact = beast.hit = town.tick;
-    orchardRules.combat.impact(beast, town.tick, member.name);
+    const beforeHit = beast.health;
     beast.hitSide = member.work.side;
     beast.health -= 3 + member.inlay + progression.damage(member);
+    orchardRules.combat.impact(
+      beast,
+      town.tick,
+      member.name,
+      false,
+      beforeHit - Math.max(0, beast.health),
+      beast.health,
+    );
     if (beast.target && beast.side !== member.work.side && beast.impact - town.tick <= 4) {
       town.notice = [
         member.name,

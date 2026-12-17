@@ -1,12 +1,40 @@
 // Tick-stamped contacts belong to the target. A late viewer needs every
 // attacker, even when several blows land between consecutive frames.
-type Contact = { at: number; name: string; crit?: true; serial?: number; rare?: boolean };
+type Contact = {
+  at: number;
+  name: string;
+  crit?: true;
+  damage?: number;
+  finish?: true;
+  serial?: number;
+  rare?: boolean;
+};
 type Target = { contacts?: Contact[] };
 export const lifetime = 20;
 
-export function impact(target: Target, at: number, name: string, crit = false) {
+export function impact(
+  target: Target,
+  at: number,
+  name: string,
+  crit: boolean,
+  damage: number,
+  remaining: number,
+) {
   target.contacts ??= [];
-  target.contacts.push(crit ? { at, name, crit } : { at, name });
+  const contact: Contact = { at, name, damage };
+  if (crit) contact.crit = true;
+  if (remaining <= 0) contact.finish = true;
+  target.contacts.push(contact);
+}
+
+// Ignore loot awards, including those on the finishing tick. Older
+// contacts have no damage breakdown.
+export function followedHit(target: Target, name: string, clock: number) {
+  const hit = target.contacts?.findLast(
+    (c) => c.name === name && c.serial === undefined && c.at <= clock,
+  );
+  if (!hit?.damage || clock - hit.at >= 9) return;
+  return hit;
 }
 
 export function award(target: Target, at: number, name: string, serial: number, rare: boolean) {
@@ -36,6 +64,9 @@ export function validate(target: Target, tick: number, crew: { name: string }[],
       c.at < last ||
       c.at > tick ||
       !crew.some((m) => m.name === c.name) ||
+      (c.damage !== undefined &&
+        (!Number.isSafeInteger(c.damage) || c.damage < 1 || c.serial !== undefined)) ||
+      (c.finish !== undefined && (c.finish !== true || c.damage === undefined)) ||
       (c.crit !== undefined && c.crit !== true) ||
       (c.serial === undefined
         ? c.rare !== undefined

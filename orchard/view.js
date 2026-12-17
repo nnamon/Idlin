@@ -2035,7 +2035,7 @@ function reserveCombatMark(y, w, h) {
   combatBounds.push({ x: transform.e * unit, y: (transform.f + transform.d * y) * unit, w, h });
 }
 // Paint at screen scale even when the Basin camera follows a scout.
-function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = false) {
+function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = false, targets) {
   const contacts = enemy.contacts ?? [];
   if (!engaged && !contacts.length) return;
   const hp = enemy.hp ?? enemy.health;
@@ -2089,6 +2089,45 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     );
     pen.stroke(flash);
     pen.fill(flash);
+    pen.restore();
+  }
+  const own = selected && orchardRules.combat.followedHit(enemy, selected.name, clock);
+  if (own) {
+    pen.save();
+    const age = clock - own.at;
+    // A first kill can move the health bar to the second rank on this very tick.
+    const first = enemy.rank === 0 || (enemy.entry != null && own.at <= enemy.entry);
+    const victim = targets?.[first ? 0 : 1];
+    if (victim) pen.translate(victim[0] - x, victim[1] - y);
+    let level = -40 - Math.round(age * 1.5);
+    const text =
+      (own.crit ? "Crit " : "") +
+      (own.finish ? (enemy.engine && enemy.entry === own.at ? "Break " : "Kill ") : "") +
+      "−" +
+      own.damage;
+    pen.font = "bold 23px Georgia";
+    pen.textAlign = "center";
+    pen.textBaseline = "middle";
+    const half = pen.measureText(text).width / 2 + 4;
+    // A Basin guard can stand behind the bottom roster at overview zoom.
+    const transform = pen.getTransform();
+    const screen = canvas.getBoundingClientRect();
+    const scale = screen.width / 1920;
+    const center = screen.left + (transform.e * screen.width) / canvas.width;
+    const origin = screen.top + (transform.f * screen.height) / canvas.height;
+    for (const element of [get("crew-band"), get("follow")]) {
+      if (!element || element.hidden) continue;
+      const box = element.getBoundingClientRect();
+      if (box.height && center + half * scale > box.left && center - half * scale < box.right)
+        level = Math.min(level, Math.floor((box.top - origin) / scale) - 22);
+    }
+    reserveCombatMark(level, half, 15);
+    pen.lineJoin = "round";
+    pen.lineWidth = 5;
+    pen.strokeStyle = ink;
+    pen.fillStyle = own.crit ? "#ffba49" : "#fff1bf";
+    pen.strokeText(text, 0, level);
+    pen.fillText(text, 0, level);
     pen.restore();
   }
   if (rare || magic) {
@@ -2147,6 +2186,7 @@ function roadCombat(clock, targets) {
       1,
       engaged,
       pack.engine && !pack.rank,
+      targets[index],
     );
   }
   const beast = town.boar;

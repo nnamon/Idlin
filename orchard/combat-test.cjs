@@ -35,6 +35,27 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const saved = r.packWorld(t);
   const replay = r.unpackWorld(saved, names);
   assert.equal(r.packWorld(replay, true), r.packWorld(t, true));
+  const old = JSON.parse(saved);
+  for (const c of old.town.packs[2].contacts) {
+    delete c.damage;
+    delete c.finish;
+  }
+  const legacy = r.unpackWorld(JSON.stringify(old), names);
+  const earlier = events.find((c) => c.damage);
+  assert.equal(rules.combat.followedHit(legacy.packs[2], earlier.name, earlier.at), undefined);
+  const hitIndex = events.findIndex((c) => c.damage);
+  for (const bad of [
+    { damage: 0 },
+    { damage: -1 },
+    { damage: 1.5 },
+    { damage: "2" },
+    { finish: false },
+    { damage: undefined, finish: true },
+  ]) {
+    const data = JSON.parse(saved);
+    Object.assign(data.town.packs[2].contacts[hitIndex], bad);
+    assert.throws(() => r.unpackWorld(JSON.stringify(data), names), /combat/);
+  }
   const oversized = Array(names.length * 2 * rules.combat.lifetime + 1).fill(awards[0]);
   for (const [invalid, error] of [
     [{}, /checkpoint list/],
@@ -48,6 +69,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
   }
   for (const bad of [
     { name: "ghost" },
+    { damage: 1 },
+    { finish: true },
     { at: fall + 1 },
     { at: fall - rules.combat.lifetime },
     { crit: false },
@@ -85,6 +108,16 @@ for (const rules of [require("./rules.ts"), bundle]) {
     ],
   );
 
+  const pack = t.packs[2];
+  const hitAt = (name, at) => rules.combat.followedHit(pack, name, at);
+  assert.equal(hitAt("Demo02", 7679).damage, 6);
+  assert.equal(hitAt("Demo03", 7679).damage, 3);
+  assert.equal(hitAt("Demo08", 7679)?.at === 7679, false);
+  assert.equal(hitAt("Demo55", 7679).damage, 2);
+  assert.equal(hitAt("Demo55", 7679).finish, true);
+  assert.equal(hitAt("Demo55", 7687).at, 7679);
+  assert.equal(hitAt("Demo55", 7688), undefined);
+  assert.equal(hitAt("Demo55", 7678)?.at === 7679, false);
   // Take a snapshot while the projectile is still airborne. The crit was
   // rolled on release, and only landing it can make a contact.
   const roster = require("./crew.cjs").readCrew().names;
@@ -111,13 +144,18 @@ for (const rules of [require("./rules.ts"), bundle]) {
   assert.equal(rules.loot.weaponStyle(bow), "Bow");
   bow.state = "worn";
   advance(trip, 2284);
-  rules.combat.impact(trip.packs[0], trip.tick, archer.name);
+  rules.combat.impact(trip.packs[0], trip.tick, archer.name, false, 1, 1);
   assert.ok(r.fieldCommand(trip.expedition, archer.name, "gather Opal"));
   advance(trip, 2794);
   assert.equal(trip.packs[0].contacts, undefined);
   const shot = trip.expedition.shots.find((s) => s.shooter === archer.name && s.arrival === 513);
   assert.equal(shot.crit, true);
   assert.equal(shot.damage, 5);
+  const missed = r.unpackWorld(r.packWorld(trip), roster);
+  const late = missed.expedition.shots.find((s) => s.shooter === archer.name && s.arrival === 513);
+  late.site.hp = 0;
+  advance(missed, 2797);
+  assert.equal(rules.combat.followedHit(late.site, archer.name, 513), undefined);
   const before = shot.site.hp;
   const reload = r.unpackWorld(r.packWorld(trip), roster);
   for (const run of [trip, reload]) {
@@ -127,7 +165,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(site.contacts, undefined);
     r.stepVoyage(run);
     assert.equal(site.hp, before - 5);
-    assert.deepEqual(site.contacts, [{ at: 513, name: archer.name, crit: true }]);
+    assert.equal(rules.combat.followedHit(site, archer.name, 513).crit, true);
+    assert.deepEqual(site.contacts, [{ at: 513, name: archer.name, crit: true, damage: 5 }]);
   }
   assert.equal(r.packWorld(trip, true), r.packWorld(reload, true));
 

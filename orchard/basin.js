@@ -200,9 +200,11 @@ function basinAim(member) {
 }
 function basinHit(site, style, tick, name, crit, damage = basinStyles[style].damage, hold) {
   if (!site.hp) return;
+  const beforeHit = site.hp;
   site.hp = Math.max(0, site.hp - damage);
   site.lastHit = tick;
-  if (name !== undefined) orchardRules.combat.impact(site, tick, name, crit);
+  if (name !== undefined)
+    orchardRules.combat.impact(site, tick, name, crit, beforeHit - site.hp, site.hp);
   holdCharge(site, style, tick, hold);
   if (!site.hp) {
     if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));

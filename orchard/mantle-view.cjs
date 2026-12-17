@@ -68,6 +68,10 @@ function samples(load, court, jewel, make, glass) {
     require("./style-view.cjs")(run);
     return groups;
   }
+  if (process.argv.includes("--hits")) {
+    require("./hit-view.cjs").samples(run, r);
+    return groups;
+  }
   if (glass) {
     require("./glass-view.cjs")(run, r, process.argv.includes("--control"));
     return groups;
@@ -343,6 +347,11 @@ async function run() {
           await live.waitForFunction((t) => town.tick === t, tick);
           if (onlyLegacy && !compare({ stage })) continue;
           const replay = await page(true);
+          if (process.argv.includes("--hits")) {
+            await require("./hit-view.cjs").check([live, replay], who, stage, item);
+            await replay.close();
+            continue;
+          }
           for (const width of [1920, 1280]) {
             const [a, b] = await Promise.all(
               [live, replay].map(async (p) => {
