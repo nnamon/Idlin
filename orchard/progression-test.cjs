@@ -18,6 +18,10 @@ for (let level = 1; level <= 99; level++) {
   );
 }
 for (const api of [rules, browser]) {
+  const capped = { xp: { hauling: MAX_XP - 1, engineering: MAX_XP - 1 } };
+  api.settleBasin(capped, { saved: 1, pendingHunting: 0 }, true);
+  api.award(capped, "engineering", api.strokeXP);
+  assert.deepEqual(capped.xp, { hauling: MAX_XP, engineering: MAX_XP });
   for (const skill of [0, 3, 4, 8, 12, 99]) {
     for (const level of [1, 10, 50, 90, 99]) {
       const old = { skill, xp: { hunting: XP_TABLE[level], hauling: 600 } };

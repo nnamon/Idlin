@@ -82,8 +82,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     );
 
     for (const [start, tier, slots] of [
-      [26208, "II", 9],
-      [38083, "III", 12],
+      [26222, "II", 9],
+      [37973, "III", 12],
     ]) {
       await advance(start - 1);
       await advance(start);

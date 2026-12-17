@@ -50,7 +50,9 @@ Outside the Basin, press I and choose Skills in the inventory header.
 Hunting advances with damage dealt on ordinary hunts and prizes brought
 back from winter drives. Engineering advances at the lift, mill, sluice
 and forge. Hauling advances on deliveries. Basin cargo counts on departure
-only if it reached the city. Every ten levels add one point of hunt
+only if it reached the city. A flywheel raises the payment from 3 to 80
+Hauling XP per delivered unit and earns each worker 60 Engineering XP
+per shield stroke, even with a full reserve. Every ten levels add one point of hunt
 damage, one second of lift time or a tenth of a second saved unloading,
 respectively. Hunting grants another point at levels 93, 96 and 99.
 Beating the first machine or bank guard earns each fighting scout 4500

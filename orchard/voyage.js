@@ -254,8 +254,7 @@ function departBasin(town) {
     member.basinReceipt = scout.deliveries ?? (scout.saved ? { "Earlier cargo": scout.saved } : {});
     member.basinCloth = scout.madderEarned;
     member.look = scout.look;
-    if (scout.saved) progression.award(member, "hauling", scout.saved * 3);
-    if (scout.pendingHunting) progression.award(member, "hunting", scout.pendingHunting);
+    progression.settleBasin(member, scout, !!town.flywheel);
     if (scout.casualties) {
       fallen.push(scout.name);
       member.deaths = (member.deaths ?? 0) + scout.casualties;

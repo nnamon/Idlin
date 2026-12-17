@@ -690,9 +690,38 @@ function contest(style, push, assistance = false, recallAt = 0) {
   };
   advance(city, 14788);
   assert.ok(orderWheel(city));
+  const prior = city.crew.map((m) => ({ ...m.xp }));
+  const strokes = roster.map(() => 0);
+  while (city.expedition.tick < basinDeadline) {
+    stepVoyage(city);
+    const { tick, crew } = city.expedition;
+    if (tick < 1930 || tick >= 2620) continue;
+    for (const m of crew) {
+      if (
+        m.state === "home" &&
+        !m.delay &&
+        m.deckAt === m.deckPath.length &&
+        (tick + m.index * 7) % 24 === 12
+      )
+        strokes[m.index]++;
+    }
+  }
+  const cargo = city.expedition.crew.map((m) => m.saved);
+  assert.ok(strokes.includes(0) && strokes.some((n) => n > 10));
+  assert.ok(cargo.includes(0) && cargo.some((n) => n > 0));
+  for (const m of city.crew) {
+    assert.equal(m.xp.engineering ?? 0, (prior[m.index].engineering ?? 0) + 60 * strokes[m.index]);
+    assert.equal(m.xp.hauling, prior[m.index].hauling);
+  }
+  const departing = restore(city);
+  stepVoyage(city);
+  stepVoyage(departing);
+  assert.equal(packWorld(city), packWorld(departing));
+  for (const m of city.crew)
+    assert.equal(m.xp.hauling ?? 0, (prior[m.index].hauling ?? 0) + 80 * cargo[m.index]);
   for (const [start, tier, tin, quartz, oak] of [
     [26518, 2, 12, 10, 8],
-    [38512, 3, 6, 18, 12],
+    [38516, 3, 6, 18, 12],
   ]) {
     advance(city, start);
     assert.equal(city.expedition.tick, 0);
@@ -741,7 +770,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
     assert.equal(control.expedition.siege.spoiled, tier === 2 ? 1 : 0);
     assert.equal(city.expedition.siege.spoiled, 0);
   }
-  advance(city, 50637);
+  advance(city, 50674);
   assert.equal(city.flywheel, 3);
   assert.equal(city.expedition.siege.reserve, 0);
   assert.equal(orderWheel(city), false);

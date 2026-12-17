@@ -664,6 +664,9 @@ Send the same order again to cancel before the last 72 seconds.
 On later visits, use the same command to upgrade once per stop. Tier II
 costs 12 tin, 10 quartz and 8 bog oak. Tier III costs 6 tin, 18 quartz
 and 12 bog oak. The reserve holds 6, 9 or 12 strokes.
+From the first fitting, each shield stroke earns its worker 60 Engineering
+XP. Each unit banked on that visit earns its carrier 80 Hauling XP on
+departure, up from 3. Later upgrades increase reserve capacity only.
 
 ```json
 { "sender": "joshyboy88", "message": "!flywheel" }

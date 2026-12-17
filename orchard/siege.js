@@ -170,6 +170,8 @@ function stepSiege(world, town) {
     if (!tendingWard(member, tick)) continue;
     siege.workers++;
     if (wardStroke(member, tick) !== 12) continue;
+    if (town?.flywheel)
+      progression.award(town.crew[member.index], "engineering", progression.strokeXP);
     if (siege.charge < siege.capacity) siege.charge++;
     else if (siege.reserve != null && siege.reserve < wheelSlots(town)) siege.reserve++;
   }

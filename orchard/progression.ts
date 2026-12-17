@@ -33,6 +33,18 @@ export function award(member: Citizen, trade: Trade, amount: number) {
   member.xp[trade] = Math.min(MAX_XP, (member.xp[trade] ?? 0) + amount);
 }
 
+export const strokeXP = 60;
+
+export function settleBasin(
+  member: Citizen,
+  scout: { saved: number; pendingHunting: number },
+  wheel: boolean,
+) {
+  // Cap the count before multiplying so even old, large ledgers stay in safe integer range.
+  if (scout.saved) award(member, "hauling", Math.min(MAX_XP, scout.saved) * (wheel ? 80 : 3));
+  if (scout.pendingHunting) award(member, "hunting", scout.pendingHunting);
+}
+
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }

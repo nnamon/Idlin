@@ -672,7 +672,8 @@ cover two cases where awarding XP too early would pay twice.
   nothing. A hit grants four XP per point of health removed, excluding
   overkill. A first machine or bank guard victory grants the party 4500 XP per fighter.
 - `crossing.cjs` checks that expedition departure grants three Hauling XP
-  per banked unit. An empty return after a fall or stranding earns none.
+  per banked unit without a wheel and 80 with one. It also checks 60
+  Engineering XP on each completed flywheel stroke. An empty return after a fall or stranding earns none.
 - Run trade-view.cjs for the 15-opal delivery at tick 3585. Check the 1200
   pending Hunting XP and the Skills row after departure. The test compares
   browser and owner migration as well as live and replay text.
