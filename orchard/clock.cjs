@@ -166,7 +166,7 @@ function localClock(
           : town.expedition
             ? fieldCommand(town.expedition, sender, order, town)
             : (/^[a-zA-Z]+$/.test(order) ||
-                /^(hunt|stay|fit|wear|store|discard|give|accept) /.test(order)) &&
+                /^(hunt|stay|fit|wear|store|stash|take|discard|give|accept) /.test(order)) &&
               issueOrder(town, sender, order);
       if (!accepted) return false;
       if (order !== "where") spotlight.call(town, sender);

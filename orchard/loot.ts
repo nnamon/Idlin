@@ -27,7 +27,7 @@ import * as jewels from "./jewels.ts";
 export type Piece = {
   id: number;
   item: Item | Mantle | court.Weaving | jewels.Jewel | glass.Glass;
-  state: "carried" | "stored" | "worn";
+  state: "carried" | "stored" | "worn" | "stashed";
   offer?: string;
 };
 type Member = court.Client & {
@@ -74,6 +74,7 @@ const allowed = new Set([
   "fortune",
 ]);
 export const capacity = 6;
+export const stashCapacity = 12;
 export function worn(member: Member) {
   return member.loot?.filter((piece) => piece.state === "worn") ?? [];
 }
@@ -144,9 +145,9 @@ const places = {
   glass: { bag: false, gift: false },
 } as const;
 function bagCount(pieces: Piece[]) {
-  return pieces.filter((p) => places[kind(p.item)].bag).length;
+  return pieces.filter((p) => p.state !== "stashed" && places[kind(p.item)].bag).length;
 }
-function load(pieces: Piece[]) {
+export function load(pieces: Piece[]) {
   return bagCount(pieces) - Number(pieces.some((p) => kind(p.item) === "tailored"));
 }
 function tailor(town: Town, member: Member, tier: number) {
@@ -266,7 +267,11 @@ export function validate(town: Town, frame = false) {
       if (kits && (member.inlay || member.grip)) throw Error("Missing glass kit");
       continue;
     }
-    if (!Array.isArray(member.loot) || member.loot.length > capacity + 7 || bags.has(member.loot))
+    if (
+      !Array.isArray(member.loot) ||
+      member.loot.length > capacity + stashCapacity + 7 ||
+      bags.has(member.loot)
+    )
       throw Error("Invalid equipment");
     bags.add(member.loot);
     let hasKit = false;
@@ -332,7 +337,9 @@ export function validate(town: Town, frame = false) {
             town.expedition ||
             piece.state !== "stored" ||
             !town.crew.some((other) => other !== member && other.name === piece.offer))) ||
-        !["stored", "carried", "worn"].includes(piece.state) ||
+        (piece.state === "stashed"
+          ? !isRolled(item)
+          : !["stored", "carried", "worn"].includes(piece.state)) ||
         (piece.state === "carried" && (town.phase === "travel" || town.phase === "unloading")) ||
         (isRolled(item) && !huntItem(item))
       )
@@ -347,7 +354,8 @@ export function validate(town: Town, frame = false) {
       }
     }
     if (kits && !hasKit && (member.inlay || member.grip)) throw Error("Missing glass kit");
-    if (load(member.loot) > capacity) throw Error("Invalid equipment capacity");
+    if (load(member.loot) > capacity || stashed(member.loot) > stashCapacity)
+      throw Error("Invalid equipment capacity");
   }
   if (!frame && town.nextRoll === undefined && expected > 1) town.nextRoll = expected;
 }
@@ -409,7 +417,7 @@ export function lose(member: Member, state: "carried" | "worn") {
 }
 
 export function giftCount(pieces: Piece[]) {
-  return pieces.filter((p) => places[kind(p.item)].gift).length;
+  return pieces.filter((p) => p.state !== "stashed" && places[kind(p.item)].gift).length;
 }
 export function giftsFull(pieces: Piece[], piece: Piece) {
   return places[kind(piece.item)].gift && giftCount(pieces) >= capacity;
@@ -420,6 +428,16 @@ export function canReceive(member: Member, piece: Piece) {
   if (item.rarity === "guard")
     return !member.loot?.some((p) => p.item.rarity === "guard" && p.item.kind === item.kind);
   return !court.reserved(member, piece) && !giftsFull(member.loot ?? [], piece);
+}
+
+export function stashed(pieces: Piece[]) {
+  return pieces.filter((p) => p.state === "stashed").length;
+}
+
+export function transfer(pieces: Piece[], piece: Piece) {
+  if (!isRolled(piece.item) || piece.offer) return;
+  if (piece.state === "stored" && stashed(pieces) < stashCapacity) return "stash";
+  if (piece.state === "stashed" && load(pieces) < capacity) return "take";
 }
 
 export function order(town: Town, member: Member, command: string) {
@@ -447,11 +465,17 @@ export function order(town: Town, member: Member, command: string) {
     }
     return false;
   }
-  const match = /^(wear|store|give|discard) ([1-9][0-9]*)(?: (\S+))?$/.exec(command);
+  const match = /^(wear|store|give|discard|stash|take) ([1-9][0-9]*)(?: (\S+))?$/.exec(command);
   if (!match || !member.loot) return false;
   const [, verb, serial, name] = match;
   const piece = member.loot.find((p) => p.id === Number(serial));
   if (!piece || piece.state === "carried" || (verb === "give") !== !!name) return false;
+  if (verb === "stash" || verb === "take") {
+    if (transfer(member.loot, piece) !== verb) return false;
+    piece.state = verb === "stash" ? "stashed" : "stored";
+    return true;
+  }
+  if (piece.state === "stashed") return false;
   if (piece.item.rarity === "glass") {
     if (glass.locked(town, member)) return false;
     if (verb === "store" && piece.state === "worn") {

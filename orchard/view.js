@@ -3075,6 +3075,7 @@ function inventoryGroups(member) {
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
   if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
   for (const piece of member.loot ?? []) {
+    if (piece.state === "stashed") continue;
     if (piece.item.rarity === "guard" || piece.item.rarity === "glass") {
       (piece.state === "worn" ? equipped : stored).push([
         "#" + piece.id + " " + loot.describe(piece).name,
@@ -3387,7 +3388,19 @@ function showRewards(ledger, pieces, aboard) {
     const recipient = town.crew.find((m) => m.name === piece.offer);
     if (recipient && !loot.canReceive(recipient, piece)) note("Duplicate");
   }
-  if (loot.giftsFull(pieces, piece)) note("Gifts Full");
+  if (!town.expedition && !basinMode) {
+    note(
+      "Bag " +
+        loot.load(pieces) +
+        "/" +
+        loot.capacity +
+        " · Stash " +
+        loot.stashed(pieces) +
+        "/" +
+        loot.stashCapacity,
+    );
+  }
+  if (piece.state !== "stashed" && loot.giftsFull(pieces, piece)) note("Gifts Full");
   const controls = document.createElement("footer");
   if (pieces.length > 1) {
     const flip = document.createElement("button");
@@ -3406,15 +3419,19 @@ function showRewards(ledger, pieces, aboard) {
     !(kit && orchardRules.glass.locked(town, selected)) &&
     !(jewel && orchardRules.jewels.locked(selected))
   ) {
-    const verb = piece.state === "worn" ? "store" : "wear";
-    const action = document.createElement("button");
-    action.textContent = verb === "store" ? "Store" : "Wear";
-    action.onclick = () => {
-      if (orderOwner !== selected || !orders.contains(action)) return;
-      sendOrder(verb + " " + piece.id);
-      refreshOrders();
-    };
-    controls.append(action);
+    function button(verb) {
+      const action = document.createElement("button");
+      action.textContent = verb[0].toUpperCase() + verb.slice(1);
+      action.onclick = () => {
+        if (orderOwner !== selected || !orders.contains(action)) return;
+        sendOrder(verb + " " + piece.id);
+        refreshOrders();
+      };
+      controls.append(action);
+    }
+    if (piece.state !== "stashed") button(piece.state === "worn" ? "store" : "wear");
+    const transfer = loot.transfer(pieces, piece);
+    if (transfer) button(transfer);
     if (!kit && piece.state === "stored") {
       const discard = document.createElement("button");
       discard.textContent = "Discard";

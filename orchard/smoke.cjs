@@ -354,7 +354,8 @@ async function smoke(browser, finder = false) {
       const lines = [...row.querySelectorAll("p")];
       return (
         panel.scrollHeight <= panel.clientHeight &&
-        lines.length === 3 &&
+        lines.length === 4 &&
+        lines[3].textContent === "Bag 2/6 · Stash 0/12" &&
         lines.every(
           (line, i) =>
             line.scrollWidth <= line.clientWidth &&

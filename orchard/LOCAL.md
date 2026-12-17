@@ -432,11 +432,18 @@ upgrade, taking off the tawny mantle before the clasp closes makes
 a separate silver mantle for one glass. Without glass, you keep the
 fur for a later crossing.
 
-You have six places for hunt items, including worn gear. One mantle
+During travel outside the Basin, `!stash 39` moves a stored hunt item
+to one of twelve places aboard. Use `!store 39` first if you wear it.
+An offered piece must stay in the bag. A stashed piece keeps its number
+and rolls through a fall or missed departure. It gives no bonuses.
+Use `!take 39` to put it back in a free bag place before wearing,
+giving or discarding it. The Loot card shows both counts.
+
+You have six bag places for hunt items, including worn gear. One mantle
 fits alongside them, as do one sash, one cloak and one jewel of each
 family. A second mantle takes a regular place. A glass kit uses no place.
 For gifts other than jewels, the recipient must have fewer than six
-pieces at both offer and acceptance. Leave jewels and glass kits out of that count.
+pieces at both offer and acceptance. Leave jewels, glass kits and stashed items out of that count.
 Gifts Full still lets you accept a missing jewel family.
 A stored or offered mantle gives no protection. It stays aboard if
 you fall or miss the departure in Alder Basin. A worn mantle is lost

@@ -449,7 +449,12 @@ reload both paid jobs and reach the first lift at ticks 507 and 891.
 **Equipment.** Schema 4 stores `equipment` in crew order. Schema 3 calls it `$equipment`. Each
 entry has the permanent citizen name, glass slots, a bag and a field
 record. Use `equipment.ts` for the record and `loot.ts` for item rolls,
-offers, wear and loss. The bag holds the rolled pieces themselves. A null
+offers, wear and loss. The bag holds the rolled pieces themselves.
+A rolled piece with state `stashed` occupies one of twelve reserve
+places aboard. It stays in the same array and counts against the roll
+sequence. Load and gift checks skip it. Only `take` moves it back.
+Run `stash-test.cjs` and `mantle-view.cjs --stash` for the transfer
+and the full Loot card. A null
 bag means the citizen has never held a piece. An empty array means the last
 piece left the bag. The field lists worn serials from that owner's bag.
 On a fall the field list empties. The owner's pieces stay aboard until

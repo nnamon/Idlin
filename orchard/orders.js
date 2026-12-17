@@ -294,7 +294,8 @@ function availableOrders(world, citizen) {
 function issueOrder(world, name, id) {
   const citizen = world.crew.find((member) => member.name === name);
   if (!citizen) return false;
-  if (/^(wear|store|discard|give|accept) /.test(id)) return loot.order(world, citizen, id);
+  if (/^(wear|store|stash|take|discard|give|accept) /.test(id))
+    return loot.order(world, citizen, id);
   if (id.startsWith("fit ")) return tactics.configureFit(citizen, id.slice(4));
   if (id.startsWith("hunt ") || id.startsWith("stay ")) {
     if (!tactics.configure(citizen, id)) return false;
