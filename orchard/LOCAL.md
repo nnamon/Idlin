@@ -106,7 +106,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-Read-only `!rules` requests count toward the session window only. They
+Read-only `!rules` and `!help` requests count toward the session window only. They
 can be repeated after restart and never displace saved order receipts.
 
 The first accepted order upgrades older custom saves to at least version 4. The owner
@@ -239,6 +239,11 @@ On a crowded glass run, the crew with less Engineering gets first turn.
 
 ### Ordered Tactics
 
+With a private reply adapter, send `!help` for the decision names.
+Send `!help style` to see the available actions and sensors and get
+an example you can paste, such as `!rule style match if level>=1`.
+Use `!rules style` to see what you have set.
+
 Send one command per message. Each citizen can keep four conditions and
 a fallback for each decision. Rules run from top to bottom. The first
 true condition with an available action wins. For example, these orders
@@ -335,14 +340,15 @@ is the fallback. Zero means the ordinary plan ran because no option
 was available. Edits clear that decision's trace.
 
 The local owner writes a JSON reply to standard error with the account
-and result. For example, an edit can return
-`{"account":"local:3","result":{"accepted":false}}`. A trusted local adapter
+and result. Rejected Tactics edits and inspections include a short
+`hint` alongside `"accepted":false`. For example, `!rule style bow if hp<3`
+lists the sensors available to style rules. A trusted local adapter
 can pass a callback to `orderInput` and deliver the result to that account
 alone. Keep standard error private. The read-only Twitch reader does
 not send or print these replies.
 
 Each account gets four private replies in any ten simulation ticks.
-Extra inspections are refused. Edits still take effect when valid, even
+Help and inspections share this limit and leave the save unchanged. Edits still take effect when valid, even
 when the reply limit is reached. Restarting the adapter resets the limit.
 Public frames omit the rows, trace and retreat condition. The viewer gets
 a flag for the retreat warning and the reason for the return.

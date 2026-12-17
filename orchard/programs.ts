@@ -33,6 +33,7 @@ type Plan = {
 };
 export type Actor = { plans?: Plan[] };
 const cache = new Map<string, Program>();
+const maxRows = 4;
 const condition = /^([a-z-]+) if ([a-z]+)(<=|>=|==|!=|<|>)(0|[1-9][0-9]{0,3})$/;
 function context(value: string): value is Context {
   return typeof value === "string" && Object.hasOwn(choices, value);
@@ -49,7 +50,7 @@ function compile(plan: Plan) {
   if (
     !context(c) ||
     !Array.isArray(rows) ||
-    rows.length > 4 ||
+    rows.length > maxRows ||
     !allowed(c, fallback) ||
     rows.some((r) => typeof r !== "string" || r.length + 7 + c.length > 48)
   )
@@ -147,6 +148,64 @@ export function edit(actor: Actor, order: string) {
   if (!compile(next)) return false;
   actor.plans = [...rest, next];
   return true;
+}
+
+const examples: Record<Context, string> = {
+  job: "third if fuel>=1",
+  work: "oil if fuel<2",
+  hunt: "leave if ticks<=150",
+  bench: "fit if glass>0",
+  make: "weave if orders>0",
+  style: "match if level>=1",
+  site: "silver if ticks>900",
+  hurt: "return if hp<5",
+};
+const decisions = Object.keys(choices).join(", ");
+const unknown = "Try !help style. Decisions are " + decisions + ".";
+function example(c: Context) {
+  return "!rule " + c + " " + examples[c];
+}
+
+export function help(c: string) {
+  if (!c)
+    return {
+      accepted: true,
+      help: "Try !help style. Decisions are " + decisions + ".",
+      example: example("style"),
+    };
+  if (!context(c)) return { accepted: false, hint: unknown };
+  return {
+    accepted: true,
+    help: "Choose " + choices[c].join(", ") + " or default. Check " + sensors[c].join(", ") + ".",
+    example: example(c),
+  };
+}
+
+// Only known decision names, validated row numbers and fixed examples can reach a reply.
+export function hint(message: string, rows: number) {
+  const [op, c, action, keyword, test] = message.split(" ");
+  if (op === "!retreat") return "In the Basin, try !retreat hp <= 3";
+  if (!c || !context(c) || op === "!rules") return unknown;
+  if (op === "!clear") return rows ? "Use !clear " + c + "." : "Check !rules " + c + " first.";
+  if (op === "!set" || op === "!move" || op === "!remove") {
+    if (!rows) return "Add a row first. Try " + example(c);
+    if (op === "!set" && action && /^[1-4]$/.test(action) && Number(action) <= rows)
+      return "Use a whole number from 0 to 9999. Try !set " + c + " " + Number(action) + " 150";
+    return "Use " + (rows === 1 ? "row 1" : "rows 1 to " + rows) + ". Check !rules " + c;
+  }
+  if (op === "!rule" && rows >= maxRows)
+    return "All " + maxRows + " rows are full. Check !rules " + c + " before removing one.";
+  if (!action || !allowed(c, action) || op === "!else")
+    return (
+      "Choose " +
+      choices[c].join(", ") +
+      " or default. Try " +
+      (op === "!else" ? "!else " + c + " " + choices[c][0] : example(c))
+    );
+  const sensor = test?.match(/^[a-z]+/)?.[0];
+  if (keyword === "if" && sensor && !sensors[c].some((k) => k === sensor))
+    return "Check " + sensors[c].join(", ") + ". Try " + example(c);
+  return "Use <, <=, ==, !=, >= or > with 0 to 9999 and no spaces. Try " + example(c);
 }
 
 export function inspect(actor: Actor, c: string) {

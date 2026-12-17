@@ -161,6 +161,39 @@ for (const reverse of [false, true]) {
 }
 for (const r of [require("./rules.ts"), bundled]) {
   const p = r.programs;
+  for (const context of ["job", "work", "hunt", "bench", "make", "style", "site", "hurt"]) {
+    const help = p.help(context);
+    assert(help.accepted);
+    assert(help.example.startsWith("!rule " + context + " "));
+    assert(help.example.length <= 48);
+    assert(p.edit({}, help.example.slice(1)), help.example);
+    assert.match(help.help, /or default/);
+  }
+  for (const [message, rows, pattern] of [
+    ["!rules missing", 0, /Decisions/],
+    ["!rule style secret if level>0", 0, /Choose sword/],
+    ["!rule style bow if secret>0", 0, /destination, friends, level/],
+    ["!rule style bow if level=0", 0, /0 to 9999/],
+    ["!rule style bow if level>0", 4, /4 rows are full/],
+    ["!move style 1 4", 2, /rows 1 to 2/],
+    ["!set hunt 1 -1", 1, /0 to 9999/],
+    ["!remove hunt 2", 0, /Add a row/],
+  ]) {
+    const hint = p.hint(message, rows);
+    assert.match(hint, pattern);
+    assert.doesNotMatch(hint, /secret|missing/);
+  }
+  {
+    const actor = {};
+    assert(p.edit(actor, "rule hunt stay if friends>=1"));
+    assert(p.edit(actor, "rule hunt leave if ticks<=90"));
+    assert(!p.edit(actor, "set hunt 2 -1"));
+    const correction = p.hint("!set hunt 2 -1", 2).split("!")[1];
+    assert(p.edit(actor, correction));
+    assert.deepEqual(p.inspect(actor, "hunt").rows, ["stay if friends>=1", "leave if ticks<=150"]);
+    for (const command of ["!set hunt 3 50", "!move hunt 2 4", "!remove hunt 4"])
+      assert.match(p.hint(command, 2), /!rules hunt$/);
+  }
   {
     const actor = {};
     assert.ok(p.edit(actor, "else hurt return"));
@@ -287,6 +320,25 @@ try {
   );
   assert.deepEqual(reports.splice(0), [["local:5", { accepted: true }]]);
   assert.ok(!first.owner.snapshot().includes("orders>0"));
+  const request = { ...msg, id: "help", text: "!help style" };
+  const bytes = fs.readFileSync(file, "utf8"),
+    frame = first.owner.snapshot();
+  assert(first.send(request));
+  assert(!first.send(request));
+  assert(first.send({ ...request, id: "intro", text: "!help" }));
+  assert(!first.send({ ...request, id: "bad", text: "!help secret" }));
+  assert(!first.send({ ...request, id: "rate" }));
+  assert(first.send({ ...request, account: "local:4" }));
+  assert.equal(reports.length, 4);
+  assert.equal(reports[0][1].example, "!rule style match if level>=1");
+  assert.match(reports[1][1].help, /!help style/);
+  assert.equal(reports[2][1].accepted, false);
+  assert.equal(reports[3][0], "local:4");
+  assert.equal(reports[1][1].example, reports[0][1].example);
+  assert.doesNotMatch(JSON.stringify(reports), /secret|ticks>137/);
+  reports.length = 0;
+  assert.equal(fs.readFileSync(file, "utf8"), bytes);
+  assert.equal(first.owner.snapshot(), frame);
   first.owner.stop();
   citizens[3].name = "Elder";
   citizens[5].name = "Beech";
@@ -307,7 +359,9 @@ try {
   assert.deepEqual(reports[1][1].rows, []);
   assert.equal(reports[0][0], "local:3");
   assert.ok(!second.send({ ...msg, id: "invalid", text: "!rule hunt bad" }));
-  assert.deepEqual(reports[2], ["local:3", { accepted: false }]);
+  assert.equal(reports[2][0], "local:3");
+  assert.equal(reports[2][1].accepted, false);
+  assert.match(reports[2][1].hint, /Choose stay, leave/);
   reports[0][1].rows.length = 0;
   const ask = (id, account = "local:3") =>
     second.send({ ...msg, id, account, text: "!rules hunt" });
@@ -331,6 +385,13 @@ try {
   second.owner.stop();
   const third = open();
   assert.ok(!third.send(msg));
+  reports.length = 0;
+  assert(third.send(request));
+  assert(!third.send({ ...request, id: "badrules", text: "!rules secret" }));
+  assert.equal(reports[0][0], "local:3");
+  assert.equal(reports[0][1].example, "!rule style match if level>=1");
+  assert.match(reports[1][1].hint, /Decisions/);
+  assert.doesNotMatch(reports[1][1].hint, /secret/);
   third.owner.stop();
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });

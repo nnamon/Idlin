@@ -112,6 +112,7 @@ function connections(identity, saved) {
 // Account IDs and delivery history stay outside the world and broadcast frames.
 function orderInput(crew, owner, reply) {
   const recent = new Map();
+  const programs = reply && require("./runtime.cjs").programs;
   // Keep reply traffic separate from the simulation and delivery receipts.
   // A quiet account still gets its own four replies per second of play.
   const windows = new Map();
@@ -165,13 +166,18 @@ function orderInput(crew, owner, reply) {
     }
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
-    const inspection = typeof message === "string" && /^!rules(?: |$)/.test(message);
+    const inspection = typeof message === "string" && /^!(?:rules|help)(?: |$)/.test(message);
     let response;
     const apply = () => {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
-        const plan = message.length <= 48 && owner.inspect(sender, message.slice(7));
-        response = plan || { accepted: false };
+        if (message.length > 48) return false;
+        if (message === "!help" || message.startsWith("!help ")) {
+          response = programs.help(message.slice(6));
+          return response.accepted;
+        }
+        const plan = owner.inspect(sender, message.slice(7));
+        response = plan || { accepted: false, hint: programs.hint(message, 0) };
         return !!plan;
       }
       if (
@@ -180,7 +186,13 @@ function orderInput(crew, owner, reply) {
         /^!(rule|else|set|move|remove|clear|retreat)(?: |$)/.test(message)
       ) {
         const accepted = owner.chat(sender, message);
-        if (allowReply(account)) response = { accepted };
+        if (allowReply(account)) {
+          response = { accepted };
+          if (!accepted && message.length <= 48) {
+            const plan = owner.inspect(sender, message.split(" ")[1]);
+            response.hint = programs.hint(message, plan?.rows.length ?? 0);
+          }
+        }
         return accepted;
       }
       if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
