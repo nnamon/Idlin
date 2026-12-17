@@ -240,6 +240,22 @@ async function check() {
     assert(receiver.loot.some((item) => item.id === 1));
     advance(6500);
     assert.equal((await state()).accounts.at(-1).pending, false);
+    await trade.close();
+    for (let i = (await state()).accounts.length; i < 64; i++)
+      assert(app.owner.join("local:" + i, "Guest" + i));
+    assert(app.owner.connection("local:63", 1, false));
+    assert(app.owner.join("local:64", "Robin"));
+    assert(app.owner.connection("local:63", 2, true));
+    await close();
+    await open(true);
+    const full = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+    await full.goto(origin + "/chat#" + app.chat.token);
+    await full.waitForSelector("#account option", { state: "attached" });
+    await full.selectOption("#account", { label: "Guest63 · no seat" });
+    await full.waitForFunction(() => document.querySelector("#status").textContent === "Crew full");
+    assert.equal(await full.innerText("#count"), "64 / 64");
+    await full.frames()[1].waitForFunction(() => window.built);
+    await full.screenshot({ path: "orchard/dist/test-chat-full.png" });
     assert.deepEqual(errors, []);
     console.log("Test chat: isolation, rename, admission, lens, trade and restart passed");
   } finally {

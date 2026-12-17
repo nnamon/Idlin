@@ -81,7 +81,10 @@ function connections(identity, saved) {
         throw Error("Invalid connection");
     }
   }
+  if (identity.admissions.waitingKeys().some((key) => !state.has(key)))
+    throw Error("Invalid standby connection");
   return {
+    offline: (key) => state.get(key)?.online === false,
     record: () =>
       state.size
         ? [...state].map(([key, { revision, online }]) => [key, revision, online])
@@ -225,7 +228,10 @@ function orderInput(crew, owner, output = {}) {
       typeof message === "string" && /^!(?:rules|help|bag|item)(?: |$)/.test(message);
     const waiting = {
       accepted: false,
-      hint: "You board at the next landing. Try !help while you wait.",
+      hint:
+        pending && owner.standby(account)
+          ? "Crew full. Only offline players who haven’t boarded can lose a seat. Try !help."
+          : "You board at the next landing. Try !help while you wait.",
     };
     const city = message === "!flywheel" || message === "!lens";
     let response;

@@ -179,9 +179,14 @@ events, omit `session`. A leave blocks all orders until a newer rejoin.
 
 The first connection event upgrades the private save to version 6.
 A restart keeps the last revision, connection state and message receipts.
-Leaving keeps the seat reserved. Pending citizens board on schedule, and
-the same rules for work, combat and losses apply while away. Following
-stays on the same citizen. The adapter must stay running or keep the
+Citizens aboard keep working and can lose gear while away. Their places
+are permanent. Pending arrivals board on schedule unless the roster fills
+and someone else joins. Then the newest offline reservation goes to the
+new arrival. A displaced account keeps its name and can chat and use
+`!help`. Disconnect and rejoin to try for another offline reservation
+before boarding. These accounts show as **no seat** in local chat.
+The owner keeps up to 64 extra registrations, then refuses new accounts.
+The first replacement saves the boarding order in version 7. The adapter must stay running or keep the
 owner’s input open. Closing standard input stops the owner.
 
 ### Connect a chat adapter

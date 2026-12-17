@@ -51,11 +51,13 @@
     if (a) {
       get("status").textContent = !a.online
         ? "Offline"
-        : a.pending
-          ? "Waiting"
-          : a.streamer
-            ? "Streamer"
-            : "Active";
+        : a.standby
+          ? "Crew full"
+          : a.pending
+            ? "Waiting"
+            : a.streamer
+              ? "Streamer"
+              : "Active";
       get("leave").textContent = a.online ? "Disconnect" : "Rejoin";
     }
     for (const id of ["text", "rename"]) get(id).disabled = !online || busy;
@@ -73,7 +75,13 @@
             new Option(
               a.name +
                 (a.streamer ? " ★" : "") +
-                (a.online ? (a.pending ? " · waiting" : "") : " · offline"),
+                (a.online
+                  ? a.standby
+                    ? " · no seat"
+                    : a.pending
+                      ? " · waiting"
+                      : ""
+                  : " · offline"),
               a.handle,
             ),
         ),
@@ -81,15 +89,17 @@
     }
     const a = current();
     get("account").value = selected;
-    get("count").textContent = accounts.length + " / 64";
+    get("count").textContent = accounts.filter((a) => !a.standby).length + " / 64";
     get("title").textContent = "Private · " + a.name;
     log("room", data.room, "Messages here are visible to all test accounts.");
     log(
       "inbox",
       data.inbox,
-      a.pending
-        ? "You board at the next landing. Try !help."
-        : "Try !help or inspect your rules with !rules hunt.",
+      a.standby
+        ? "Crew full. Only offline players who haven’t boarded can lose a seat."
+        : a.pending
+          ? "You board at the next landing. Try !help."
+          : "Try !help or inspect your rules with !rules hunt.",
     );
   }
   async function request(action = "state", text) {

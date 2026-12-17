@@ -35,6 +35,7 @@ function localChat(crew, owner, roster, fail) {
       name: name ?? owner.pendingName(id),
       streamer: id === crew.streamerId,
       pending: !name,
+      standby: owner.standby(id),
       online: status?.online ?? true,
       session: status?.revision,
     };

@@ -83,11 +83,16 @@ function localClock(
     checkpoint: save,
     connection(id, revision, online) {
       writable();
-      return sessions?.change(id, revision, online, save) ?? false;
+      return (
+        sessions?.change(id, revision, online, () => {
+          if (online) admissions.rejoin(id, sessions.offline);
+          save();
+        }) ?? false
+      );
     },
     join(id, name) {
       writable();
-      if (!admissions?.join(id, name)) return false;
+      if (!admissions?.join(id, name, sessions?.offline)) return false;
       save();
       return true;
     },
@@ -218,12 +223,12 @@ function openClock(names, file, onError, voyage = false, binding) {
   if (previous != null) {
     if (
       data === null ||
-      (data.version !== undefined && ![2, 3, 4, 5, 6].includes(data.version)) ||
-      (data.version === 6) !== Object.hasOwn(data, "connections") ||
-      (data.version !== 6 &&
+      (data.version !== undefined && ![2, 3, 4, 5, 6, 7].includes(data.version)) ||
+      data.version >= 6 !== Object.hasOwn(data, "connections") ||
+      (!(data.version >= 6) &&
         data.version !== 4 &&
         [3, 5].includes(data.version) !== Object.hasOwn(data, "arrivals")) ||
-      (![5, 6].includes(data.version) &&
+      (![5, 6, 7].includes(data.version) &&
         (data.version === 4) !== Object.hasOwn(data, "deliveries")) ||
       (data.version === undefined && Object.hasOwn(data, "keys"))
     )
@@ -256,7 +261,17 @@ function openClock(names, file, onError, voyage = false, binding) {
     const metadata = identity
       ? {
           connections: presence,
-          version: presence ? 6 : admissions.extended() ? 5 : receipts ? 4 : arrivals ? 3 : 2,
+          version: arrivals?.line
+            ? 7
+            : presence
+              ? 6
+              : admissions.extended()
+                ? 5
+                : receipts
+                  ? 4
+                  : arrivals
+                    ? 3
+                    : 2,
           keys: identity.keys,
           arrivals,
           deliveries: receipts,
@@ -313,6 +328,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     },
     allows: (id, session) => sessions?.allows(id, session) ?? false,
     arrivals: () => admissions?.active() ?? [],
+    standby: (account) => admissions?.standby(account),
     pendingName: (account) => admissions?.pendingName(account),
     arrivalName: (account) => admissions?.resolve(account),
     deliver: (label, id, apply, inspection) =>

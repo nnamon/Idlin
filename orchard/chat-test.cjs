@@ -15,6 +15,53 @@ async function check(folder) {
   fs.writeFileSync(config, JSON.stringify({ citizens, streamer: host }));
   const crew = readCrew(config);
   const open = () => openVoyage(crew.names, file, undefined, crew);
+  // Keep the registered key even if a newer account takes the old display name.
+  const limited = readCrew(config, citizens.length + 2);
+  const waiting = path.join(folder, "waiting");
+  const reload = () => openVoyage(limited.names, waiting, undefined, limited);
+  let queue = reload();
+  assert(queue.join("a", "Birch"));
+  assert(queue.rename("a", "Elm", 1));
+  assert(queue.join("b", "Birch"));
+  assert(!queue.join("c", "Ash"));
+  assert(queue.connection("a", 1, false));
+  assert(queue.connection("b", 1, false));
+  assert(!queue.join("c", "Elm"));
+  assert(queue.join("c", "Ash"));
+  assert(queue.standby("b") && !queue.standby("a"));
+  queue = reload();
+  assert(!queue.connection("b", 1, true));
+  assert(queue.connection("b", 2, true));
+  assert(queue.standby("a") && !queue.standby("b"));
+  assert(queue.connection("a", 2, true));
+  assert(queue.standby("a"));
+  const full = JSON.parse(fs.readFileSync(waiting));
+  assert.equal(full.version, 7);
+  assert.deepEqual(full.arrivals.line, [2, 1]);
+  for (const line of [null, [], [0, 0], [0, 3], [0, 1, 2], [0, 1], [-1, 2]]) {
+    fs.writeFileSync(waiting, JSON.stringify({ ...full, arrivals: { ...full.arrivals, line } }));
+    assert.throws(reload, /arrival|standby/);
+  }
+  fs.writeFileSync(waiting, JSON.stringify(full));
+  queue = reload();
+  for (let i = 0; i < 6000 && !queue.arrivals().length; i++) queue.step();
+  assert.deepEqual(queue.arrivals(), ["Ash", "~16"]);
+  assert.equal(queue.arrivalName("b"), "Birch");
+  assert.equal(queue.pendingName("a"), "Elm");
+  assert.doesNotMatch(queue.frame(), /Elm|standby/);
+  const resumed = reload();
+  assert.equal(resumed.snapshot(), queue.snapshot());
+  assert.deepEqual(resumed.labels, queue.labels);
+  assert(resumed.connection("c", 1, false));
+  assert(!resumed.join("d", "Pine"));
+  assert(resumed.connection("a", 3, true));
+  assert(resumed.standby("a"));
+  const hints = [];
+  const send = orderInput(limited, resumed, { privateReply: (_, reply) => hints.push(reply) });
+  assert(!send({ type: "message", account: "a", session: 3, id: "waiting", text: "!trail" }));
+  await flush();
+  assert.match(hints[0].hint, /Crew full/);
+  assert.equal(resumed.arrivalName("c"), "Ash");
   let owner = open();
   const room = [],
     replies = [];

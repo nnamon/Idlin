@@ -13,6 +13,9 @@ function admissions(identity, known, saved, version, capacity) {
   const seats = new Map();
   const reserved = new Set(identity.labels.map(([, label]) => label.toLowerCase()));
   const arrivals = [];
+  const places = capacity - identity.keys.length;
+  // Registration order determines immutable keys. Only the boarding line changes.
+  let line = [];
   const accountKey = (id) =>
     createHash("sha256")
       .update(identity.binding + ":" + id)
@@ -24,7 +27,7 @@ function admissions(identity, known, saved, version, capacity) {
     if (
       initial.has(key) ||
       seats.has(key) ||
-      seats.size + initial.size >= capacity ||
+      seats.size >= places + capacity ||
       !validName(original) ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
@@ -35,7 +38,7 @@ function admissions(identity, known, saved, version, capacity) {
       return false;
     reserved.add(name.toLowerCase());
     // A retired label can still be the immutable key of an earlier citizen.
-    // The saved seat order never changes and "~" cannot start a display name.
+    // The registration order never changes and "~" cannot start a display name.
     const index = seats.size;
     const citizen = occupied.has(original) ? "~" + (initial.size + index) : original;
     occupied.add(citizen);
@@ -66,12 +69,58 @@ function admissions(identity, known, saved, version, capacity) {
     }
     if (version === 5 && !renamed) throw Error("Invalid arrival revisions");
     aboard = saved.aboard;
+    line = version === 7 ? saved.line : arrivals.map((_, i) => i);
+    if (
+      (version !== 7 && Object.hasOwn(saved, "line")) ||
+      !Array.isArray(line) ||
+      line.length > places ||
+      line.length < aboard ||
+      (version === 7 && !line.length) ||
+      new Set(line).size !== line.length ||
+      line.some((i) => !Number.isInteger(i) || i < 0 || i >= seats.size)
+    )
+      throw Error("Invalid arrival line");
+  } else if (version === 7) {
+    throw Error("Missing arrival line");
+  }
+  function enqueue(index, offline) {
+    if (line.includes(index)) return true;
+    if (line.length >= places) {
+      const at = line.findLastIndex((i, pos) => pos >= aboard && offline(arrivals[i][0]));
+      if (at < 0) return false;
+      line.splice(at, 1);
+    }
+    line.push(index);
+    return true;
+  }
+  function boarded(index) {
+    const pos = line.indexOf(index);
+    return pos >= 0 && pos < aboard;
+  }
+  function activeRows() {
+    return line.slice(0, aboard).map((i) => arrivals[i]);
   }
   function activeKey(label) {
-    return arrivals.find(([, name], index) => index < aboard && name === label)?.[0];
+    return activeRows().find(([, name]) => name === label)?.[0];
   }
   return {
-    join: (id, name) => validId(id) && reserve(accountKey(id), name, name, 0),
+    join(id, name, offline = () => false) {
+      if (!validId(id) || !reserve(accountKey(id), name, name, 0)) return false;
+      if (enqueue(seats.size - 1, offline)) return true;
+      occupied.delete(arrivals.pop()[0]);
+      reserved.delete(name.toLowerCase());
+      seats.delete(accountKey(id));
+      return false;
+    },
+    rejoin(id, offline) {
+      const seat = seats.get(accountKey(id));
+      if (seat) enqueue(seat.index, offline);
+    },
+    standby(id) {
+      const seat = seats.get(accountKey(id));
+      return !!seat && !line.includes(seat.index);
+    },
+    waitingKeys: () => arrivals.filter((_, i) => !line.includes(i)).map(([key]) => key),
     key(id) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat ? arrivals[seat.index][0] : undefined;
@@ -89,11 +138,11 @@ function admissions(identity, known, saved, version, capacity) {
     },
     pendingName(id) {
       const seat = validId(id) && seats.get(accountKey(id));
-      return seat && seat.index >= aboard ? arrivals[seat.index][1] : undefined;
+      return seat && !boarded(seat.index) ? arrivals[seat.index][1] : undefined;
     },
     resolve(id) {
       const seat = validId(id) && seats.get(accountKey(id));
-      return seat && seat.index < aboard ? arrivals[seat.index][1] : undefined;
+      return seat && boarded(seat.index) ? arrivals[seat.index][1] : undefined;
     },
     rename(id, name, revision) {
       const seat = validId(id) && seats.get(accountKey(id));
@@ -113,18 +162,21 @@ function admissions(identity, known, saved, version, capacity) {
     extended: () => renamed,
     keys: () => arrivals.map(([key]) => key),
     activeKey,
-    labels: () => arrivals.slice(0, aboard).map((row) => [...row]),
-    active: () => arrivals.slice(0, aboard).map(([key]) => key),
-    pending: () => (seats.size > aboard ? arrivals.slice(aboard).map(([key]) => key) : undefined),
+    labels: () => activeRows().map((row) => [...row]),
+    active: () => activeRows().map(([key]) => key),
+    pending: () =>
+      line.length > aboard ? line.slice(aboard).map((i) => arrivals[i][0]) : undefined,
     board() {
-      aboard = seats.size;
+      aboard = line.length;
     },
     record(includeLabels = renamed) {
       if (!seats.size) return undefined;
       const rows = [...seats].map(([hash, { original, index, revision }]) =>
         includeLabels ? [hash, original, arrivals[index][1], revision] : [hash, original],
       );
-      return { seats: rows, aboard };
+      return line.length === seats.size && line.every((i, pos) => i === pos)
+        ? { seats: rows, aboard }
+        : { seats: rows, aboard, line: [...line] };
     },
   };
 }

@@ -361,7 +361,7 @@ choices, including duplicates. See
 `CATALOGUE.md` under Character variation for pose and cache rules. From version
 2 onward the initial crew keeps its first names as immutable keys.
 If an arrival reuses one of those keys, the owner assigns the new citizen
-a key made from `~` and the zero-based seat index. The public label can
+a key made from `~` and the zero-based registration index. The public label can
 then differ from the stored key for both citizens. Use `citizenLabel`
 for display and the stored key for Following. The crew file sets
 the initial crew's display names at owner startup. Versions 3 through 6 record late
@@ -375,6 +375,13 @@ each key before deriving the next. Reserve current names separately for
 display. A change to an active label rotates the viewer session. Compare
 `reused-name.jpg` and `renamed-arrival.jpg` from `crew-view.cjs` at the
 same Rimewater tick.
+
+Version 7 adds `arrivals.line` when boarding order differs from registration
+order. Its entries index `arrivals.seats`. The first `aboard` indices match
+the world, followed by pending reservations. Omitted indices are standby
+accounts with saved connection revisions. Derive keys in registration order
+before reading the line, even for accounts without a place. The owner keeps
+at most one extra roster of registrations to bound churn.
 
 ## First integration work
 
