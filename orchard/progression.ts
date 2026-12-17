@@ -36,6 +36,8 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const snareLevel = 20;
+export const snareTicks = 30;
 export const guardXP = 4500;
 export const riskXP = 1200;
 const ranks = [10, 20, 30, 40, 50, 60, 70, 80, 90, 93, 96, 99];

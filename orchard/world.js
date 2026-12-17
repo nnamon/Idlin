@@ -741,20 +741,24 @@ function hunt(town, pack, place) {
       town.notice = [member.name, "Found 1 extra glass in the spring"];
     }
     pack.rush = undefined;
-    if (!pack.rank) pack.entry = town.tick;
+    if (!pack.rank) {
+      pack.entry = town.tick;
+      if (engine || guard)
+        for (const hunter of hunters) progression.award(hunter, "hunting", progression.guardXP);
+    }
     // Before the lift opens, lift_eta reports the VM's no-deadline value.
-    const continuing =
-      !pack.rank && tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0), town.tick);
+    const continuing = pack.rank
+      ? null
+      : tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0), town.tick);
     for (const companion of hunters) {
-      if (!pack.rank && (engine || guard))
-        progression.award(companion, "hunting", progression.guardXP);
       if (pack.rank) {
         const rare = loot.drop(town, companion);
         if (rare !== undefined)
           orchardRules.combat.award(pack, town.tick, companion.name, town.nextLoot - 1, rare);
         if (rare) orchardRules.spotlight.note(town, companion.name, "rare");
       }
-      companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
+      if (companion !== continuing?.snare)
+        companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
         companion.scrap ??= [];
         companion.scrap.push(engine.parts[pack.rank]);
@@ -764,7 +768,7 @@ function hunt(town, pack, place) {
       if (guard) companion.find = { kind: pack.guard, rank: pack.rank + 1 };
       if (place === 2 && !guard && !lynx && pack.rank + 1 > (companion.plume || 0))
         companion.quill = pack.rank + 1;
-      if (continuing && continuing.has(companion)) {
+      if (continuing?.group.has(companion)) {
         companion.action = guard
           ? `Facing the ${guard.name.toLowerCase()}`
           : engine
@@ -794,6 +798,10 @@ function hunt(town, pack, place) {
     else {
       pack.rank = 1;
       pack.health = packCapacity(pack, place, town.journeys);
+      if (continuing.snare) {
+        pack.rootUntil = Math.max(pack.rootUntil ?? 0, town.tick + 1 + progression.snareTicks);
+        pack.snare = continuing.snare.index;
+      }
       const burst = loot.blotBurst(member, pack.health);
       if (burst) {
         contact.burst = burst;

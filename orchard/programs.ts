@@ -2,11 +2,12 @@ import { syscall } from "../packages/sim/src/syscalls.ts";
 import { compileTactics } from "../packages/sim/src/tactics.ts";
 import { MEMORY_SLOTS, type Program, runDecision } from "../packages/sim/src/vm.ts";
 import { sites } from "./destinations.ts";
+import { snareLevel, snareTicks } from "./progression.ts";
 
 const choices = {
   work: ["oil", "iron", "still", "forge", "lift"],
   job: ["quay", "scout", "first", "second", "third"],
-  hunt: ["stay", "leave"],
+  hunt: ["stay", "leave", "snare"],
   bench: ["fit", "bank"],
   style: ["sword", "bow", "musket", "briar", "match"],
   make: ["glass", "weave"],
@@ -176,8 +177,20 @@ export function help(c: string) {
   if (!context(c)) return { accepted: false, hint: unknown };
   return {
     accepted: true,
-    help: "Choose " + choices[c].join(", ") + " or default. Check " + sensors[c].join(", ") + ".",
-    example: example(c),
+    help:
+      "Choose " +
+      choices[c].join(", ") +
+      " or default. Check " +
+      sensors[c].join(", ") +
+      "." +
+      (c === "hunt"
+        ? " Snare at Hunting " +
+          snareLevel +
+          " spends 1 glass to delay a charge " +
+          snareTicks / 10 +
+          " s."
+        : ""),
+    example: c === "hunt" ? "!rule hunt snare if friends>=1" : example(c),
   };
 }
 

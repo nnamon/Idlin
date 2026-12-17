@@ -9,6 +9,7 @@ import {
   validateProgram,
 } from "../packages/sim/src/vm.ts";
 import { type Actor, applied, decide } from "./programs.ts";
+import { huntingLevel, snareLevel } from "./progression.ts";
 
 // A hunt has one quarry and a line of hunters. Target slots are local to
 // this decision. Only the resolved citizen goes into the charge snapshot.
@@ -218,6 +219,7 @@ export function takeFitting(member: Fitter) {
   return member.fitDecision === "accepted";
 }
 type Hunter = Actor & {
+  xp?: { hunting?: number };
   load?: number;
   deep: boolean;
   huntPlan?: string;
@@ -300,21 +302,33 @@ export function stay(member: Hunter, ticks: number, companions: number) {
 // Resolve the group before changing any direction. A hunter who requires
 // help cannot count a companion who has already chosen to go home.
 export function continuing<T extends Hunter>(hunters: T[], ticks: number, now = 0) {
+  let snare: T | undefined;
   const paired = new Set<T>();
   const willing = hunters.filter((m) => {
-    const choice = decide(m, "hunt", now, {
-      ticks,
-      friends: hunters.length - 1,
-      load: m.load ?? 0,
-    });
+    const choice = decide(
+      m,
+      "hunt",
+      now,
+      {
+        ticks,
+        friends: hunters.length - 1,
+        load: m.load ?? 0,
+      },
+      (a) => a !== "snare" || (!snare && huntingLevel(m) >= snareLevel),
+    );
+    if (choice === "snare") {
+      snare = m;
+      return true;
+    }
     if (choice !== "default") return choice === "stay";
     if (m.huntPlan === "pair") paired.add(m);
     return stay(m, ticks, hunters.length - 1);
   });
   const group = new Set(willing);
   if (willing.length === 1 && paired.has(willing[0]!)) group.clear();
-  for (const m of hunters) applied(m, "hunt", group.has(m) ? "stay" : "leave");
-  return group;
+  for (const m of hunters)
+    applied(m, "hunt", m === snare ? "snare" : group.has(m) ? "stay" : "leave");
+  return { group, snare };
 }
 
 export function target<T extends { load: number }>(

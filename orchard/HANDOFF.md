@@ -628,6 +628,15 @@ Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
 for the paired heron hunt and `broadcast-test.cjs --chat-events` for
 a custom condition that survives a rename.
 
+Guard XP lands before the hunt decision. At Hunting 20 the first
+eligible snare row in crew order reserves the pack’s only snare.
+That hunter stays and pays with the first glass before it enters
+their load. The hold uses `rootUntil` and starts on the next tick.
+The pack records the payer’s crew index in `snare`. The viewer counts
+down from `entry` so a later Briar hit cannot extend the receipt.
+Check `snare-test.cjs` and `mantle-view.cjs --snare` at Calder’s first
+shell break at 7451. The snare holds through 7481.
+
 **Progression.**
 
 Save XP on the town citizen under stable trade IDs. Missing XP on old

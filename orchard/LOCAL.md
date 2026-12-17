@@ -269,7 +269,7 @@ remove all eight ordered programs. Existing single orders stay in place.
 | -------- | ---------------------------------------------- | --------------------------- | --------------------------------- |
 | job      | Next landing assignment                        | glass, fuel, parts          | quay, scout, first, second, third |
 | work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts          | oil, iron, still, forge, lift     |
-| hunt     | First quarry falls                             | ticks, friends, load        | stay, leave                       |
+| hunt     | First quarry falls                             | ticks, friends, load        | stay, leave, snare                |
 | bench    | Eligible for a fitting                         | glass, held, fur            | bank, fit                         |
 | make     | After bench and freight bookings at departure  | held, orders, iron          | glass, weave                      |
 | style    | Combat trail assignment or Basin departure     | destination, friends, level | sword, bow, musket, briar, match  |
@@ -291,6 +291,15 @@ plan runs.
   `!else job quay` and `!rule work forge if parts<2`
   request the forge when parts run low. If someone has claimed it,
   the next eligible rule gets a turn.
+- At Hunting 20, `!rule hunt snare if friends>=1` keeps you fighting
+  alongside a companion and spends your first kill’s glass to delay
+  the leader’s charge by three seconds. The rest of your rewards stay
+  with you. Use `!else hunt snare` to try it whenever earlier rows miss.
+  You can write the rule before reaching 20. The kill that earns level
+  20 can trigger it. One hunter per pack sets a snare, in crew order.
+  If you’re below 20 or someone else got there first, the next rule
+  gets a turn. Snare only works on trails. Look below Find citizen
+  for the hunter’s name, glass spent and seconds left.
 - Friends counts others in the fight before anyone changes direction.
   Load is cargo before the first kill pays out. Ticks run at ten per
   second. Held counts fitted glass even in a stored kit, and fur is the mantle material rank.

@@ -2774,6 +2774,19 @@ function draw() {
   }
   const risk = town.open && floodRisk(town);
   roadCounters(town, risk);
+  for (const place of [0, 2]) {
+    const pack = town.packs[place];
+    const left = pack?.entry + progression.snareTicks - town.tick;
+    const id = "snare" + place;
+    if (pack?.snare != null && left >= 0)
+      counter(
+        id,
+        [null, citizenLabel(town.crew[pack.snare].name)],
+        ["glass", "−1"],
+        [null, "Snare " + Math.max(1, Math.ceil(left / 10)) + " s"],
+      );
+    else if (get(id).firstChild) counter(id);
+  }
   broadcastCrew?.(town, null, risk?.crew);
   chartLoss(risk);
   const available = !!risk?.crew?.length;
@@ -3663,6 +3676,21 @@ function refreshOrders() {
         const detail = document.createElement("small");
         detail.textContent = piece;
         entry.append(name, count, detail);
+        if (name.startsWith("Hunting ")) {
+          const skill = document.createElement("small");
+          skill.className = "snare";
+          skill.textContent =
+            (progression.huntingLevel(owner) >= progression.snareLevel
+              ? "Snare ready"
+              : "Snare at " + progression.snareLevel) +
+            " · 1 glass · " +
+            progression.snareTicks / 10 +
+            " s delay";
+          const command = document.createElement("code");
+          command.textContent = "!else hunt snare";
+          skill.append(command);
+          entry.append(skill);
+        }
         list.append(entry);
         continue;
       }

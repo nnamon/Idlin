@@ -84,7 +84,7 @@ const shapes: Record<string, Shape> = {
   pack: shape(
     `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
     rush donor raised fall fallenRank entry repaid sinking operator started engine guard clearedAt clearedBy
-    broken splitAt released interruptedCharge rootUntil`,
+    broken splitAt released interruptedCharge rootUntil snare`,
     {
       contacts: "contact[]",
       target: "owner",

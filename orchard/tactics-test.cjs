@@ -26,10 +26,10 @@ for (const rules of [native, browser]) {
   assert.equal(rules.stay(pair, 181, 1), true);
   assert.equal(rules.stay(pair, 181, 0), false);
   const partner = { deep: false };
-  assert.equal(rules.continuing([pair, partner], 200).size, 0);
-  assert.equal(rules.continuing([partner, pair], 200).size, 0);
+  assert.equal(rules.continuing([pair, partner], 200).group.size, 0);
+  assert.equal(rules.continuing([partner, pair], 200).group.size, 0);
   assert.ok(rules.configure(partner, "hunt timed 199"));
-  assert.equal(rules.continuing([pair, partner], 200).size, 2);
+  assert.equal(rules.continuing([pair, partner], 200).group.size, 2);
   assert.ok(rules.configure(pair, "stay lift_eta > 120 and friends_near(1)>0"));
   assert.equal(rules.stay(pair, 121, 1), true);
   assert.equal(rules.stay(pair, 120, 1), false);

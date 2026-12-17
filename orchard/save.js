@@ -556,6 +556,19 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
     if (pack) {
       const place = world.packs?.indexOf(pack) ?? -1;
+      if (
+        pack.snare !== undefined &&
+        ((place !== 0 && place !== 2) ||
+          pack.rank !== 1 ||
+          !Number.isSafeInteger(pack.snare) ||
+          !world.crew[pack.snare] ||
+          !Number.isSafeInteger(pack.entry) ||
+          pack.entry < 0 ||
+          pack.entry > world.tick ||
+          !Number.isSafeInteger(pack.rootUntil) ||
+          pack.rootUntil < pack.entry + 1 + progression.snareTicks)
+      )
+        throw Error("Invalid snare receipt");
       const secondRank =
         place >= 0 && pack.rank === 1 ? packCapacity(pack, place, world.journeys) : 0;
       orchardRules.combat.validate(pack, world.tick, world.crew, world.nextLoot, secondRank);

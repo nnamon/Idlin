@@ -60,6 +60,40 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--snare")) {
+    const who = "xXxKittyKatxXx";
+    const group = require("./crew.cjs").readCrew().names;
+    const control = run(group, who);
+    control.shot(7478, "charged", "skills", /Snare ready/);
+    const trip = run(group, who);
+    trip.advance(7449);
+    trip.order("rule hunt snare if ticks>=0");
+    trip.shot(7450, "locked", "skills", /Snare at 20/);
+    // One turn from opening, on the same tick as the shell break.
+    const collision = trip.state();
+    const gate = collision.packs[1];
+    delete gate.raised;
+    delete gate.donor;
+    gate.turns = 213;
+    Object.assign(collision.crew[3], { winding: true, divert: false });
+    // Line up the drake's last hit with the shell break as well.
+    const other = collision.crew[11];
+    other.xp.hunting = 4600;
+    other.strike = 7;
+    Object.assign(collision.packs[2], { health: 1, charge: 18 });
+    const sluice = run(group, who, r.packWorld(collision));
+    sluice.order("else hunt snare", other.name);
+    sluice.shot(7451, "sluice", "skills", /Snare ready/);
+    sluice.restart();
+    sluice.shot(7481, "last", "skills", /Snare ready/);
+    sluice.shot(7482, "expired", "skills", /Snare ready/);
+    trip.restart();
+    trip.shot(7451, "unlocked", "skills", /Snare ready/);
+    trip.restart();
+    trip.shot(7478, "held", "skills", /Snare ready/);
+    trip.shot(7635, "snared-finish", ["Kill −4"]);
+    return groups;
+  }
   if (process.argv.includes("--blot")) {
     require("./blot-view.cjs")(run, r);
     return groups;
@@ -191,7 +225,21 @@ async function inspect({ who, item, stage }) {
     draw();
   }
   toggleOrders(true);
-  if (item) {
+  if (item === "skills") {
+    orders.querySelector('[aria-label="Show skills"]').click();
+    const receipt = get("snare0").textContent;
+    const seconds = { unlocked: 3, sluice: 3, held: 1, last: 1 }[stage];
+    if (seconds ? receipt !== who + "−1Snare " + seconds + " s" : receipt)
+      throw Error("Wrong snare receipt at " + stage + ": " + receipt);
+    if (["sluice", "last", "expired"].includes(stage)) {
+      if (!get("job").textContent.includes("+9 s"))
+        throw Error("Missing sluice release at " + stage);
+      const second = get("snare2").textContent;
+      if (seconds ? second !== "quietkoala−1Snare " + seconds + " s" : second)
+        throw Error("Wrong second snare receipt at " + stage + ": " + second);
+    }
+    if (document.body.innerText.includes("ticks>=0")) throw Error("Private rule visible");
+  } else if (item) {
     orders.querySelector('[aria-label="Inspect loot"]').click();
     for (
       let i = 0;
@@ -223,7 +271,12 @@ async function inspect({ who, item, stage }) {
     orders.querySelector(".temper").open = true;
     await paint();
   }
-  if (stage.startsWith("blot-") || stage.startsWith("reserve-") || stage.startsWith("recipe-")) {
+  if (
+    item === "skills" ||
+    stage.startsWith("blot-") ||
+    stage.startsWith("reserve-") ||
+    stage.startsWith("recipe-")
+  ) {
     const panel = orders.querySelector("section");
     if (panel.scrollWidth > panel.clientWidth + 1 || panel.scrollHeight > panel.clientHeight + 1)
       throw Error(
@@ -252,23 +305,10 @@ async function run() {
   const make = process.argv.includes("--make");
   const glass = process.argv.includes("--glass");
   const style = process.argv.includes("--style");
-  const prefix = process.argv.includes("--blot")
-    ? "blot"
-    : process.argv.includes("--temper")
-      ? "temper"
-      : process.argv.includes("--stash")
-        ? "stash"
-        : style
-          ? "style"
-          : glass
-            ? "glass"
-            : make
-              ? "make"
-              : jewel
-                ? "jewel"
-                : court
-                  ? "court"
-                  : "mantle";
+  const prefix =
+    ["snare", "blot", "temper", "stash", "style", "glass", "make", "jewel", "court"].find((key) =>
+      process.argv.includes("--" + key),
+    ) ?? "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -451,7 +491,7 @@ async function run() {
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
             assert.ok(await live.locator("#save-status").isHidden(), stage + " disconnected");
             const file = "orchard/dist/" + prefix + "-" + stage + "-" + width + ".jpg";
-            if (process.argv.includes("--temper") || prefix === "blot")
+            if (process.argv.includes("--temper") || prefix === "blot" || prefix === "snare")
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });
             const pixels = await live.screenshot({ path: file, quality: 95 });
             if (stage === "restart")
