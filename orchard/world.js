@@ -695,7 +695,14 @@ function hunt(town, pack, place) {
     );
     pack.health -= strike.damage;
     const removed = beforeHit - Math.max(0, pack.health);
-    orchardRules.combat.impact(pack, town.tick, member.name, strike.crit, removed, pack.health);
+    const contact = orchardRules.combat.impact(
+      pack,
+      town.tick,
+      member.name,
+      strike.crit,
+      removed,
+      pack.health,
+    );
     progression.award(member, "hunting", removed * 4);
     pack.lastHit = town.tick;
     if (tusk) {
@@ -787,6 +794,11 @@ function hunt(town, pack, place) {
     else {
       pack.rank = 1;
       pack.health = packCapacity(pack, place, town.journeys);
+      const burst = loot.blotBurst(member, pack.health);
+      if (burst) {
+        contact.burst = burst;
+        pack.health -= burst;
+      }
       pack.charge = 0;
     }
     break;

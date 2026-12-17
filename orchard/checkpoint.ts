@@ -80,7 +80,7 @@ const shapes: Record<string, Shape> = {
       bottling: "owner",
     },
   ),
-  contact: shape("at name crit serial rare damage finish"),
+  contact: shape("at name crit serial rare damage finish burst"),
   pack: shape(
     `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
     rush donor raised fall fallenRank entry repaid sinking operator started engine guard clearedAt clearedBy

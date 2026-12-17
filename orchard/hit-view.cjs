@@ -57,7 +57,7 @@ async function paint(who) {
   const marks = [];
   const original = pen.fillText;
   pen.fillText = function (text, ...args) {
-    if (/^(Crit )?((Kill|Break) )?−[0-9]+$/.test(text)) {
+    if (/^(Crit )?((Kill|Break) )?−[0-9]+( · Burst −[0-9]+)?$/.test(text)) {
       const rect = canvas.getBoundingClientRect();
       const at = pen.getTransform().transformPoint({ x: args[0], y: args[1] });
       const x = rect.left + (at.x * rect.width) / canvas.width;

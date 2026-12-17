@@ -211,8 +211,9 @@ export function restoreMantles(town: Town & { expedition?: { crew: Scout[] } }) 
     }
   }
 }
+const blotLevel = 10;
 function huntItem(item: Item) {
-  if (item.rarity === "unique") return false;
+  if (item.rarity === "unique" && (item.unique !== "blot" || item.level < blotLevel)) return false;
   const base = baseOf(item.base)!;
   if (base.slot === "weapon")
     return (
@@ -376,23 +377,37 @@ export function drop(town: Town, member: Member) {
     worn(member)
       .flatMap((p) => p.item.lines)
       .find((r) => r.line === "fortune")?.value ?? 0;
-  const rare = nextInt(rng, 10000) < 25 * (100 + fortune);
+  const rarity = nextInt(rng, 10000);
+  const rare = rarity < 25 * (100 + fortune);
   const level = Math.min(MAX_ITEM_LEVEL, 1 + town.journeys);
   // Half the weapon rolls favour the current style. The other half
   // draw from all four families, including pieces to trade.
-  const roll = slot === "weapon" ? nextInt(rng, 8) : 0;
+  const blot = level >= blotLevel && rarity < 100;
+  const roll = !blot && slot === "weapon" ? nextInt(rng, 8) : 0;
   const family =
     roll < 4
       ? (families.find((f) => styles[f] === styleOf(member)) ?? "blade")
       : families[roll - 4]!;
-  const base = slot === "weapon" ? familyBase(family, level) : baseOf(slot)!;
-  const item = rollItem(
-    rng,
-    base,
-    level,
-    rare ? "rare" : "magic",
-    slot === "weapon" ? attackLines : allowed,
-  );
+  const base = blot
+    ? familyBase("blade", level)
+    : slot === "weapon"
+      ? familyBase(family, level)
+      : baseOf(slot)!;
+  const item: Item = blot
+    ? {
+        base: base.id,
+        level,
+        rarity: "unique",
+        unique: "blot",
+        lines: rollItem(rng, base, level, "magic", attackLines).lines.slice(0, 1),
+      }
+    : rollItem(
+        rng,
+        base,
+        level,
+        rare ? "rare" : "magic",
+        slot === "weapon" ? attackLines : allowed,
+      );
   pieces.push({ id, item, state: "carried" });
   town.nextLoot = id + 1;
   town.nextRoll = rollNumber + 1;
@@ -631,6 +646,11 @@ export function weapon(member: Pick<Member, "loot">) {
 export function activeWeapon(member: Member) {
   const piece = weapon(member);
   return piece && weaponStyle(piece) === styleOf(member) ? piece : undefined;
+}
+
+export function blotBurst(member: Member, health: number) {
+  const item = activeWeapon(member)?.item;
+  return item?.rarity === "unique" && item.unique === "blot" ? Math.floor(health / 2) : 0;
 }
 
 // An inventory comparison supplies a replacement and leaves the tick unset.

@@ -2104,7 +2104,8 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
       (own.crit ? "Crit " : "") +
       (own.finish ? (enemy.engine && enemy.entry === own.at ? "Break " : "Kill ") : "") +
       "−" +
-      own.damage;
+      own.damage +
+      (own.burst ? " · Burst −" + own.burst : "");
     pen.font = "bold 23px Georgia";
     pen.textAlign = "center";
     pen.textBaseline = "middle";
@@ -3374,6 +3375,8 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "blot")
+    note("Sword · Kill the first trail rank to halve the next rank’s health.");
   if (preview.inactive) note("Off-style");
   for (const stat of preview.stats) {
     const line = document.createElement("p");

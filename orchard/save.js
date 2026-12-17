@@ -554,7 +554,12 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   if (field)
     for (const site of field.sites) orchardRules.combat.validate(site, field.tick, field.crew);
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
-    if (pack) orchardRules.combat.validate(pack, world.tick, world.crew, world.nextLoot);
+    if (pack) {
+      const place = world.packs?.indexOf(pack) ?? -1;
+      const secondRank =
+        place >= 0 && pack.rank === 1 ? packCapacity(pack, place, world.journeys) : 0;
+      orchardRules.combat.validate(pack, world.tick, world.crew, world.nextLoot, secondRank);
+    }
     if (
       pack?.shots !== undefined &&
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))

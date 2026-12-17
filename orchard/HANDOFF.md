@@ -450,6 +450,14 @@ reload both paid jobs and reach the first lift at ticks 507 and 891.
 entry has the permanent citizen name, glass slots, a bag and a field
 record. Use `equipment.ts` for the record and `loot.ts` for item rolls,
 offers, wear and loss. The bag holds the rolled pieces themselves.
+The Blot uses rarity draws 0–99 at level 10 and above. It takes the
+first attack line of a blade roll. The existing rare signal covers
+both rare and unique drops. Orchard puts the burst from slice §3.9
+on the second rank of the same trail pack. Other trails are separate
+encounters. The killing contact records the burst for replay. Check
+`blot-test.cjs` and `mantle-view.cjs --blot` against the ordinary blade
+with the same line.
+
 `loot.tempering` prices each numbered line from its tier and item level.
 The local confirmation and chat order both use that recipe. Spending
 moves personal glass from `member.stash` to `town.setGlass` (Glass in gear).

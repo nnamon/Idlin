@@ -421,7 +421,9 @@ for (const level of [1, 20, 45]) {
       : level === 20
         ? ["long_blade", "long_bow", "musket", "briar_staff"]
         : ["great_blade", "war_bow", "long_musket", "elder_staff"];
-  assert.deepEqual(rolled, new Set(bases.flatMap((base) => [base + " magic", base + " rare"])));
+  const expected = new Set(bases.flatMap((base) => [base + " magic", base + " rare"]));
+  if (level >= 10) expected.add(bases[0] + " unique");
+  assert.deepEqual(rolled, expected);
 }
 const found = new Set();
 for (let i = 1; i <= 100; i++) {
@@ -455,7 +457,7 @@ for (let i = 1; i <= 100; i++) {
     found.add("defence");
   }
 }
-assert.deepEqual(found, new Set(["magic", "rare", "coat", "attack", "defence"]));
+assert.deepEqual(found, new Set(["magic", "rare", "unique", "coat", "attack", "defence"]));
 console.log("Seeded loot, swaps, transfer, flood, death, stranding and 100 bundle rolls passed");
 
 // Start from the same travel save so every tier faces the same Opal guard.

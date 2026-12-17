@@ -60,6 +60,10 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--blot")) {
+    require("./blot-view.cjs")(run, r);
+    return groups;
+  }
   if (process.argv.includes("--temper")) {
     require("./temper-view.cjs")(run);
     return groups;
@@ -219,7 +223,7 @@ async function inspect({ who, item, stage }) {
     orders.querySelector(".temper").open = true;
     await paint();
   }
-  if (stage.startsWith("reserve-") || stage.startsWith("recipe-")) {
+  if (stage.startsWith("blot-") || stage.startsWith("reserve-") || stage.startsWith("recipe-")) {
     const panel = orders.querySelector("section");
     if (panel.scrollWidth > panel.clientWidth + 1 || panel.scrollHeight > panel.clientHeight + 1)
       throw Error(
@@ -248,21 +252,23 @@ async function run() {
   const make = process.argv.includes("--make");
   const glass = process.argv.includes("--glass");
   const style = process.argv.includes("--style");
-  const prefix = process.argv.includes("--temper")
-    ? "temper"
-    : process.argv.includes("--stash")
-      ? "stash"
-      : style
-        ? "style"
-        : glass
-          ? "glass"
-          : make
-            ? "make"
-            : jewel
-              ? "jewel"
-              : court
-                ? "court"
-                : "mantle";
+  const prefix = process.argv.includes("--blot")
+    ? "blot"
+    : process.argv.includes("--temper")
+      ? "temper"
+      : process.argv.includes("--stash")
+        ? "stash"
+        : style
+          ? "style"
+          : glass
+            ? "glass"
+            : make
+              ? "make"
+              : jewel
+                ? "jewel"
+                : court
+                  ? "court"
+                  : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -445,7 +451,7 @@ async function run() {
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
             assert.ok(await live.locator("#save-status").isHidden(), stage + " disconnected");
             const file = "orchard/dist/" + prefix + "-" + stage + "-" + width + ".jpg";
-            if (process.argv.includes("--temper"))
+            if (process.argv.includes("--temper") || prefix === "blot")
               await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });
             const pixels = await live.screenshot({ path: file, quality: 95 });
             if (stage === "restart")

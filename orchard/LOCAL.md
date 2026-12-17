@@ -442,6 +442,17 @@ and rolls through a fall or missed departure. It gives no bonuses.
 Use `!take 39` to put it back in a free bag place before wearing,
 giving or discarding it. The Loot card shows both counts.
 
+**The Blot** can drop from item level 10 onward. One hunt roll in
+a hundred gives this unique blade in place of a rare item. Wear it
+and use Sword to land the killing blow on a trail’s first rank. The
+burst takes half the next rank’s starting health, rounded down.
+For example, **Kill −8 · Burst −13** means you dealt the last 8 damage
+and the next rank starts with 14 health instead of 27. Only the blow
+earns hunting XP. The burst has no target at a Basin site.
+
+You can trade, stash or lose the blade like other hunt weapons.
+Unique items cannot be tempered.
+
 During travel, open **Temper** on a stored hunt item to see which
 lines you can improve. For example, `!temper 12 4` spends your own river
 glass on line 4 of #12. The command spends immediately. In the local

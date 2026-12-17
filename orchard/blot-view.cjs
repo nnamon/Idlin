@@ -1,0 +1,27 @@
+const { names } = require("./crew.cjs").readCrew();
+module.exports = (run, r) => {
+  const who = "pixel_pete";
+  const trip = run(names, who);
+  trip.shot(31386, "blot-drop", 56, /The Blot.*Carried/is);
+  trip.shot(31982, "blot-bank", 56, /The Blot.*Stored/is);
+  const control = trip.state();
+  const blade = control.crew.find((m) => m.name === who).loot.find((p) => p.id === 56);
+  blade.item = { ...blade.item, unique: "", rarity: "magic" };
+  const plain = run(names, who, r.packWorld(control));
+  plain.order("wear 56");
+  plain.shot(34395, "plain-first", ["Kill −8"]);
+  plain.shot(34408, "plain-alive", ["−15"]);
+  plain.shot(34447, "plain-last", ["Kill −3"]);
+  const bow = run(names, who, trip.save());
+  bow.order("wear 56");
+  bow.advance(32610);
+  bow.order("bow");
+  bow.shot(32611, "blot-bow", 56, /Off-style/i);
+  trip.order("wear 56");
+  trip.shot(31983, "blot-worn", 56, /Worn.*first trail rank/is);
+  trip.advance(34394);
+  trip.restart();
+  trip.shot(34395, "burst", ["Kill −8 · Burst −13"]);
+  trip.restart();
+  trip.shot(34408, "blot-last", ["Kill −14"]);
+};

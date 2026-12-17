@@ -6,10 +6,11 @@ type Contact = {
   crit?: true;
   damage?: number;
   finish?: true;
+  burst?: number;
   serial?: number;
   rare?: boolean;
 };
-type Target = { contacts?: Contact[] };
+type Target = { contacts?: Contact[]; entry?: number };
 export const lifetime = 20;
 
 export function impact(
@@ -25,6 +26,7 @@ export function impact(
   if (crit) contact.crit = true;
   if (remaining <= 0) contact.finish = true;
   target.contacts.push(contact);
+  return contact;
 }
 
 // Ignore loot awards, including those on the finishing tick. Older
@@ -50,7 +52,13 @@ export function expire(target: Target, tick: number) {
   else list.splice(0, first);
 }
 
-export function validate(target: Target, tick: number, crew: { name: string }[], nextLoot = 0) {
+export function validate(
+  target: Target,
+  tick: number,
+  crew: { name: string }[],
+  nextLoot = 0,
+  secondRank = 0,
+) {
   const list = target.contacts;
   if (list === undefined) return;
   if (!Array.isArray(list) || !list.length || list.length > crew.length * lifetime * 2)
@@ -67,6 +75,11 @@ export function validate(target: Target, tick: number, crew: { name: string }[],
       (c.damage !== undefined &&
         (!Number.isSafeInteger(c.damage) || c.damage < 1 || c.serial !== undefined)) ||
       (c.finish !== undefined && (c.finish !== true || c.damage === undefined)) ||
+      (c.burst !== undefined &&
+        (!c.finish ||
+          target.entry !== c.at ||
+          c.burst !== Math.floor(secondRank / 2) ||
+          c.burst < 1)) ||
       (c.crit !== undefined && c.crit !== true) ||
       (c.serial === undefined
         ? c.rare !== undefined
