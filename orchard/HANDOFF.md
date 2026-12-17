@@ -343,6 +343,12 @@ outer pair stands on a split timber apron. The workers walk at the city
 deck pace and take the longer routes first. The existing layouts and
 slower stair pace apply through 64. Both the painter and the walkers use
 `ward.station`. Check staggered recalls with `node orchard/ward-test.cjs`.
+
+A gather order at a winch records whether the trip looked safe in
+`checkReturn`. Recheck safe trips at both ends of the ramp before
+reserving the next turn. Old orders without a marker retain their timing.
+An exhausted site cancels a queued trip at either end. The paired capture
+`mantle-view.cjs --returns` follows Demo22 through the last safe tick.
 See CATALOGUE for broadcast and replay captures.
 
 The 15 founding likenesses have preferred slots and `member.look`

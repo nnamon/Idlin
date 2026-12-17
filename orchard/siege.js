@@ -48,13 +48,16 @@ function wardRoute(index, count) {
 
 // The upper winches share one narrow flight. Derive occupancy from travel
 // so reversing an order or reloading needs no separate reservation record.
+function wardPace(world) {
+  return wideWard(world.crew.length) ? orchardRules.deck.pace : deckPace;
+}
 function wardStep(world, member, previousDeck, turn) {
   if (world.crew.length > 20)
     return orchardRules.ward.advance(
       world.crew,
       member,
       previousDeck,
-      wideWard(world.crew.length) ? orchardRules.deck.pace : deckPace,
+      wardPace(world),
       (index) => upperWard(index, world.crew.length),
       turn,
     );

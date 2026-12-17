@@ -342,6 +342,7 @@ function resetBasin(world, journeys = 0) {
     member.casualties = member.pendingHunting = 0;
     member.fell = member.lostJewel = null;
     delete member.retreatRule;
+    delete member.checkReturn;
     delete member.hoisted;
     delete member.lastRecovery;
     delete member.lostKit;
@@ -407,11 +408,11 @@ function nextHarvest(world, member) {
     return row || first.spur.length - second.spur.length;
   })[0];
 }
-function timeForHarvest(world, member) {
+function timeForHarvest(world, member, delay = 0) {
   const pickup = nextHarvest(world, member);
   if (pickup === undefined) return false;
   const travel = member.site.road.length + (pickup?.spur.length ?? 0);
-  return world.tick + (travel * 2.18) / basinPace + 45 < basinDeadline;
+  return world.tick + delay + (travel * 2.18) / basinPace + 45 < basinDeadline;
 }
 // Spring drakes can follow a runner down the last stretch of the Opal road.
 // Give fighters priority until takeoff. Once airborne, finish the same leap.
@@ -590,6 +591,17 @@ function stepBasin(world, town) {
           !m.nextSite,
       )
     : null;
+  // Check before reserving the ramp. A worker already on the stairs
+  // finishes the descent and makes the same decision at the foot.
+  for (const m of world.crew) {
+    if (m.checkReturn === undefined || !orchardRules.ward.atDeparture(m)) continue;
+    if (
+      !m.site.stock ||
+      (m.checkReturn && !timeForHarvest(world, m, Math.ceil(m.deckAt / wardPace(world)) - 1))
+    )
+      basinOrder(m, null);
+    if (!m.deckAt) delete m.checkReturn;
+  }
   const turn = world.crew.length > 20 ? orchardRules.ward.traffic(world) : null;
   const leaving = [];
   const pause =
@@ -610,6 +622,7 @@ function stepBasin(world, town) {
       continue;
     }
     if (world.tick === basinDeadline) {
+      delete member.checkReturn;
       world.lost += member.bundle;
       member.bundle = 0;
       delete member.hoisted;
@@ -776,9 +789,11 @@ function stepBasin(world, town) {
 function canPush(member) {
   return !!member?.site.hp && member.wounds < 4 && ["out", "fight", "hurt"].includes(member.state);
 }
-function basinOrder(member, site) {
+function basinOrder(member, site, world) {
   if (member.state === "fallen") return;
   if (site === member.site && !member.recall && member.state !== "home" && !member.nextSite) return;
+  delete member.checkReturn;
+
   // An order for the next trip must not erase a risk already taken.
   if (!member.bundle) member.push = false;
   if (!member.run && !member.bundle) member.unloading = false;
@@ -791,6 +806,13 @@ function basinOrder(member, site) {
     member.site = site;
     member.nextSite = null;
     member.state = "out";
+    // A late order accepted as a gamble stays a gamble.
+    if (world && member.deckAt)
+      member.checkReturn = timeForHarvest(
+        world,
+        member,
+        Math.ceil(member.deckAt / wardPace(world)),
+      );
     member.delay = 0;
   } else {
     member.state = "home";
@@ -931,8 +953,8 @@ function bindBasin(world, voyage = false) {
     const site = world.sites.find((site) => distance(point, site.road.points.at(-1)) < 102);
     showingSites = false;
     if (hit) selected = hit.member;
-    else if (!stream && site && selected && world.tick < basinDeadline) {
-      basinOrder(selected, site);
+    else if (!stream && site?.stock && selected && world.tick < basinDeadline) {
+      basinOrder(selected, site, world);
       if (voyage) checkpoint();
     } else selected = null;
     draw();

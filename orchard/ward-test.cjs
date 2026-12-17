@@ -41,7 +41,7 @@ function run(r, n, initial, at, reverse, restore) {
       // at tick 985, even though the file on the flight kept its gap.
       if (reverse === "stagger" && f.tick > 50 && f.tick < 1499 && f.tick % 3 === 0) {
         const m = f.crew[(f.tick * 37 + 8 * 53) % n];
-        r.basinOrder(m, m.state === "home" ? f.sites[0] : null);
+        r.basinOrder(m, m.state === "home" ? f.sites[0] : null, f);
       }
       if (f.tick === 26) r.basinOrder(f.crew[3], f.sites[0]);
       if (f.tick === 29) r.basinOrder(f.crew[3], null);
@@ -154,11 +154,78 @@ for (const n of long ? [15, 20, 21, 32, 48, 64] : [64])
       }
   }
 
+if (long) for (let size = 65; size < 100; size++) run(native, size, size, 1, "stagger", false);
 for (const reverse of [false, "stagger"]) {
   const result = run(native, 100, 100, 1, reverse, false);
   assert.deepEqual(run(bundled, 100, 100, 1, reverse, true), result);
   console.log(JSON.stringify(result));
 }
+
+function delayedOrders(r, restore) {
+  const names = Array.from({ length: 97 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  let town = r.valley(names, true);
+  town.voyage = true;
+  const field = () => town.expedition;
+  const worker = () => field().crew[21];
+  const advance = (tick) => {
+    while (!field() || field().tick < tick) r.stepVoyage(town);
+  };
+  const order = (name, cmd) => assert(r.fieldCommand(field(), name, cmd, town));
+  advance(1);
+  for (const name of names) order(name, "recall");
+  advance(1910);
+  for (const name of names) order(name, "gather Copper");
+  assert(field().crew.every((m) => m.checkReturn));
+  advance(1934);
+  assert.equal(worker().state, "out");
+  assert.equal(worker().deckAt, worker().deckPath.length);
+  const queued = r.packWorld(town);
+  const frames = [];
+  for (const tick of [1934, 1935, 2000, 2649]) {
+    advance(tick);
+    const frame = r.packWorld(town, true);
+    frames.push(worldHash(town));
+    if (restore) {
+      assert(r.packWorld(r.unpackWorld(frame, names, [], true), true) === frame);
+      town = r.unpackWorld(r.packWorld(town), names);
+    }
+    if (tick === 1934) continue;
+    assert.equal(worker().state, "home");
+    assert(!worker().checkReturn && worker().recall);
+    if (tick === 2000) assert(field().crew.some((m) => m.run > 0));
+  }
+  assert(field().crew.every((m) => !m.run));
+  town = r.unpackWorld(queued, names);
+  // Lose the last stock while a worker is descending. The stairs stay
+  // one-way until the worker steps off at the foot.
+  advance(1937);
+  const ramp = field().crew[86];
+  assert(ramp.checkReturn && ramp.deckAt > 0);
+  ramp.site.stock = 0;
+  advance(1938);
+  assert.equal(ramp.deckAt, 0);
+  assert.equal(ramp.state, "out");
+  assert(ramp.checkReturn);
+  advance(1939);
+  assert.equal(ramp.state, "home");
+  assert(!ramp.checkReturn && !ramp.run);
+  town = r.unpackWorld(queued, names);
+  worker().checkReturn = "yes";
+  assert.throws(() => r.unpackWorld(r.packWorld(town), names), /expedition/);
+  town = r.unpackWorld(queued, names);
+  order("Demo22", "recall");
+  assert(!worker().checkReturn);
+  advance(2450);
+  order("Demo22", "gather Wool");
+  if (restore) town = r.unpackWorld(r.packWorld(town), names);
+  assert.equal(worker().checkReturn, false);
+  advance(2649);
+  assert(worker().run > 0);
+  advance(2650);
+  assert.equal(worker().state, "stranded");
+  return frames;
+}
+assert.deepEqual(delayedOrders(native, false), delayedOrders(bundled, true));
 
 function departure(r) {
   const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));

@@ -13,7 +13,7 @@ function fieldCommand(field, sender, order, town) {
     if (!site || !site.stock) return false;
     const starting =
       member.state === "home" || member.site !== site || member.recall || member.nextSite;
-    basinOrder(member, site);
+    basinOrder(member, site, field);
     if (town && starting && member.state === "out")
       orchardRules.styles.basin(town, field.crew, [member]);
   } else if (order === "mill" && canMill(field, member)) member.millOrder = !member.millOrder;
@@ -45,6 +45,11 @@ function validFieldRisk(member, tick) {
     delete member.earnedSkill;
   }
   return (
+    (member.checkReturn === undefined ||
+      (typeof member.checkReturn === "boolean" &&
+        member.state === "out" &&
+        !member.run &&
+        (member.deckAt > 0 || member.priorDeck > 0))) &&
     typeof member.push === "boolean" &&
     Number.isSafeInteger(member.casualties) &&
     member.casualties >= 0 &&

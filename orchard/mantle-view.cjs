@@ -61,6 +61,18 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--returns")) {
+    const names = Array.from({ length: 97 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const trip = run(names, "Demo22");
+    trip.advance(2173);
+    for (const name of names) trip.order("recall", name);
+    trip.advance(2172 + 1910);
+    for (const name of names) trip.order("gather Copper", name);
+    trip.shot(2172 + 1934, "queued", 0);
+    trip.restart();
+    trip.shot(2172 + 1935, "held", 0);
+    return groups;
+  }
   if (process.argv.includes("--hoist")) {
     for (const rig of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
@@ -545,6 +557,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "returns",
       "hoist",
       "dredger",
       "pack",
@@ -752,6 +765,10 @@ async function run() {
               ),
             );
             assert.doesNotMatch(a.card, /undefined/);
+            if (prefix === "returns") {
+              assert.equal(a.activity, b.activity);
+              assert.equal(a.activity, stage === "queued" ? "Queued" : "Shield");
+            }
             if (prefix === "hoist") {
               assert.equal(a.activity, b.activity);
               if (["rescue", "returning"].includes(stage))
@@ -768,6 +785,7 @@ async function run() {
               prefix === "blot" ||
               prefix === "snare" ||
               prefix === "rattle" ||
+              prefix === "returns" ||
               prefix === "hoist" ||
               prefix === "reforge" ||
               prefix === "dash" ||

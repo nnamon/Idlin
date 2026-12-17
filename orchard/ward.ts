@@ -25,6 +25,12 @@ type Field = {
 const clearanceTicks = 160;
 const boardingTicks = 90;
 const departureTicks = 30;
+export function atDeparture(member: Walker) {
+  return (
+    member.state === "out" &&
+    (member.deckAt === member.deckPath.length || (!member.deckAt && member.priorDeck > 0))
+  );
+}
 export function traffic(field: Field) {
   const { crew, tick } = field;
   const waiting = crew.some((m) => m.state === "home" && !m.deckAt && !m.delay);

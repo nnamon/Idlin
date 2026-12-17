@@ -702,6 +702,13 @@ lands in six seconds. Gather Amber and Silver before ordering a lens.
 { "sender": "joshyboy88", "message": "!flywheel" }
 ```
 
+A gather order from a shield winch can wait for people coming up the ramp.
+If the trip looked safe when you ordered it, the worker checks again before
+leaving the winch and at the foot of the ramp. If the queue used up the
+return time, the worker stays to tend the shield. Orders already too late
+when sent still go ahead. The estimate allows for walking and gathering.
+A fight can still cost you the trip.
+
 During a Basin stop, citizens can send `!gather Pears` (or any site name),
 `!recall`, `!mill`, `!madder`, `!push`, `!withdraw`, or a combat style
 (`!sword`, `!musket`, `!bow`, `!briar`). Once one amber and two silver are
