@@ -1622,9 +1622,8 @@ function drawBasin(world, fraction, preparing = false) {
       "--route",
       `${Math.min(100, (100 * selected.run) / selected.site.road.length)}%`,
     );
-    activityTag(get("name"), citizenLabel(selected.name), selected.style.toLowerCase());
-    lifePips(get("name"), selected);
-    criticalTag(get("name"), selected, world);
+    const labelText = citizenLabel(selected.name);
+    if (get("name").textContent !== labelText) get("name").textContent = labelText;
     const [x, y] = basinPin((unit.left - west) * zoom, (label - north) * zoom);
     const left = west + x / zoom,
       top = north + y / zoom;

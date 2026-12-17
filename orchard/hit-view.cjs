@@ -63,7 +63,7 @@ async function paint(who) {
       const x = rect.left + (at.x * rect.width) / canvas.width;
       const y = rect.top + (at.y * rect.height) / canvas.height;
       const half = ((pen.measureText(text).width / 2) * rect.width) / 1920;
-      for (const node of document.querySelectorAll("#crew-band li,#follow")) {
+      for (const node of document.querySelectorAll("#follow")) {
         const box = node.getBoundingClientRect();
         if (
           box.height &&

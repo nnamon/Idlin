@@ -241,9 +241,10 @@ async function check() {
     returnTrip.stop();
     await start();
     await page.waitForFunction(() => window.built && town.tick >= 4840 && town.expedition);
-    await page.waitForFunction(() => selected && get("name").dataset.icon);
-    assert.ok(await page.evaluate(() => get("name").dataset.icon === selected.style.toLowerCase()));
-    assert.equal(await page.locator("#name > .glyph:not(.critical-mark)").count(), 1);
+    await page.waitForFunction(
+      () => selected && get("name").textContent === citizenLabel(selected.name),
+    );
+    assert.equal(await page.locator("#name .glyph,#name .life").count(), 0);
     await page.waitForFunction(() => town.tick >= 4936 && !town.expedition && !circuitControls);
     assert.equal(await page.locator("#name").getAttribute("data-icon"), null);
     assert.equal(await page.locator("#name .glyph").count(), 0);

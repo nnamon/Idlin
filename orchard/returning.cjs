@@ -80,7 +80,7 @@ async function check() {
     const inspect = async (label, index, boots, shot) => {
       assert.equal(await page.locator("#current-name").innerText(), label);
       assert.equal(await page.locator("#name").textContent(), label);
-      assert.equal(await page.locator("#crew-band li strong").nth(index).textContent(), label);
+      assert.equal(await page.locator("#crew-band").count(), 0);
       assert.equal(await page.evaluate(() => selected.index), index);
       assert.equal(
         await page.evaluate(() => selected.name),

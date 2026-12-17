@@ -235,12 +235,12 @@ main#reed {
   background: linear-gradient(#091821a8, transparent 17%, transparent 87%, #09141aa8);
 }
 #reed .where {
-  top: 3.6%;
-  left: 2.2%;
+  top: 1.5%;
+  left: 1%;
 }
 #reed .party {
-  top: 3.6%;
-  right: 2.2%;
+  top: 1.5%;
+  right: 1%;
   text-shadow:
     0 1px 2px #081924,
     0 0 4px #081924,
@@ -362,7 +362,7 @@ main#reed {
 }
 #finder {
   position: absolute;
-  top: 2.8%;
+  top: 1.5%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
@@ -370,7 +370,10 @@ main#reed {
   font: 500 clamp(12px, 0.9cqw, 16px) system-ui;
 }
 #find {
-  background: linear-gradient(90deg, transparent, #091e28a6 20% 80%, transparent);
+  background: none;
+  text-shadow:
+    0 1px 2px #09131a,
+    0 0 5px #09131a;
   padding: 0.4em 1.8em;
 }
 #find kbd {
@@ -733,7 +736,6 @@ main#reed {
 #reed .where,
 #reed .party,
 #reed .log,
-#reed .pin,
 #reed #follow {
   will-change: transform;
 }
@@ -755,96 +757,12 @@ main#reed {
   padding: 4px 10px;
 }
 
-/* Passive video audience. The local finder still owns keyboard interaction. */
-#crew-band:empty,
-#locators:empty {
-  display: none;
-}
-#crew-band:not(:empty) {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  column-gap: 1.1cqw;
-  position: absolute;
-  z-index: 1;
-  bottom: max(7.3%, calc(3.6% + var(--log-height, 3.4em) + 5px));
-  left: 2.2%;
-  right: 24%;
-  padding: 0;
-  margin: 0;
-  pointer-events: none;
-  font-size: clamp(13px, 0.93cqw, 18px);
-  text-shadow:
-    0 1px 1px #041117,
-    0 -1px 2px #041117,
-    0 0 4px #041117,
-    0 0 7px #041117;
-}
-#crew-band:not(:empty):before {
-  content: "";
-  position: absolute;
-  inset: -1.1em -1.9em;
-  background: linear-gradient(90deg, transparent, #071c22 3%, #071c22 94%, transparent);
-  mask-image: linear-gradient(transparent, #000 16%, #000 85%, transparent);
-  opacity: var(--alpha);
-  z-index: -1;
-}
-#crew-band li {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  line-height: 1.1;
-  padding-block: 0.13em 0.26em;
-  position: relative;
-}
-#crew-band li:after {
-  content: "";
-  position: absolute;
-  height: 2px;
-  bottom: 0.09em;
-  left: 2.15em;
-  width: 54%;
-  background: linear-gradient(to right, var(--cloth) var(--done), #e1e8df30 var(--done));
-}
-#crew-band small {
-  flex: 0 0 auto;
-  margin-right: max(5px, 0.4em);
-  font: 600 0.8em system-ui;
-}
-#crew-band strong,
-#crew-band span {
-  font-weight: 400;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-  line-height: 1.04;
-}
-#crew-band span {
-  color: #ede6d5;
-  font: 500 max(12px, 0.84em) / 1.08 system-ui;
-  text-shadow:
-    -1px 0 1px #041117,
-    1px 0 1px #041117,
-    0 -1px 1px #041117,
-    0 1px 1px #041117,
-    0 0 4px #041117;
-}
-#crew-band:not(:empty) ~ #follow #activity {
-  text-wrap: balance;
-}
-#crew-band .tracked strong,
-#crew-band .tracked small {
-  color: var(--gilt);
-}
-#crew-band .threat span,
-#locators .threat {
-  color: #ffb293;
-}
-#crew-band:not(:empty) ~ #follow {
+#reed #follow {
   box-sizing: border-box;
   max-width: 21cqw;
   overflow-wrap: anywhere;
-  --size: min(0.64cqw, 10px);
 }
-#crew-band:not(:empty) ~ #follow #danger:not(:empty) {
+#reed #follow #danger:not(:empty) {
   display: block;
   border: 0;
 }
@@ -869,194 +787,35 @@ main#reed {
 #locators span {
   position: absolute;
   white-space: nowrap;
-  background: linear-gradient(90deg, transparent, #051821ba 14% 86%, transparent);
-  border-radius: 45%;
-  padding: 1px 5px;
 }
-#crew-band small:before,
-#locators span:before {
-  content: "";
-  display: inline-block;
-  width: 4px;
-  height: 0.67em;
-  margin-right: 0.3em;
-  background: var(--cloth);
-  box-shadow: 0 0 3px #041117;
+#reed .pin,
+#locators span {
+  color: #fff8e6;
+  padding: 1px 3px;
+  font:
+    500 clamp(12px, 0.83cqw, 16px) / 1.25 system-ui,
+    sans-serif;
+  text-shadow:
+    0 1px 2px #080e13,
+    0 0 3px #080e13,
+    0 0 6px #080e13;
 }
-#locators span:first-child {
-  --cloth: #e2cea0;
-}
-#crew-band:not(:empty) ~ #follow #current-name {
-  display: block;
-  word-break: break-all;
-  text-wrap: balance;
-}
-#crew-band strong {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-@media (max-width: 1550px) {
-  #crew-band strong {
-    font: 12px / 1.1 monospace;
-  }
-}
-
-/* Leave the tracks clear even with four rows of full-length logins. */
-#crew-band.packed li {
-  padding-block: 0 0.22em;
-}
-#crew-band.packed strong {
-  font: clamp(11px, 0.81cqw, 16px) / 1.05 monospace;
-}
-
-/* The ore road passes through the band. Leave the full width of its lanes
-   clear, including the approach from the west and the load on the return. */
-#crew-band:is(.mine, .press):not(:empty) {
-  left: 1.2%;
-  column-gap: 0.55cqw;
-}
-#crew-band.mine:not(:empty) {
-  grid-template-columns: 11.8cqw 10cqw 11.05cqw 10.1cqw repeat(2, minmax(0, 1fr));
-}
-#crew-band.mine li:nth-child(5n + 4) {
-  grid-column: 5;
-}
-#crew-band.mine:not(:empty):before {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #071c22 3%,
-    #071c22 40%,
-    transparent 43%,
-    transparent 59%,
-    #071c22 62%,
-    #071c22 94%,
-    transparent
-  );
-}
-#crew-band:is(.mine, .press) li:after {
-  left: 1.85em;
-}
-@container (width < 1500px) {
-  #crew-band:is(.mine, .press) li {
-    padding-top: 0.1em;
-  }
-  #crew-band.mine:not(:empty) {
-    grid-template-columns: 11.2cqw 11.55cqw 8.05cqw 11.7cqw repeat(2, minmax(0, 1fr));
-  }
-}
-
-/* The winter road bends west to the press door below the trees. */
-#crew-band.press:not(:empty) {
-  --road: 16.25cqw;
-  --east: repeat(3, minmax(0, 1fr));
-  column-gap: 0.4cqw;
-  grid-template-columns: 12cqw 12cqw var(--road) var(--east);
-}
-/* Give longer logins more space.
-   Keep the tracks stable while job labels and stock change. */
-#crew-band.press:has(:where(li:nth-child(5n)).long-name) {
-  --east: 1.1fr 0.92fr 1.31fr;
-}
-#crew-band.press:has(:where(li:nth-child(5n + 4)).long-name) {
-  --east: 1fr 1.35fr 1fr;
-}
-@container (width < 1500px) {
-  #crew-band.press:not(:empty) {
-    column-gap: 0.32cqw;
-    --road: 16.1cqw;
-  }
-  #crew-band.press:has(:where(li:nth-child(5n)).long-name) {
-    --east: 1.49fr 1.27fr 1.49fr;
-  }
-}
-#crew-band.press li:nth-child(5n + 3) {
-  grid-column: 4;
-}
-#crew-band.press:not(:empty):before {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #071c22 3%,
-    #071c22 31%,
-    transparent 34%,
-    transparent calc(34% + var(--road)),
-    #071c22 calc(37% + var(--road)),
-    #071c22 94%,
-    transparent
-  );
-}
-
-/* On the approach the east hunter reaches x 941 before turning back.
-   Keep the entire turn clear through boarding, including the wash fade. */
-#crew-band.press.mere:not(:empty) {
-  left: 2.2%;
-  column-gap: 1.06cqw;
-  --east: repeat(3, minmax(0, 1fr));
-  grid-template-columns: 10.32cqw 11.5cqw 22.1cqw var(--east);
-}
-#crew-band.press.mere:not(:empty):before {
-  left: -2.2cqw;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #071c22 3cqw,
-    #071c22 24cqw,
-    transparent 25.2cqw,
-    transparent 49.7cqw,
-    #071c22 51cqw,
-    #071c22 73.5cqw,
-    transparent
-  );
-}
-@container (width < 1500px) {
-  #crew-band.press.mere:not(:empty) {
-    column-gap: 1.025cqw;
-    --east: 8.13cqw minmax(0, 1fr) 8.13cqw;
-  }
-  #crew-band.press.mere li {
-    padding-top: 0.08em;
-  }
-  #crew-band.press.mere li :is(strong, span) {
-    letter-spacing: -0.03em;
-  }
-}
-
-@container (width >= 1500px) {
-  #crew-band.press.mere li {
-    padding-block: 0 0.15em;
-  }
-  #crew-band.press.mere li:after {
-    bottom: -1px;
-  }
-}
-/* The Opal road crosses the lower edge at the midpoint of the Basin overview. */
-#crew-band.valley:not(:empty) {
-  grid-template-columns: repeat(3, minmax(0, 1.14fr)) 10.6cqw repeat(2, minmax(0, 1fr));
-}
-#crew-band.valley li:nth-child(5n + 4) {
-  grid-column: 5;
-}
-#crew-band.valley:not(:empty):before {
-  background: linear-gradient(
-    90deg,
-    transparent,
-    #071c22 3%,
-    #071c22 53%,
-    transparent 59%,
-    transparent 66%,
-    #071c22 70%,
-    #071c22 94%,
-    transparent
-  );
-}
-
-#reed figure:has(#crew-band:not(:empty)) .pin {
-  translate: 0 calc(-1 * var(--lift, 0px));
+#reed .pin {
+  width: max-content;
+  max-width: 21cqw;
   overflow-wrap: anywhere;
+  translate: 0 calc(-1 * var(--lift, 0px));
 }
-#reed figure:has(#crew-band:not(:empty)) #pin em:after {
+#reed .pin:before {
+  content: none;
+}
+#reed .pin:after {
+  width: 4px;
+  height: 4px;
+  left: calc(50% - 2px);
+  bottom: -4px;
+}
+#reed #pin em:after {
   content: "";
   position: absolute;
   left: 50%;
@@ -1065,108 +824,9 @@ main#reed {
   width: 1px;
   background: #f1da9ece;
 }
-
-/* The broadcast strip uses a fixed area even when the queue is empty. */
-#crew-band.company:not(:empty) {
-  left: 2.2%;
-  bottom: 3.4%;
-  right: auto;
-  width: 29.1667cqw;
-  height: 8.8542cqw;
-  box-sizing: border-box;
-  grid-template-columns: 1fr;
-  grid-template-rows: repeat(5, 1.5625cqw);
-  padding-block: 0.52cqw;
-  font: 500 1.042cqw / 1 system-ui;
+#locators span.called {
+  color: #ffdf9b;
 }
-#crew-band.company:not(:empty):before {
-  inset: -0.55cqw -1.5cqw;
-  opacity: 0.35;
-}
-#crew-band.company ~ #log,
-#reed figure:has(#crew-band.company) .pin {
-  display: none;
-}
-#reed #shield-status:not([hidden]) {
-  display: block;
-  font-size: 1em;
-}
-#crew-band.company li {
-  display: flex;
-  align-items: center;
-  gap: 0.65cqw;
-  min-width: 0;
-  white-space: nowrap;
-  padding: 0;
-}
-#crew-band.company li:after {
-  display: none;
-}
-#crew-band.company li:first-child {
-  justify-content: space-between;
-  border-bottom: 1px solid #edddaf66;
-}
-#crew-band.company li:first-child span {
-  color: #e6dbbb;
-}
-#crew-band.company li:first-child .alert {
-  color: #ffb293;
-}
-#crew-band.company li strong {
-  font:
-    normal 1.15cqw Georgia,
-    serif;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  border-left: 0.22cqw solid var(--cloth);
-  padding-left: 0.43cqw;
-}
-#crew-band.company li.tracked strong {
-  font-size: 1.25cqw;
-}
-#crew-band.company li strong:empty {
-  display: none;
-}
-#crew-band.company li span {
-  font: inherit;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
-}
-#crew-band.company li strong + span + span {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: #f0dfb6;
-}
-#crew-band.company li.hint {
-  opacity: 0.6;
-}
-#locators.company span {
-  padding: 0.14cqw 0.42cqw;
-  font:
-    normal 1.065cqw / 1.15 Georgia,
-    serif;
-  border-radius: 0.22cqw;
-  background: #081e24de;
-}
-#locators.company span.group {
-  color: #f1dfb8;
-  font: 500 1.042cqw / 1.15 system-ui;
-}
-#locators.company span.group:before {
-  display: none;
-}
-#locators.company span.tracked {
-  color: var(--gilt);
-}
-#locators.company span.called {
-  color: #122326;
-  background: #f3e1b9;
-  font-size: 1.25cqw;
-  text-shadow: none;
-}
-
 /* The notch separates the last safe pip from the rest of the scout's life. */
 #reed .life {
   display: inline-flex;
@@ -1191,11 +851,6 @@ main#reed {
 }
 #reed .life.fatal s:first-child {
   background: linear-gradient(60deg, #b3452b 38%, #fff4cd 40% 58%, #b3452b 60%);
-}
-#reed :is(#locators, #pin) .life {
-  display: flex;
-  width: max-content;
-  margin: 0.105cqw auto 0;
 }
 
 /* Inspection hangs from the clock edge. The containing block is Following. */
@@ -1342,20 +997,15 @@ main#reed {
   display: flex;
   align-items: center;
   gap: 0.7cqw;
-  padding: 0.165cqw 0.4cqw;
-  background: linear-gradient(110deg, #102529eb, #0e1d22e6);
-  border-block: 1px solid #d5b978aa;
-  clip-path: polygon(
-    0 0.3cqw,
-    0.3cqw 0,
-    100% 0,
-    100% calc(100% - 0.3cqw),
-    calc(100% - 0.3cqw) 100%,
-    0 100%
-  );
+  padding: 0.16cqw 0.28cqw;
+  background: radial-gradient(ellipse, #10191f75, transparent 75%);
   font:
-    1.25cqw / 1.12 Georgia,
-    serif;
+    500 clamp(13px, 0.94cqw, 18px) / 1.3 system-ui,
+    sans-serif;
+  text-shadow:
+    0 1px 2px #09131a,
+    0 0 4px #09131a,
+    0 0 7px #09131a;
   font-variant-numeric: tabular-nums;
 }
 #reed .where #place {
@@ -1378,7 +1028,7 @@ main#reed {
   gap: 0.68cqw;
 }
 #reed .where #miles.timer {
-  font-size: 1.667cqw;
+  font-size: 1em;
 }
 #reed .party {
   min-height: 1.4cqw;
@@ -1406,64 +1056,21 @@ main#reed {
   margin-right: 0.24cqw;
   vertical-align: -0.15em;
 }
-#crew-band [data-icon] > .glyph {
-  width: 1.04cqw;
-  height: 1.04cqw;
-}
-#crew-band:not(.company) li {
-  padding-block: 0.12em 0.22em;
-}
-#crew-band:not(.company) li > :is(strong, span) {
-  pointer-events: auto;
-}
-#crew-band:not(.company) li > span {
-  display: flex;
-  align-items: center;
-  flex: none;
-  margin-left: 0.32em;
-}
-#crew-band:not(.company) li > span > .glyph {
-  width: max(14px, 1.04cqw);
-  height: max(14px, 1.04cqw);
-  filter: drop-shadow(0 1px 1px #041117) drop-shadow(0 0 2px #041117);
-  stroke-width: 2.2;
-  margin: 0;
-}
-#crew-band:not(.company) li.threat > span > .glyph {
-  color: inherit;
-}
-#crew-band:not(.company, .packed) li > strong {
-  font-size: max(12px, 1.09cqw);
-  line-height: 1;
-}
-#crew-band:not(.company) li:after {
-  bottom: 0;
-  height: 1px;
-}
-
-/* Keep the unused end of the last column clear for the following portrait. */
-#crew-band:not(.company, .packed, .press):not(:empty):not(:has(li:nth-child(16))) {
-  right: 28%;
-}
-#crew-band:not(.company, .packed) li > strong {
-  font-family: Georgia, serif;
-}
-#reed .critical > .glyph {
-  color: #ffd476;
-  fill: #b75525;
-  margin-left: 0.18cqw;
-}
-#reed .critical {
-  opacity: 1;
-}
-
 #orders.inventory:has(.reward).opposite {
   left: calc(100% - 21.875cqw);
 }
 
-/* Full-length logins must fit above the return road at the mine. */
-@container (width < 1500px) {
-  #crew-band.mine li.long-name > strong {
-    font: 12px / 1 monospace;
-  }
+#reed .log {
+  bottom: 1.5%;
+  left: 1%;
+  font:
+    500 clamp(12px, 0.9cqw, 17px) / 1.35 system-ui,
+    sans-serif;
+  text-shadow:
+    0 1px 2px #09131a,
+    0 0 5px #09131a;
+}
+#reed .log span,
+#reed .log [data-facts] {
+  font: inherit;
 }

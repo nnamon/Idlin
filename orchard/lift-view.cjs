@@ -94,7 +94,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                     [1806, "mine-15-1806", 3, 3, "Boarding", "OatmilkOtis"],
                     [1830, "mine-15-1830", 3, 3, "Aboard"],
                   ];
-    const landingColumns = new Map();
+
     const usual = count === 6 ? "Ravenclaw_Rae" : "OatmilkOtis";
     for (const [tick, stage, fuel, parts, label, name = usual, workshop] of stages) {
       advance(tick);
@@ -119,16 +119,14 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
               );
               if (selected?.name !== name) throw Error("Lost worker");
               const card = get("follow"),
-                line = get("activity"),
-                band = get("crew-band"),
-                job = band.querySelector("li.tracked span");
+                line = get("activity");
               const rect = (e) => e.getBoundingClientRect(),
                 inside = (a, b) =>
                   a.left >= b.left - 1 &&
                   a.right <= b.right + 1 &&
                   a.top >= b.top - 1 &&
                   a.bottom <= b.bottom + 1;
-              const boxes = [card, ...band.children, get("log"), get("pin")].map(rect);
+              const boxes = [card, get("log"), get("pin")].map(rect);
               for (const [i, a] of boxes.entries()) {
                 if (!inside(a, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }))
                   throw Error("Outside viewport " + i);
@@ -143,85 +141,32 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                 lines > 2 ||
                 (innerWidth === 1920 && line.textContent.length < 29 && lines !== 1) ||
                 !inside(rect(line), rect(card)) ||
-                !inside(rect(job), rect(job.parentElement)) ||
-                job.scrollWidth > job.clientWidth + 1 ||
                 rect(card).height > rect(get("cameo")).height + 1 ||
                 Number(getComputedStyle(card).getPropertyValue("--alpha")) !== 0.35
               )
                 throw Error(
-                  "Lift layout " +
-                    JSON.stringify([lines, rect(card), rect(get("cameo")), rect(job)]),
+                  "Lift layout " + JSON.stringify([lines, rect(card), rect(get("cameo"))]),
                 );
-              const rows = Array.from(band.children, (row) => {
-                const task = row.querySelector("span"),
-                  who = row.querySelector("strong");
-                range.selectNodeContents(task);
-                if (
-                  !inside(rect(task), rect(row)) ||
-                  task.scrollWidth > task.clientWidth + 1 ||
-                  !inside(rect(who), rect(row)) ||
-                  rect(who).right > rect(task).left ||
-                  (who.scrollWidth > who.clientWidth + 1 &&
-                    (getComputedStyle(who).textOverflow !== "ellipsis" ||
-                      !row.title.startsWith(who.textContent)))
-                )
-                  throw Error("Overflow " + row.textContent);
-                return [
-                  who.textContent,
-                  task.textContent,
-                  task.querySelectorAll(":scope > .glyph").length,
-                ];
-              });
               if (
                 visible.length !== town.crew.length ||
-                rows.length !== town.crew.length ||
-                town.crew.some(
-                  (m) =>
-                    !visible.some((u) => u.member === m) ||
-                    rows[m.index][0] !== citizenLabel(m.name),
-                )
+                town.crew.some((m) => !visible.some((u) => u.member === m)) ||
+                get("crew-band")
               )
-                throw Error("Missing crew");
-              const layer = rect(get("locators"));
-              const scale = layer.width / 1920;
-              const obscured = [];
-              const entries = Array.from(band.children, rect);
-              const intersects = (a) =>
-                entries.some(
-                  (b) =>
-                    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
-                );
-              for (const { left, base, size, member } of visible) {
-                const half = 18 * size;
-                if (
-                  intersects({
-                    left: layer.left + (left - half) * scale,
-                    right: layer.left + (left + half) * scale,
-                    top: layer.top + (base - 73 * size) * scale,
-                    bottom: layer.top + base * scale,
-                  })
-                )
-                  obscured.push(member.name);
-                if (member.role === 1 && member !== selected) {
-                  const chip = get("locators").children[member.index + 1];
-                  if (chip.hidden || !rect(chip).width || intersects(rect(chip)))
-                    throw Error("Hidden carrier chip " + member.name);
-                }
-              }
+                throw Error("Crew visibility");
+              const tasks = town.crew.map((m) => [
+                citizenLabel(m.name),
+                roadTag(workerActivity(town, m)),
+              ]);
               return {
-                obscured,
+                tasks,
                 mineStops: visible
                   .filter(
                     ({ member }) => member.role === 1 && member.direction === 1 && member.hold > 0,
                   )
                   .map(({ member }) => member.name),
-                rows,
-                top: rect(band).top,
-                lowest: Math.max(...visible.map((u) => u.base)),
-                wash: getComputedStyle(band, "::before").opacity,
                 log: get("job").textContent,
                 action: line.textContent.replaceAll("\u00a0", " "),
-                job: job.textContent,
+
                 lines,
                 fuel: town.fuel,
                 parts: town.parts,
@@ -229,7 +174,6 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                 role: selected.role,
                 open: town.open,
                 phase: town.phase,
-                columns: entries.slice(0, 5).map((box) => box.left),
                 cost: Array.from(get("cost").children, (el) => el.textContent),
                 costLabel: get("cost").getAttribute("aria-label"),
               };
@@ -258,48 +202,31 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
             "Waiting for iron": "Need 1 iron",
             "Waiting for oil": "Need 1 oil",
           }[label] ?? label;
-        const tasks = Object.fromEntries(value.rows);
-        assert.ok(
-          value.rows.every(([, , n]) => n === 1),
-          stage + " task wrap",
-        );
+        const tasks = Object.fromEntries(value.tasks);
         if (stage === "mine-20-329") assert.deepEqual(value.mineStops, ["B"]);
         if (stage === "mine-15-183") assert.deepEqual(value.mineStops, ["tinytoaster"]);
         if (stage === "mine-20-7044") assert.deepEqual(value.mineStops, ["OatmilkOtis"]);
         if (stage === "mine-20-10323") assert.deepEqual(value.mineStops, ["Ravenclaw_Rae"]);
         if (tick === 1805 || tick === 1825) {
           assert.equal(value.phase, "landing");
-          landingColumns.set(width, value.columns);
         }
         if (tick === 1806 || tick === 1826 || tick === 1830) {
           assert.equal(value.phase, "boarding");
-          if (!before) assert.deepEqual(value.columns, landingColumns.get(width));
         }
-        const bandTop = (value.top * 1920) / width;
-        // The workshops and lift are above the lock gates, which end at y=650.
-        assert.ok(bandTop > 650, stage + " lock clearance");
-        if (!before || !stage.startsWith("mine-"))
-          assert.deepEqual(value.obscured, [], stage + " " + width + " band clearance");
         const digest = require("node:crypto").createHash("sha256").update(snapshot).digest("hex");
         const metrics = reference + "/" + stage + "-" + width + ".json";
         if (before)
           fs.writeFileSync(
             metrics,
             JSON.stringify({
-              top: value.top,
               snapshot: digest,
             }),
           );
         else if (fs.existsSync(metrics)) {
           const prior = JSON.parse(fs.readFileSync(metrics, "utf8"));
-          assert.ok(
-            prior.top - value.top <= (width === 1920 ? 0 : 3 * Math.ceil(count / 5)),
-            stage + " band growth",
-          );
           assert.equal(digest, prior.snapshot);
         }
 
-        assert.equal(value.wash, "0.35");
         if (["empty", "other", "initial", "crowded", "fuel"].includes(stage))
           assert.equal(value.log, expected);
         if (stage === "working") {
@@ -312,7 +239,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
         }
         if (stage === "boarding")
           assert.ok(
-            !value.rows.some(([, task]) =>
+            !value.tasks.some(([, task]) =>
               ["Fuel needed", "Fittings needed", "Supplies"].includes(task),
             ),
           );
@@ -333,20 +260,10 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
           assert.deepEqual(value.cost, [String(fuel), String(parts)]);
           assert.equal(value.costLabel, "fuel " + fuel + ", fitting " + parts);
         }
-        assert.equal(value.job, expected);
+
         assert.equal(owner.snapshot(), snapshot);
-        console.log(
-          stage,
-          width,
-          value.lines,
-          value.action,
-          value.cost,
-          value.log,
-          value.top,
-          value.lowest,
-          value.rows.map(([, task, n]) => n + ":" + task).join("|"),
-        );
-        for (const id of ["crew-band", "follow"])
+        console.log(stage, width, value.lines, value.action, value.cost, value.log);
+        for (const id of ["follow"])
           await live.locator("#" + id).screenshot({
             path:
               (before ? reference + "/" : "orchard/dist/") +

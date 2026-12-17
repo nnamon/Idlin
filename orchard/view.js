@@ -248,14 +248,13 @@ function dangerFor(world, member, field) {
 }
 function drawWarnings(world, field = false, zoom = 1) {
   for (const { member, left, base, size } of visible) {
+    if (member !== selected) continue;
     const danger = dangerFor(world, member, field);
-    if (member === selected) {
-      const label = citizenLabel(member.name);
-      if (get("current-name").textContent !== label) get("current-name").textContent = label;
-      const warning = shortDanger(danger);
-      if (get("danger").textContent !== warning) get("danger").textContent = warning;
-      lifePips(get("danger"), field && member);
-    }
+    const label = citizenLabel(member.name);
+    if (get("current-name").textContent !== label) get("current-name").textContent = label;
+    const warning = shortDanger(danger);
+    if (get("danger").textContent !== warning) get("danger").textContent = warning;
+    lifePips(get("danger"), field && member);
     if (!danger || (field && danger !== "Targeted" && danger !== "Incoming strike")) continue;
     pen.save();
     pen.translate(left, base - (field ? 36 : size * 72));
@@ -2119,15 +2118,15 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     pen.textAlign = "center";
     pen.textBaseline = "middle";
     const half = pen.measureText(text).width / 2 + 4;
-    // A Basin guard can stand behind the bottom roster at overview zoom.
+    // A Basin guard can stand behind the Follow card at overview zoom.
     const transform = pen.getTransform();
     const screen = canvas.getBoundingClientRect();
     const scale = screen.width / 1920;
     const center = screen.left + (transform.e * screen.width) / canvas.width;
     const origin = screen.top + (transform.f * screen.height) / canvas.height;
-    for (const element of [get("crew-band"), get("follow")]) {
-      if (!element || element.hidden) continue;
-      const box = element.getBoundingClientRect();
+    const card = get("follow");
+    if (!card.hidden) {
+      const box = card.getBoundingClientRect();
       if (box.height && center + half * scale > box.left && center - half * scale < box.right)
         level = Math.min(level, Math.floor((box.top - origin) / scale) - 22);
     }
@@ -2710,15 +2709,8 @@ function draw() {
       pin.dataset.position = placement;
       pin.style.transform = placement;
     }
-    const name = get("name");
-    // The name stays the same across departure even when its weapon glyph changes.
-    if (name.dataset.icon) {
-      delete name.dataset.icon;
-      name.replaceChildren();
-    }
     update("name", citizenLabel(selected.name));
-    lifePips(name, null);
-    criticalTag(name, selected, town);
+
     const rescue = selected.rescue;
     const routeProgress = routeFraction(town, selected);
     showLikeness(selected);
@@ -2813,7 +2805,7 @@ function draw() {
       );
     else if (get(id).firstChild) counter(id);
   }
-  broadcastCrew?.(town, null, risk?.crew);
+  broadcastCrew?.(town, null);
   chartLoss(risk);
   const available = !!risk?.crew?.length;
   if (survey.classList.contains("available") !== available) {

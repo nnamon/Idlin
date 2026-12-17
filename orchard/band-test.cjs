@@ -12,121 +12,27 @@ const prefix = crowded ? "twenty" : "band";
 function inspect() {
   const field = circuitControls?.field;
   const world = field ?? town;
-  const rows = [...get("crew-band").children];
-  const marks = [...get("locators").children].filter((el) => !el.hidden);
-  const rect = (el) => el.getBoundingClientRect();
-  const overlap = (a, b) =>
-    a.left < b.right && a.top < b.bottom && a.right > b.left && a.bottom > b.top;
-  const fail = (reason) => {
-    throw Error(town.tick + " " + reason);
-  };
-  if (new Set(visible.map((v) => v.member.name)).size !== world.crew.length) fail("missing figure");
-  if (rows.length !== world.crew.length) fail("missing crew");
-  if (getComputedStyle(get("reed")).getPropertyValue("--alpha").trim() !== "0.35") fail("wash");
-  const band = rect(get("crew-band"));
+  const marks = [...get("locators").querySelectorAll("span:not([hidden])")];
+  if (new Set(visible.map((v) => v.member.name)).size !== world.crew.length)
+    throw Error("Missing figure");
   if (
-    get("crew-band").querySelector("button,input,a") ||
-    get("crew-band").textContent.includes("~")
+    get("crew-band") ||
+    marks.length ||
+    Boolean(selected) === get("pin").hidden ||
+    get("pin").querySelector(".life,.glyph")
   )
-    fail("private key or controls");
-  if (rows.filter((row) => row.classList.contains("tracked")).length !== 1) fail("selection");
-  if (
-    overlap(band, rect(get("pin"))) ||
-    overlap(band, rect(get("follow"))) ||
-    overlap(band, rect(get("log")))
-  )
-    fail("HUD overlap");
-  for (const [i, row] of rows.entries()) {
-    const member = world.crew[i];
-    const [number, label, action] = row.children;
-    if (
-      label.textContent !== citizenLabel(member.name) ||
-      number.textContent !== String(i + 1).padStart(2, "0")
-    )
-      fail("identity");
-    const icon = action.querySelector(":scope > svg");
-    if (
-      !icon?.querySelector("title")?.textContent ||
-      !row.title.startsWith(label.textContent) ||
-      (label.scrollWidth > label.clientWidth + 1 &&
-        getComputedStyle(label).textOverflow !== "ellipsis") ||
-      !row.title.endsWith(action.textContent) ||
-      action.childNodes.length !== action.children.length
-    )
-      fail("missing activity tooltip or visible activity text");
-    const middle = rect(icon).top + rect(icon).height / 2;
-    if (
-      [number, label].some((node) => rect(node).top > middle || rect(node).bottom < middle) ||
-      rect(label).right > rect(icon).left ||
-      rect(icon).right > rect(row).right + 1
-    )
-      fail("seat must fit one line");
-    const danger = dangerFor(world, member, !!field);
-    if (
-      field &&
-      (member.state === "hurt" ||
-        member.state === "fight" ||
-        (member.state === "back" && member.wounds))
-    ) {
-      if (action.querySelectorAll(".life .filled").length !== 5 - member.wounds) fail("wrong life");
-    }
-    const marked =
-      [...get("locators").children].some(
-        (el) => !el.hidden && el.textContent === number.textContent + " " + shortDanger(danger),
-      ) ||
-      (selected === member && get("danger").textContent === shortDanger(danger));
-    if (shortDanger(danger) && !action.textContent.includes(shortDanger(danger)) && !marked)
-      fail("missing danger");
-    for (const node of [label, action]) {
-      if (
-        getComputedStyle(node).transform !== "none" ||
-        parseFloat(getComputedStyle(node).fontSize) < 11
-      )
-        fail("compressed text");
-      const r = rect(node);
-      if (
-        r.right > rect(row).right + 1 ||
-        r.left < rect(row).left ||
-        r.bottom > rect(row).bottom + 2 ||
-        r.bottom > innerHeight
-      )
-        fail("text overflow " + node.textContent);
-    }
-  }
-  const hud = [...document.querySelectorAll("#follow,#orders,#log,.where,.party,#finder")].filter(
-    (el) => el.offsetWidth,
-  );
-  for (const [i, mark] of marks.entries()) {
-    const r = rect(mark);
-    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight)
-      fail("offscreen " + mark.textContent);
-    if (
-      overlap(r, rect(get("pin"))) ||
-      hud.some((el) => overlap(r, rect(el))) ||
-      rows.some((row) => overlap(r, rect(row))) ||
-      marks.slice(i + 1).some((m) => overlap(r, rect(m)))
-    )
-      fail(
-        "overlap " +
-          JSON.stringify([
-            mark.textContent,
-            r,
-            rect(get("pin")),
-            marks
-              .slice(i + 1)
-              .filter((m) => overlap(r, rect(m)))
-              .map((m) => [m.textContent, rect(m)]),
-          ]),
-      );
-  }
+    throw Error("Unrequested label or pips");
+  if (selected && get("name").textContent !== citizenLabel(selected.name))
+    throw Error("Wrong follow pin");
+  const pete = world.crew.find((m) => m.name === "pixel_pete");
+  const job = field
+    ? fieldTag(pete, field)
+    : dangerFor(world, pete, false) || roadTag(workerActivity(world, pete));
   return {
-    count: marks.length,
     shield: field?.siege.workers,
-    life: rows[world.crew.findIndex((m) => m.name === "pixel_pete")].querySelectorAll(
-      ".life .filled",
-    ).length,
-    job: rows[world.crew.findIndex((m) => m.name === "pixel_pete")].lastElementChild.textContent,
-    markers: marks.map((m) => m.textContent),
+    life: field ? 5 - pete.wounds : null,
+    job,
+    name: selected?.name,
   };
 }
 
@@ -143,14 +49,10 @@ async function contrast(jpeg) {
   pen.drawImage(image, 0, 0);
   const linear = (v) => (v <= 10 ? v / 3294.6 : ((v / 255 + 0.055) / 1.055) ** 2.4);
   const ratios = [];
-  for (const node of document.querySelectorAll(
-    "#crew-band strong, #crew-band span, #locators span:not([hidden])",
-  )) {
+  for (const node of document.querySelectorAll("#name, #current-name")) {
     const text = document.createRange();
     text.selectNodeContents(node);
-    const { x, y, width, height } = node.matches("#crew-band span")
-      ? node.querySelector(".glyph").getBoundingClientRect()
-      : text.getBoundingClientRect();
+    const { x, y, width, height } = text.getBoundingClientRect();
     const { data } = pen.getImageData(x, y, width, height);
     const light = [];
     for (let i = 0; i < data.length; i += 4)
@@ -273,6 +175,22 @@ async function run() {
           return packWorld(town, true);
         }, bytes);
         assert.equal(after === bytes, true, "viewer changed the world");
+        if ([750, 2471, 4900, 4600].includes(tick)) {
+          await page.evaluate(() => {
+            selected = null;
+            draw();
+          });
+          await page.evaluate(inspect);
+          for (const width of [1280, 1920]) {
+            await page.setViewportSize({ width, height: (width * 9) / 16 });
+            await page.evaluate(() => draw());
+            await page.screenshot({
+              path: "orchard/dist/" + prefix + "-clean-" + tick + "-" + width + ".jpg",
+              quality: 95,
+            });
+          }
+          await page.keyboard.press("f");
+        }
         const report = await page.evaluate(inspect);
         replay.push({ tick, bytes, report });
         console.log(tick, report.shield, report.job);
@@ -290,11 +208,20 @@ async function run() {
             draw();
           });
         }
-        if (voyage)
-          assert.ok(report.shield >= 10 && report.markers.includes("Shield ×" + report.shield));
+        if (voyage) assert.ok(report.shield >= 10);
         if (tick === 750) assert.match(report.job, /Incoming/);
         if (tick === 759) assert.match(report.job, /Staggered/);
-        if (tick === 4830) assert.match(report.job, /Departure/);
+        if (tick === 4830)
+          assert(
+            await page.evaluate(() => {
+              const f = circuitControls.field,
+                m = f.crew.find((m) => m.name === "pixel_pete");
+              return (
+                f.tick + Math.ceil(m.run / (m.bundle ? basinPace * 0.85 : basinPace)) >=
+                basinDeadline
+              );
+            }),
+          );
         if (tick === 4900) assert.ok(report.life > 0 && report.life < 5);
         const frame = await page.screenshot({
           path: "orchard/dist/" + prefix + "-" + tick + ".jpg",
@@ -304,16 +231,13 @@ async function run() {
         assert.ok(ratio >= 4.5, "Low local contrast at tick " + tick + " (" + ratio + ")");
       }
       const overlay = async () => {
-        const style = await page.addStyleTag({
-          content: "figure > :not(#crew-band,#locators){visibility:hidden !important}",
-        });
-        // Repaint the whole band on both paths. The zoomed shield view can
-        // otherwise leave a partial repaint along the bottom of the wash.
         await page.evaluate(() => {
-          const band = get("crew-band");
-          band.style.display = "none";
-          band.getBoundingClientRect();
-          band.style.removeProperty("display");
+          elapsed = 0;
+          draw();
+        });
+        const style = await page.addStyleTag({
+          content:
+            "figure > :not(#pin,#locators){visibility:hidden !important} #reed .pin{will-change:auto}",
         });
         const frame = await page.screenshot();
         await style.evaluate((el) => el.remove());
@@ -327,8 +251,13 @@ async function run() {
         assert.ok(await page.evaluate((s) => stream.receive(s), bytes));
         assert.deepEqual(await page.evaluate(inspect), report);
       }
-      assert.ok(reference.equals(await overlay()), "HUD pixels differ after replay");
-      const stress = async (tick, deck = false) => {
+      const actual = await overlay();
+      if (!actual.equals(reference)) {
+        require("node:fs").writeFileSync("orchard/dist/label-reference.png", reference);
+        require("node:fs").writeFileSync("orchard/dist/label-actual.png", actual);
+        throw Error("HUD pixels differ after replay");
+      }
+      const stress = async (tick) => {
         for (const width of [1920, 1600, 1280]) {
           await page.setViewportSize({ width, height: (width * 9) / 16 });
           await page.evaluate(() => {
@@ -342,13 +271,6 @@ async function run() {
             path: "orchard/dist/" + prefix + "-wide-" + width + "-" + tick + ".jpg",
             quality: 92,
           });
-          if (deck)
-            assert.ok(
-              await page.evaluate(
-                () => get("crew-band").getBoundingClientRect().top / innerHeight >= 0.76,
-              ),
-              "Crew names cover the tracks at " + width,
-            );
         }
       };
       if (crowded && voyage) {
@@ -368,8 +290,7 @@ async function run() {
             return scout.site.name === "Opal" && scout.state === "fight";
           }, sortie.frame()),
         );
-        const opal = await page.evaluate(inspect);
-        assert.ok(opal.markers.some((m) => m.includes("Targeted")));
+        await page.evaluate(inspect);
         await page.screenshot({ path: "orchard/dist/twenty-opal.jpg", quality: 95 });
         await stress(4590);
       } else await stress(tick);
@@ -403,7 +324,7 @@ async function run() {
             return stream.receive(s);
           }, crossing.bytes),
         );
-        await stress(2220, true);
+        await stress(2220);
       }
       if (voyage) {
         await page.evaluate(() => {

@@ -17,7 +17,7 @@ const restarted = localClock(company, clock.snapshot());
 assert.equal(clock.frame(), restarted.frame());
 assert.deepEqual(
   native.unpackWorld(clock.snapshot(), company).calls.map((c) => c.name),
-  company.slice(0, 2),
+  company.slice(0, 1),
 );
 for (const r of [native, bundle]) {
   const { call, active, advance, note, validate, rows } = r.spotlight;
@@ -108,7 +108,13 @@ for (const r of [native, bundle]) {
     assert.throws(() => validate(bad), /crowd|Expired quiet/);
   }
   const small = r.valley(names.slice(0, 20), true);
-  assert.equal(call(small, names[0]), false);
+  r.stepVoyage(small);
+  assert(call(small, names[0]));
+  const savedSmall = r.unpackWorld(r.packWorld(small), names.slice(0, 20));
+  assert.equal(active(savedSmall)[0].name, names[0]);
+  for (let i = 0; i < 60; i++) r.stepVoyage(savedSmall);
+  assert.deepEqual(active(savedSmall), []);
+  assert(!savedSmall.highlights && !savedSmall.rotation);
   const t = r.valley(names, true);
   r.stepVoyage(t);
   assert.equal(call(t, "absent"), false);

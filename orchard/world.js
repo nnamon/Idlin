@@ -2024,7 +2024,7 @@ function recover(town) {
   }
 }
 function updateSpotlight(town) {
-  if (town.crew.length <= 20) return;
+  if (town.crew.length <= 20 && !town.calls?.length) return;
   const field = town.expedition;
   const exposed =
     !field && town.open && town.tick % 10 === 0 ? new Set(floodRisk(town).crew) : null;

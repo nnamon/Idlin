@@ -94,7 +94,8 @@ async function run(browser, file, voyage = false) {
       await page.evaluate(() => selected === town.expedition.crew[0] && visible.length === 15),
     );
     await page.screenshot({ path: "orchard/dist/owner-siege.jpg", quality: 95 });
-    assert.equal(await page.locator("#name").getAttribute("data-icon"), "bow");
+    assert.equal(await page.evaluate(() => selected.style.toLowerCase()), "bow");
+    assert.equal(await page.locator("#name .glyph,#name .life").count(), 0);
     advance(4935);
     assert.ok(openVoyage(names, file).snapshot() === owner.snapshot());
     await deliver(owner.snapshot());

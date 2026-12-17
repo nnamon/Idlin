@@ -336,18 +336,3 @@ function tickerTag(text) {
   const tag = roadTag(text);
   return [actionGlyph(tag), tag];
 }
-
-function criticalTag(node, member, world) {
-  const foe = world.sites ? member.site : world.packs?.[member.role - 5];
-  const crit = foe?.contacts?.some((c) => c.name === member.name && c.crit);
-  node.classList.toggle("critical", !!crit);
-  const old = node.querySelector(".critical-mark");
-  if (!crit) old?.remove();
-  else if (!old) {
-    const mark = glyph("crit");
-    mark.classList.add("critical-mark");
-    mark.removeAttribute("aria-hidden");
-    mark.setAttribute("aria-label", "Critical hit");
-    node.append(mark);
-  }
-}

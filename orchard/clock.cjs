@@ -206,7 +206,6 @@ function localClock(
                 )) &&
               issueOrder(town, sender, order);
       if (!accepted) return false;
-      if (order !== "where") spotlight.call(town, sender);
       save();
       return true;
     },

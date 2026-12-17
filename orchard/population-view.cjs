@@ -62,22 +62,7 @@ async function inspect(scene) {
   await document.fonts.ready;
   await new Promise((resolve) => requestAnimationFrame(resolve));
   resize();
-  // A resized band changes the room for map labels. Wait for its
-  // ResizeObserver before measuring collisions at the new width.
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const stroke = pen.stroke;
-  let leaders = 0;
-  pen.stroke = function (path) {
-    if (
-      path instanceof Path2D &&
-      Math.abs(this.lineWidth - 1.2) < 0.001 &&
-      this.strokeStyle.startsWith("rgba(246, 230, 189,")
-    )
-      leaders++;
-    return stroke.apply(this, arguments);
-  };
   draw();
-  pen.stroke = stroke;
   // Repaint the pin shadow after resizing and after restoring Follow.
   {
     const pin = get("pin");
@@ -88,37 +73,10 @@ async function inspect(scene) {
     get("locators").style.visibility = "";
   }
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  const band = get("crew-band");
-  const box = band.getBoundingClientRect();
-  const wash = getComputedStyle(band, "::before");
-  const rows = Array.from(band.children);
   const world = circuitControls?.field ?? town;
-  const figures = new Set(visible.map((u) => u.member.name));
   const company = world.crew.length > 20;
-  if (rows.length !== (company ? 5 : world.crew.length) || figures.size !== world.crew.length)
-    throw Error("Missing seat");
-  if (company && rows.some((row) => row.getBoundingClientRect().right > box.right + 1))
-    throw Error("Band overflow " + band.scrollWidth + "/" + band.clientWidth);
-  const labels = company
-    ? rows.map((r) => r.innerText)
-    : rows.map((row, index) => {
-        const member = world.crew[index];
-        const [number, label] = row.children;
-        if (
-          !figures.has(member.name) ||
-          Number(number.textContent) !== index + 1 ||
-          label.textContent !== citizenLabel(member.name)
-        )
-          throw Error("Wrong seat " + index);
-        const letters = document.createRange();
-        letters.selectNodeContents(label);
-        if (
-          label.textContent.length <= 20 &&
-          letters.getBoundingClientRect().right > row.getBoundingClientRect().right + 1
-        )
-          throw Error("Name overflow " + member.name);
-        return row.innerText;
-      });
+  const figures = new Set(visible.map((u) => u.member.name));
+  if (figures.size !== world.crew.length || get("crew-band")) throw Error("Crew visibility");
   let longest = 0;
   if (company) {
     const layer = get("locators");
@@ -131,43 +89,11 @@ async function inspect(scene) {
       )
         throw Error("Missing shield charge");
     } else if (world === town && !shield.hidden) throw Error("Stale shield charge");
-    if (world === town && town.phase === "unloading") {
-      const aboard = town.crew.filter((m) => {
-        const { path, at } = m.transfer;
-        const foot = path.points.findIndex(([x, y]) => x === 844 && y === 521);
-        return foot >= 0 ? at > path.stops[foot] : path.points.at(-1)[1] < 522;
-      }).length;
-      if (rows[0].firstElementChild.innerText !== "Aboard " + aboard)
-        throw Error("Incorrect landing count");
-      const tag = Array.from(layer.querySelectorAll(".group:not([hidden])")).find((el) =>
-        el.textContent.startsWith("Gangway "),
-      );
-      if (
-        !tag &&
-        town.crew.filter((m) =>
-          m.transfer.path.points.some(
-            ([x, y], j) => x === 844 && y === 521 && m.transfer.at > m.transfer.path.stops[j],
-          ),
-        ).length >= 3
-      )
-        throw Error("Missing gangway tag");
-      if (tag) {
-        const rect = tag.getBoundingClientRect(),
-          bounds = layer.getBoundingClientRect();
-        const x = (((rect.left + rect.right) / 2 - bounds.left) * 1920) / bounds.width;
-        const y = (((rect.top + rect.bottom) / 2 - bounds.top) * 1080) / bounds.height;
-        if (Math.hypot(x - 827, y - 447) > 130) throw Error("Detached gangway tag");
-      }
-    }
-    if (rows.slice(1).some((row) => row.querySelector("b")))
-      throw Error("Cargo inherited meter styling");
     const marks = [...layer.querySelectorAll("[data-key]:not([hidden])")];
     if (marks.length > 8 || new Set(marks.map((m) => m.dataset.key)).size !== marks.length)
       throw Error("Crowd labels");
-    if (selected && rows[1].dataset.key !== selected.name) throw Error("Follow lost");
-    if (box.height > innerHeight * 0.17 || box.width > innerWidth * 0.32)
-      throw Error("Activity strip too large");
-    if (marks.length && !leaders) throw Error("Missing leader stroke");
+    if (selected && get("name").textContent !== citizenLabel(selected.name))
+      throw Error("Follow lost");
     const frame = layer.getBoundingClientRect();
     const camera = circuitControls?.field ? basinCamera(world) : { west: 0, north: 0, zoom: 1 };
     const boxes = Array.from(layer.querySelectorAll("span:not([hidden])"), (el) =>
@@ -184,7 +110,7 @@ async function inspect(scene) {
         x <= frame.right &&
         y >= frame.top &&
         y <= frame.bottom &&
-        !marks.some((m) => m.dataset.key === selected.name)
+        get("pin").hidden
       )
         throw Error("Missing follow marker");
       for (const b of boxes) {
@@ -211,11 +137,8 @@ async function inspect(scene) {
     for (const [u, v] of stations.slice(0, i))
       if (Math.hypot(x - u, y - v) < 18) throw Error("Overlapping winches");
   return {
-    bounds: [box.x, box.y, box.width, box.height],
     plates: get("locators").querySelectorAll("[data-key]:not([hidden])").length,
     positions: visible.map((u) => [u.member.name, u.left, u.base]),
-    height: company ? box.height : box.height - parseFloat(wash.top) - parseFloat(wash.bottom),
-    labels,
     tick: town.tick,
     stations: stations.length,
     longest,
@@ -235,7 +158,7 @@ async function checkKeys(page, names) {
       assert.equal(
         await page.evaluate(() => {
           draw();
-          return get("crew-band").children[1].dataset.key;
+          return get("name").textContent;
         }),
         name,
       );
@@ -293,7 +216,7 @@ async function arrival(browser, folder) {
           selected === last,
           last.index,
           get("current-name").innerText,
-          get("crew-band").querySelector(".tracked").classList.contains("recent"),
+          get("name").textContent === citizenLabel(last.name),
           last.huntPlan ?? null,
         ];
       });
@@ -369,7 +292,7 @@ async function arrival(browser, folder) {
       const now = await page.evaluate(() => town.tick);
       for (let i = now; i < tick + age; i++) owner.step();
       await page.waitForFunction((value) => town.tick === value, tick + age);
-      assert.equal(await page.locator("#crew-band .recent").count(), age === 299 ? 1 : 0);
+      assert.equal(await page.locator("#name").innerText(), "Honeysuckle");
     }
     assert.deepEqual(errors, []);
     console.log(
@@ -635,7 +558,6 @@ async function run() {
               await live.waitForFunction((t) => town.tick === t && get("save-status").hidden, tick);
               if (scene === "flood" && !mixed) {
                 assert.equal(await live.locator("#locators .called:visible").count(), 4);
-                assert.equal(await live.locator("#crew-band .alert").innerText(), "In danger 52");
               }
               const pairs = new Map();
               for (const page of pages)
@@ -662,12 +584,10 @@ async function run() {
                   if (page === live) continue;
                   assert.deepEqual(results[0], results[1], key);
                   assert.equal(results[0].tick, tick);
-                  if (size > 20)
-                    assert.ok(Math.abs(results[0].height - (170 * width) / 1920) < 1, key);
                   if (controls) {
                     const hash = (data) =>
                       require("node:crypto").createHash("sha256").update(data).digest("hex");
-                    const control = [hash(owner.snapshot()), hash(images[0]), results[0].height];
+                    const control = [hash(owner.snapshot()), hash(images[0])];
                     if (source !== ".") checks.set(key, control);
                     else assert.deepEqual(control, checks.get(key), key + " changed from main");
                   }
@@ -682,11 +602,10 @@ async function run() {
                   console.log(
                     key,
                     tick,
-                    results[0].height,
+
                     results[0].stations,
                     results[0].longest,
                     results[0].plates,
-                    results[0].bounds.join(","),
                   );
                 }
             }

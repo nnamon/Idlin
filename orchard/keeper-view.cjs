@@ -29,13 +29,10 @@ function read(index) {
     if (r >= 245 && b >= 106 && b <= 130 && (Math.abs(g - 150) <= 3 || Math.abs(g - 202) <= 3))
       chevron = true;
   }
-  const chip = [...get("locators").children].find(
-    (el) => !el.hidden && el.textContent.startsWith(index ? "01" : "02"),
-  );
-  const row = (i) => get("crew-band").children[i].lastElementChild.textContent;
+  if (get("locators").querySelector("span:not([hidden])")) throw Error("Unrequested label");
   const pin = get("pin").getBoundingClientRect();
   for (const el of document.querySelectorAll(
-    "#finder,.where,.party,#crew-band,#log,#follow,#locators span:not([hidden])",
+    "#finder,.where,.party,#log,#follow,#locators span:not([hidden])",
   )) {
     const b = el.getBoundingClientRect();
     if (pin.left < b.right && pin.right > b.left && pin.top < b.bottom && pin.bottom > b.top)
@@ -56,8 +53,6 @@ function read(index) {
     target: site.target?.index,
     danger: get("danger").textContent,
     activity: get("activity").textContent,
-    chip: chip?.textContent,
-    rows: [row(0), row(1)],
     wash: getComputedStyle(get("reed")).getPropertyValue("--alpha").trim(),
   };
 }
@@ -158,9 +153,6 @@ async function compare(browser, folder, style) {
             hit && j === victim ? "Hit" : j === target ? (hit ? "Targeted" : "Incoming") : "";
           assert.equal(a.danger, expected(i));
           assert.equal(a.chevron, i === target && at !== tick, style + " " + beat + " " + i);
-          assert.equal(a.chip, [i ? "01" : "02", expected(1 - i)].filter(Boolean).join(" "));
-          if (expected(i)) assert.ok(a.rows[i].endsWith(expected(i)));
-          else assert.doesNotMatch(a.rows[i], /Targeted|Incoming|Hit/);
           assert.equal(a.activity, hit && i === victim ? "Wounded" : "Fighting");
           if (i === 0 || beat === "warning")
             await live.screenshot({

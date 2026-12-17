@@ -1334,21 +1334,11 @@ coat swap. With `--motion`, the gangway and shield stair sheets each contain 96 
 at 20 fps, read left to right in rows of eight. Use `--mixed` for the founding cast with extra names and one long
 login. The `--controls` comparison expects a copy of the base revision
 with built assets and its own rules bundle in captures/spotlight-main.
-With the same comparison build, run `node orchard/quiet-view.cjs` in
-the capture service. It records the names in the three rows every ten
-ticks through tick 4647. The two sheets per width start at ticks 900 and
-1700. Read each sheet left to right, four samples per row, one second
-apart. Use `--growth` for just the shield check across seat 21.
-
-Above 20, waiting citizens take staggered places on the quay. Their
-boarding paths start at those places. The lower left shows totals, the followed
-citizen and three activity rows. At most eight individual names have
-leaders to a head or feet. Crowds at the gangway, lift, ferry and
-shield share count labels. During boarding and unloading the label
-stays beside the gangway. Walkers count on the side they left until
-they reach the other end. Shield charge appears below the stores,
-separate from the number tending it. The flood survey cycles through three
-carriers at a time. Follow and hover belong to one viewer.
+Run `node orchard/quiet-view.cjs` for the 15- and 64-person broadcasts at
+1280 and 1920. Each route checks hover, a six-second call, search and
+Follow on the landing, on deck and in the Basin. Replay the same frames
+in a fresh window to compare the rendered calls. The default playfield
+has no citizen labels or roster.
 
 Above 20, the viewer crops transparent pixels from poses and limits
 the normal cache to 256 MiB. The detailed cache still holds 56 poses
@@ -1493,7 +1483,7 @@ Rule return from Recalled. On the Loot card the serial identifies the
 item for orders, and Replaces identifies the worn piece. Follow
 [0082](../docs/decisions/0082-orchard-hud.md) for new tags and stat rows.
 
-Run `lift-view.cjs` for the Following card and crew band on Orchard Lock.
+Run `lift-view.cjs` for the Following card on Orchard Lock.
 The worker and the opening log line read the current fuel and fittings.
 The still turns oil into fuel and the forge makes iron fittings. The
 viewer supplies these labels without changing saved actions or notices.
@@ -1509,52 +1499,17 @@ crew passes the lift from tinytoaster at 120 to quietkoala at 6594
 `crowded` shows twenty with five full-length names. For a paired run,
 make a portable copy of the reference build in `captures/mine-before`
 and run the capture with `--before` first. The second run compares snapshot
-hashes. The band keeps its height at 1920 and may grow by up to three
-pixels per row at 1280.
-
-With more than ten citizens, the gap between columns three and four
-leaves the mine road clear at Orchard Lock, Calder Works (7044) and
-Sun Steps (10323). Compare the first
-carrier at ticks 147, 172 and 194 in the fifteen-person run with the
-last at 300, 329 and 341 in the twenty-person run. The files are named
-`dist/lift-mine-{count}-{tick}-{width}.jpg`. Check the load on the
-return as well as the locator above the derrick. At 1830 the gap stays
-open while the first citizens board. The Following pin clears
-the rows under its name.
+hashes. Check the mine loads at 183, 329, 7044 and 10323.
 
 Run `press-view.cjs` for the winter press. Make the portable reference
 copy in `captures/winter-band-before` and run with `--before` first.
-The comparison requires reference heights and snapshot hashes for every frame.
-Check that the five long names in `five-long` leave the press worker above
-the wash at 5245 and on the return at 5272.
-The files are `dist/press-{crew}-{tick}-{width}.jpg`. From six citizens
-up, the band leaves the road between columns two and three clear through
-boarding. Compare the five- and ten-person crews at ticks 6057 and 7092.
-At 5742, compare crew 20 with `long` (five 25-character logins). Follow
-joshyboy88 at 5748. Check the last oil loads at 5904 and 5929 and the
-glass carrier at the tow bend in `long` at 5815. At Pale Mere (20, 8743)
-the opening also clears the otter fight east of the road.
-
-For Pale Mere, make the portable reference from the parent of the
-spacing change in `captures/mere-before`. Run `press-view.cjs --mere --before`
-and then `press-view.cjs --mere`. The reference at tick 8743 should show
-the narrow gap between names. The current layout leaves at least 20 px
-at 1920 and 13 px at 1280 between each eastern column’s lettering or
-progress line and the next seat. The columns stay fixed through boarding.
-A wrapped name can add one line at 1920. At 1280 the height allowance
-is three pixels per row. Check the 1280 frames for breaks in ordinary
-logins, especially seat 19 at 8743. Only the 25-character test names
-need two lines. Leave 5 px between a seat number and the first letter,
-and 2 px from a progress rule to the next row’s line box.
-
+Check the snapshot hashes and compare worker positions with the replay.
+Follow joshyboy88 at 5748. Check the loaded return at 5904 and 5929.
+For Pale Mere use `captures/mere-before` and add `--mere` to both commands.
 Compare `dist/mere-{crew}-{tick}-{width}.jpg` at the turn into the hunt
 (20 at 8666 and 8674, long at 8519 and 8527), first loaded return
 (8765 and 8587) and boarding (9210–9211 and 9081–9082). Six and ten
-citizens make the return without an otter party. The last column of
-measurements before the heights gives clearance from the wash in pixels,
-including the outer fade. The control crops isolate the band over a
-fixed background at Orchard Lock, in the Basin, on deck and at both
-Rimewater stops. Check the full shelf frame at 11927 for the dredger.
+citizens make the return without an otter party. Check the full shelf frame at 11927 for the dredger.
 
 The still and forge show how much raw material the next batch needs.
 Idle hands take complete batches in crew order. A full store takes priority

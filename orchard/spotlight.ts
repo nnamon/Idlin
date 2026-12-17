@@ -30,7 +30,7 @@ function compare(a: Call, b: Call) {
 // Reassign only calls made this tick. Older calls keep their place even
 // when the same account sends another order while waiting.
 export function call(town: Town, name: string) {
-  if (town.crew.length <= 20 || !town.crew.some((m) => m.name === name)) return false;
+  if (!town.crew.some((m) => m.name === name)) return false;
   town.calls ??= [];
   const calls = town.calls;
   if (calls.some((c) => c.name === name)) return true;
@@ -88,6 +88,7 @@ export function note(town: Town, name: string, reason: "rare" | "jewel" | "fitti
 export function advance(town: Town, condition: (index: number) => Reason | undefined) {
   if (town.calls) town.calls = town.calls.filter((c) => town.tick < c.start + callTicks);
   if (town.calls?.length) reserve(town);
+  if (town.crew.length <= 20) return;
   // Arrivals can board between samples. Include them before the next save.
   if (town.rotation && town.rotation.length < town.crew.length)
     town.rotation.push(...town.crew.slice(town.rotation.length).map((m) => m.name));
@@ -185,7 +186,7 @@ export function validate(town: Town, frame = false) {
   for (const list of [town.calls, town.highlights, town.news]) {
     if (list === undefined) continue;
     if (
-      town.crew.length <= 20 ||
+      (town.crew.length <= 20 && list !== town.calls) ||
       !Array.isArray(list) ||
       list.length > names.size ||
       list.some(

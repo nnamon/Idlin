@@ -55,7 +55,7 @@ function inspect() {
     if (!combatBounds.some((bar) => bar.h === 7 && Math.hypot(bar.x - x, bar.y - y) < 1))
       throw Error("Drake health bar separated from pose");
   }
-  const boxes = ["follow", "crew-band", "log", "pin"].map((id) => get(id).getBoundingClientRect());
+  const boxes = ["follow", "log", "pin"].map((id) => get(id).getBoundingClientRect());
   for (const [i, a] of boxes.entries()) {
     if (a.left < 0 || a.top < 0 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1)
       throw Error("outside HUD");
@@ -63,7 +63,7 @@ function inspect() {
       if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
         throw Error("HUD overlap");
   }
-  const pin = boxes[3];
+  const pin = boxes[2];
   for (const el of document.querySelectorAll(
     "#finder,.where,.party,#locators span:not([hidden])",
   )) {
@@ -78,9 +78,8 @@ function inspect() {
     )
       throw Error("pin collision with " + el.textContent);
   }
-  const row = get("crew-band").firstElementChild;
+  const row = get("danger");
   for (const [el, parent] of [
-    [row.lastElementChild, row],
     [get("haul"), get("follow")],
     [get("activity"), get("follow")],
   ]) {
@@ -111,7 +110,7 @@ function inspect() {
     pin: [pin.left, pin.top, pin.width, pin.height].map(Math.round),
     activity: get("activity").textContent,
     haul: get("haul").textContent,
-    job: row.lastElementChild.textContent,
+
     danger: get("danger").textContent,
     wash: getComputedStyle(get("reed")).getPropertyValue("--alpha").trim(),
   };
@@ -265,7 +264,6 @@ async function run() {
             assert.ok(a.equals(b), "Following card differs in replay for " + label);
           }
           if (["early", "fault", "tactic"].includes(label)) {
-            assert.equal(live.job, activity);
             assert.equal(live.life, 3);
             const passive = await Promise.all(
               pages.map(async (page) => {
@@ -277,7 +275,7 @@ async function run() {
               }),
             );
             assert.deepEqual(passive[0], passive[1]);
-            assert.equal(passive[0].job, live.job);
+
             await shot(label + "-passive");
             if (label === "early") {
               assert.ok(Math.abs(live.pin[0] + live.pin[2] / 2 - width / 2) < 2);

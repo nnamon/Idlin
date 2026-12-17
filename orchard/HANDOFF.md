@@ -283,22 +283,12 @@ The lower winches extend the existing pipes only as their seats fill.
 A busy bench shortens the gaps between fittings so the last hand can
 return before unloading. The job itself lasts 40 ticks.
 
-Above 20 citizens, schema 4 and the stream carry public call times,
-pending news and three highlights. Calls use permanent citizen keys.
-The owner sorts simultaneous calls by key and gives each of four places
-60 ticks. Repeated calls share the existing place. The simulation samples
-danger and combat every ten ticks. The owner saves the order of citizen
-keys and a slot on each highlight and visible call. A call keeps its row
-when a new turn starts. Earlier saves start in crew order.
-When several people share a rank, the next opening goes to the first
-eligible key in the queue. A finished turn moves to the back.
-
-Ordinary work fills spare rows. One such turn can start every 20 ticks
-and lasts up to 60 ticks. A call or event can interrupt it at the next
-sample. A turn cut short before 20 ticks keeps its place in the queue.
-Follow and pointer positions stay out of the save. See spotlight-test.cjs
-for the queue and restart checks. The new fields change checkpoint hashes
-above 20 citizens only.
+The owner sorts simultaneous `!where` calls by permanent key. Four can
+appear at once, each for 60 ticks. Repeated calls share the same turn.
+Only an explicit call adds a public label. Hover and Follow are local.
+Above 20 citizens the simulation also saves the activity rotation, news
+and highlights. These records do not add labels to the playfield.
+See `spotlight-test.cjs` for queue and restart checks.
 
 The simulation adds main-deck ranks of 20 with one fitting station per
 five seats. Extra winches fill gaps along the foredeck and upper rails.
@@ -781,22 +771,10 @@ shows whether it helps. Read contact history from the target. A delayed
 frame can contain several hits and drops.
 
 The broadcast loads `band.js` before `view.js`. Standalone play shares
-the route calculation and leaves the crew band empty. The band uses the
-crew index, never the order of the depth-sorted figures. Keep the display
-label separate from that index. Each marker starts above the projected
-head. It searches nearby gaps between bodies, HUD panels and other markers.
-Each seat through 20 fits on one line. Hover the icon for the activity
-or the name for the full login and activity. Long names use an ellipsis. Departure warns when the remaining
-time is at most the return trip at the citizen’s current carrying pace.
-The gap in the Basin layout keeps the Opal fight visible at 1×.
-On landing and boarding, `band.js` chooses a gap from the work road.
-Above ten citizens the mine sits between columns three and four. Above
-five the winter press sits between two and three. Pale Mere needs more
-room on the east side of the press for the otter fight. The positions
-depend on the road and roster, so a pickup or a change of task leaves
-the columns in place. Check both routes with `lift-view.cjs` and
-`press-view.cjs` at the ticks in the catalogue. Changing the camera,
-hull or roster limit requires a fresh layout check.
+the route calculation. Place the requested name above the projected head
+and search nearby gaps between figures and panels. The Follow card
+shows wounds. On the playfield only the name appears. Run
+`quiet-view.cjs` for hover, calls, expiry, Follow and replay at both widths.
 
 Run `node orchard/band-test.cjs` in the capture service after the build.
 It feeds owner snapshots through the viewer twice. Compare ticks 735,
@@ -893,7 +871,7 @@ The two 20 fps WebP sheets have eight columns and eight rows of
 640 × 320 frames, with contact at frame 28 counting from zero.
 
 The five pips show life left. The notch marks the safety limit.
-The Following card and crew band read the last recovery when a wounded
+The Following card reads the last recovery when a wounded
 scout turns back. A new destination or cargo takes precedence. The drake
 warning overrides both while the scout is in reach. Run `retreat-view.cjs`
 in the capture service to compare the portable broadcast and read-only
