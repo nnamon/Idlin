@@ -1,6 +1,7 @@
 import type { createDeck, Walker } from "./deck.ts";
 import { award } from "./progression.ts";
 import { type Point, position, type Route, route } from "./routes.ts";
+import { available } from "./shifts.ts";
 
 type Worker = Walker & {
   name: string;
@@ -122,7 +123,9 @@ export function createFreight(
     const drum = !governor && town.winchDrum === "stored";
     const retrofit = governor || drum;
     if (!retrofit && (town.counterweight || !town.iron)) return;
-    const free = town.crew.filter((member) => !member.settingTrip && berth(member)[1] > 380);
+    const free = town.crew.filter(
+      (member) => available(town, member, "freight") && berth(member)[1] > 380,
+    );
     function nearest(left: number) {
       return free
         .sort(
@@ -143,15 +146,7 @@ export function createFreight(
       .filter(
         (member) =>
           member.preference <= 0 &&
-          !member.booking &&
-          !member.embroidery &&
-          !member.garden &&
-          member !== job.driver &&
-          member !== job.porter &&
-          member !== town.kiln?.maker &&
-          member !== town.hawk?.keeper &&
-          member !== town.commission?.maker &&
-          member !== town.commission?.client &&
+          available(town, member, "anvil") &&
           berth(member)[1] > 380 &&
           approach(member).length <= start * 4,
       )

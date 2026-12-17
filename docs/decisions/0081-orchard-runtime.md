@@ -64,6 +64,15 @@ the store before they arrive. Keep those bindings for old saves. If a
 role ever offers a choice, save the selected ID at payment before adding
 the second recipe.
 
+[Workshop shifts](../../orchard/shifts.ts) are booked at departure. Benches
+take their clients first, followed by freight, the kiln, mews, garden,
+glass loans, looms and the anvil. Each step reads the earlier bookings.
+Later jobs may still name last crossing's workers. Both people in a glass
+loan must attend. A garment client can work elsewhere while the weaver
+sews. A lone smith can weave a paid order when the forge has no work.
+Bottling uses an existing garden shift. On reload the saved jobs keep
+their workers and clients without running the booking pass again.
+
 [Glass casting](../../orchard/kiln.ts) stores a job directly in the world
 record. `glass-v1` fixes the five walks, travel ticks, two oil and one iron
 for one glass. The maker is a permanent citizen key. The berth checks

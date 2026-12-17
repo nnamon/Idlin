@@ -1,4 +1,4 @@
-const { content, loot, progression, recipes, tactics, programs } = orchardRules;
+const { shifts, content, loot, progression, recipes, tactics, programs } = orchardRules;
 const { route, position, distance, advanceRoute, createRoutes } = orchardRules.routes;
 const {
   fixedPaths,
@@ -884,7 +884,7 @@ const { assignFreight, staffAnvil, restoreFreight } = createFreight(layout, jour
 ]);
 function gardenShift(town, member) {
   const [home, level] = berth(member);
-  return level < 300 && home < 250 && !member.booking && member !== town.kiln?.maker;
+  return level < 300 && home < 250 && shifts.available(town, member, "garden");
 }
 function bookGarden(town) {
   town.balm = [];
@@ -899,23 +899,7 @@ function bookGarden(town) {
 function pressTime(town, member) {
   return town.travel - (berth(member)[0] < 200 ? 73 : 171);
 }
-function canBottle(town, member) {
-  return (
-    town.phase === "travel" &&
-    !town.expedition &&
-    member.garden &&
-    ![
-      town.commission?.client,
-      town.commission?.maker,
-      town.hawk?.keeper,
-      town.freight?.porter,
-      town.freight?.driver,
-      town.freight?.smith,
-      town.kiln?.maker,
-    ].includes(member) &&
-    !member.booking
-  );
-}
+const { canBottle } = shifts;
 function pressFruit(town, member, work) {
   const home = berth(member),
     west = home[0] < 200,
@@ -1200,10 +1184,7 @@ function postalWork(town, member) {
 function bookMews(town) {
   const free = town.crew.filter(
     (member) =>
-      !member.booking &&
-      member !== town.kiln?.maker &&
-      berth(member)[1] < 310 &&
-      berth(member)[0] >= 250,
+      shifts.available(town, member, "mews") && berth(member)[1] < 310 && berth(member)[0] >= 250,
   );
   free.sort((first, second) => (first.flights || 0) - (second.flights || 0));
   const keeper = free[0];
@@ -1290,26 +1271,11 @@ function bankGlass(town, member, amount) {
 }
 function dressCourt(town) {
   town.colours ??= Array(6).fill(null);
-  const busy = [
-    town.freight?.driver,
-    town.freight?.porter,
-    town.kiln?.maker,
-    town.hawk?.keeper,
-    town.commission?.maker,
-    town.commission?.client,
-  ];
   const orders = town.crew
     .filter((member) => member.loomOrder && !member.loomOrder.maker)
     .sort((a, b) => a.loomOrder.at - b.loomOrder.at || a.index - b.index);
-  // The sole berth is normally the smith's. An idle forge can spare its
-  // hand for a commission once their own fittings are finished.
-  const soloWeaver = town.crew.length === 1 && orders.length && (!town.iron || town.parts >= 3);
-  const hands = town.crew.filter(
-    (member) =>
-      !busy.includes(member) &&
-      !member.booking &&
-      !member.garden &&
-      (soloWeaver || !tradeAt(member)),
+  const hands = town.crew.filter((member) =>
+    shifts.loomHand(town, member, orders.length, tradeAt(member)),
   );
   for (const member of town.crew) member.embroidery = null;
   for (const side of [-1, 1]) {
@@ -2501,13 +2467,15 @@ function advanceTown(town, arrivals) {
       member.face = 1;
       member.action = "Aboard";
     }
-    bookShops(town);
-    assignFreight(town);
-    planKiln(town);
-    bookMews(town);
-    bookGarden(town);
-    bookCommission(town);
-    dressCourt(town);
-    staffAnvil(town);
+    shifts.book(town, {
+      bookShops,
+      assignFreight,
+      planKiln,
+      bookMews,
+      bookGarden,
+      bookCommission,
+      dressCourt,
+      staffAnvil,
+    });
   }
 }

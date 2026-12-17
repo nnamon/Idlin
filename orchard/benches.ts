@@ -1,6 +1,7 @@
 import type { createDeck, Seat } from "./deck.ts";
 import { fitted } from "./kiln.ts";
 import { position, type Route, route } from "./routes.ts";
+import { available } from "./shifts.ts";
 
 type Booking = { index: number; path: Route; face: number; begin: number };
 type Commission = { maker: Client; client: Client; begin: number; paths: Route[] };
@@ -186,14 +187,7 @@ export function createBenches(
   }
 
   function bookCommission(town: Town) {
-    const free = town.crew.filter(
-      (m) =>
-        berth(m)[1] > 310 &&
-        !m.booking &&
-        m !== town.kiln?.maker &&
-        m !== town.freight?.porter &&
-        m !== town.freight?.driver,
-    );
+    const free = town.crew.filter((m) => berth(m)[1] > 310 && available(town, m, "loan"));
     const maker = free.find((m) => m.lend && m.stash > 0 && fitted(m) === 3 && !m.client);
     const client = free.find((m) => m.requestFit && !m.stash && !fitted(m) && !m.creditor);
     const queue = town.crew.flatMap((m) => (m.booking?.index === 3 ? [m.booking] : []));

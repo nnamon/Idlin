@@ -1,5 +1,6 @@
 import type { createDeck, Seat } from "./deck.ts";
 import { position, route } from "./routes.ts";
+import { available } from "./shifts.ts";
 
 const glass = { id: "glass-v1", oil: 2, iron: 1, output: 1 } as const;
 type Maker = Seat & {
@@ -97,9 +98,7 @@ export function createKiln(deck: Deck, journeyTicks: number) {
       (member) =>
         member.preference < 0 &&
         !member.reserved &&
-        !member.booking &&
-        member !== town.freight?.driver &&
-        member !== town.freight?.porter &&
+        available(town, member, "kiln") &&
         fitted(member) < 3,
     );
     makers.sort((first, second) => (first.castings || 0) - (second.castings || 0));
