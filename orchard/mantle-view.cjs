@@ -129,6 +129,20 @@ function samples(load, court, jewel, make, glass) {
 
     return groups;
   }
+  if (process.argv.includes("--aim")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "joshyboy88");
+    trip.advance(35000);
+    for (const who of ["SirNapsAlot", "joshyboy88"]) {
+      trip.order("else hunt snare", who);
+      trip.order("else style bow", who);
+    }
+    trip.shot(35801, "archer", "skills", /Bow \+4 in Snare at 30/);
+    trip.shot(35816, "aimed", ["−19"]);
+    trip.restart();
+    trip.shot(35830, "aim-kill", ["Kill −7"]);
+    trip.shot(35834, "archer-ready", "skills", /Hunting 30.*Bow \+4 in Snare(?! at)/s);
+    return groups;
+  }
   if (process.argv.includes("--snare")) {
     const who = "xXxKittyKatxXx";
     const group = require("./crew.cjs").readCrew().names;
@@ -442,6 +456,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "aim",
       "rattle",
       "reforge",
       "dash",

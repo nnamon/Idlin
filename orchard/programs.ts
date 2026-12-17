@@ -3,6 +3,8 @@ import { compileTactics } from "../packages/sim/src/tactics.ts";
 import { MEMORY_SLOTS, type Program, runDecision } from "../packages/sim/src/vm.ts";
 import { sites } from "./destinations.ts";
 import {
+  aimDamage,
+  aimLevel,
   braceLevel,
   braceTicks,
   dashBonus,
@@ -205,7 +207,11 @@ export function help(c: string) {
           snareLevel +
           " spends 1 glass to delay a charge " +
           snareTicks / 10 +
-          " s."
+          " s. Hunting " +
+          aimLevel +
+          ": Bow +" +
+          aimDamage +
+          " during Snare."
         : c === "lift"
           ? " At Engineering " +
             braceLevel +

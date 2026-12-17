@@ -111,6 +111,56 @@ function check(rules) {
   );
   assert.equal(pack().rootUntil, 7482);
   reload();
+
+  const { aimedShot } = rules.progression;
+  const archer = volunteer(XP_TABLE[30]);
+  const trap = { snare: 0, entry: 90, rootUntil: 160 };
+  assert.equal(aimedShot(volunteer(XP_TABLE[30] - 1), "Bow", trap, 91), 0);
+  for (const style of ["Sword", "Musket", "Briar", undefined])
+    assert.equal(aimedShot(archer, style, trap, 91), 0);
+  assert.equal(aimedShot(archer, "Bow", { entry: 90 }, 91), 0);
+  for (const tick of [90, 91, 120, 121])
+    assert.equal(aimedShot(archer, "Bow", trap, tick), tick > 90 && tick <= 120 ? 4 : 0);
+  assert.match(p.help("hunt").help, /Hunting 30.*Bow \+4/);
+  t = r.valley(names, true);
+  t.voyage = true;
+  advance(35000);
+  for (const name of ["SirNapsAlot", "joshyboy88"]) {
+    const hunter = t.crew.find((m) => m.name === name);
+    assert(p.edit(hunter, "else hunt snare"));
+    assert(p.edit(hunter, "else style bow"));
+  }
+  const control = createRuntime({
+    ...rules,
+    progression: { ...rules.progression, aimedShot: () => 0 },
+  });
+  const baseline = control.unpackWorld(r.packWorld(t), names);
+  while (baseline.tick < 35844 && !baseline.packs[0].spent) control.stepVoyage(baseline);
+  assert.equal(baseline.tick, 35844);
+  assert(baseline.packs[0].spent);
+  advance(35801);
+  const archerLevel = () =>
+    rules.progression.huntingLevel(t.crew.find((m) => m.name === "joshyboy88"));
+  assert.equal(archerLevel(), 26);
+  advance(35802);
+  assert.equal(archerLevel(), 30);
+  assert.equal(t.crew[pack().snare].name, "SirNapsAlot");
+  reload();
+  advance(35816);
+  assert.deepEqual(
+    pack()
+      .contacts.slice(-2)
+      .map((hit) => hit.damage),
+    [17, 19],
+  );
+  assert.equal(pack().health, 18);
+  reload();
+  advance(35830);
+  assert(pack().spent);
+  assert.deepEqual(
+    pack().contacts.find((hit) => hit.at === 35830 && hit.finish),
+    { at: 35830, name: "joshyboy88", damage: 7, finish: true },
+  );
   return finish;
 }
 const bundled = Function(

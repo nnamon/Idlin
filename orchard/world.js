@@ -695,7 +695,7 @@ function hunt(town, pack, place) {
       town.tick,
       huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
-    pack.health -= strike.damage;
+    pack.health -= strike.damage + progression.aimedShot(member, impact?.style, pack, town.tick);
     const removed = beforeHit - Math.max(0, pack.health);
     const contact = orchardRules.combat.impact(
       pack,

@@ -73,6 +73,23 @@ export function liftDuration(operator: Citizen, solo: boolean, glass: number) {
 
 export const snareLevel = 20;
 export const snareTicks = 30;
+export const aimLevel = 30;
+export const aimDamage = 4;
+export function aimedShot(
+  archer: Citizen,
+  style: string | undefined,
+  pack: { snare?: number; entry?: number },
+  tick: number,
+) {
+  return style === "Bow" &&
+    pack.snare != null &&
+    pack.entry != null &&
+    tick > pack.entry &&
+    tick <= pack.entry + snareTicks &&
+    huntingLevel(archer) >= aimLevel
+    ? aimDamage
+    : 0;
+}
 export const guardXP = 4500;
 export const riskXP = 1200;
 const ranks = [10, 20, 30, 40, 50, 60, 70, 80, 90, 93, 96, 99];
@@ -130,7 +147,15 @@ export function ledger(member: Citizen) {
     return [
       trades[trade] + " " + level,
       next,
-      bonus ? effect : "Level 10 · " + effect,
+      !bonus
+        ? "Level 10 · " + effect
+        : trade === "hunting" && level >= snareLevel
+          ? effect +
+            " · Bow +" +
+            aimDamage +
+            " in Snare" +
+            (level < aimLevel ? " at " + aimLevel : "")
+          : effect,
       ability,
       command,
     ];

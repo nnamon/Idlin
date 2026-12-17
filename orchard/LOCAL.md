@@ -354,6 +354,9 @@ plan runs.
   If you’re below 20 or someone else got there first, the next rule
   gets a turn. Snare only works on trails. Look below Find citizen
   for the hunter’s name, glass spent and seconds left.
+  At Hunting 30 your Bow hits deal 4 extra damage during those three
+  seconds, even if another hunter set the snare. The arrow must land
+  before the timer runs out. Briar cannot extend the bonus.
 - Friends counts others in the fight before anyone changes direction.
   Load is cargo before the first kill pays out. Ticks run at ten per
   second. Held counts fitted glass even in a stored kit, and fur is the mantle material rank.
