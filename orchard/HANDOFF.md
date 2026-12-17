@@ -628,6 +628,11 @@ Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
 for the paired heron hunt and `broadcast-test.cjs --chat-events` for
 a custom condition that survives a rename.
 
+At level 10 and above The Rattle uses rarity draws 100–199 after
+The Blot’s 0–99. The current charge target and fighting party decide
+the extra chance at rare loot. Run `rattle-test.cjs` and
+`mantle-view.cjs --rattle` for the trade of #123 and Demo13’s bow #135.
+
 The Loot card and chat both call `loot.reforging`. The owner checks the
 current material balance when the order arrives. See `reforge-test.cjs`
 and `mantle-view.cjs --reforge` for pixel_pete’s first coat at Calder.

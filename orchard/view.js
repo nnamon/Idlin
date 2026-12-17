@@ -2776,7 +2776,15 @@ function draw() {
                                 : selected.load
                                   ? selected.load + " carried"
                                   : ""));
-    const detail = selected.dash ? "Dash −1 glass · +" + progression.dashBonus + "%" : context;
+    const luring =
+      selected.fighting &&
+      town.packs[selected.role - 5]?.target === selected &&
+      loot.rattles(selected);
+    const detail = selected.dash
+      ? "Dash −1 glass · +" + progression.dashBonus + "%"
+      : luring && !selected.stun
+        ? "Rattle · Drawing attacks"
+        : context;
     update("haul", detail);
     get("haul").hidden = !detail;
     follow.style.setProperty("--route", routeProgress * 100 + "%");
@@ -3405,6 +3413,8 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "rattle")
+    note("Draw trail charges. Finish as the target for a second rare roll for everyone fighting.");
   if (piece.item.unique === "blot")
     note("Sword · Kill the first trail rank to halve the next rank’s health.");
   if (preview.inactive) note("Off-style");

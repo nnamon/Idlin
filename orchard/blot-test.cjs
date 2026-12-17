@@ -13,7 +13,8 @@ function check(rules) {
       const sample = { journeys: level - 1 };
       assert(loot.drop(sample, member));
       const item = member.loot[0].item;
-      assert.equal(item.rarity, level === 10 && identity !== 32708 ? "unique" : "rare");
+      assert.equal(item.rarity, level === 10 ? "unique" : "rare");
+      if (level === 10) assert.equal(item.unique, identity === 32708 ? "rattle" : "blot");
       assert.equal(sample.nextRoll, 2);
     }
   }

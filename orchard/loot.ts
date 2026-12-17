@@ -211,9 +211,21 @@ export function restoreMantles(town: Town & { expedition?: { crew: Scout[] } }) 
     }
   }
 }
-const blotLevel = 10;
+const uniqueLevel = 10;
+const fortuneLine = new Set(["fortune"]);
+export function rattles(member: Member) {
+  return (
+    member.loot?.some(
+      (p) => p.state === "worn" && p.item.rarity === "unique" && p.item.unique === "rattle",
+    ) ?? false
+  );
+}
 function huntItem(item: Item) {
-  if (item.rarity === "unique" && (item.unique !== "blot" || item.level < blotLevel)) return false;
+  if (item.rarity === "unique") {
+    if (item.level < uniqueLevel) return false;
+    if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
+    if (item.unique !== "blot") return false;
+  }
   const base = baseOf(item.base)!;
   if (base.slot === "weapon")
     return (
@@ -365,49 +377,62 @@ export function validate(town: Town, frame = false) {
   if (!frame && town.nextRoll === undefined && expected > 1) town.nextRoll = expected;
 }
 
-export function drop(town: Town, member: Member) {
+export function drop(town: Town, member: Member, rattled = false) {
   member.loot ??= [];
   const pieces = member.loot;
   if (load(pieces) >= capacity) return;
   const id = town.nextLoot ?? 1;
   const rollNumber = town.nextRoll ?? 1;
-  const rng = createRng(member.identity ^ Math.imul(rollNumber, 0x9e3779b9));
+  const seed = member.identity ^ Math.imul(rollNumber, 0x9e3779b9);
+  const rng = createRng(seed);
   const slot = slots[nextInt(rng, slots.length)]!;
   const fortune =
     worn(member)
       .flatMap((p) => p.item.lines)
       .find((r) => r.line === "fortune")?.value ?? 0;
   const rarity = nextInt(rng, 10000);
-  const rare = rarity < 25 * (100 + fortune);
+  const threshold = 25 * (100 + fortune);
+  // The party bonus cannot change a unique, weapon family or subsequent roll.
+  const rare = rarity < threshold || (rattled && nextInt(createRng(~seed), 10000) < threshold);
   const level = Math.min(MAX_ITEM_LEVEL, 1 + town.journeys);
   // Half the weapon rolls favour the current style. The other half
   // draw from all four families, including pieces to trade.
-  const blot = level >= blotLevel && rarity < 100;
+  const blot = level >= uniqueLevel && rarity < 100;
+  const rattle = level >= uniqueLevel && rarity >= 100 && rarity < 200;
   const roll = !blot && slot === "weapon" ? nextInt(rng, 8) : 0;
   const family =
     roll < 4
       ? (families.find((f) => styles[f] === styleOf(member)) ?? "blade")
       : families[roll - 4]!;
-  const base = blot
-    ? familyBase("blade", level)
-    : slot === "weapon"
-      ? familyBase(family, level)
-      : baseOf(slot)!;
-  const item: Item = blot
-    ? {
-        base: base.id,
-        level,
-        rarity: "unique",
-        unique: "blot",
-        lines: rollItem(rng, base, level, "magic", attackLines).lines.slice(0, 1),
-      }
-    : rollItem(
-        rng,
-        base,
-        level,
-        rare ? "rare" : "magic",
-        slot === "weapon" ? attackLines : allowed,
-      );
+  const base = rattle
+    ? baseOf("charm")!
+    : blot
+      ? familyBase("blade", level)
+      : slot === "weapon"
+        ? familyBase(family, level)
+        : baseOf(slot)!;
+  const item: Item =
+    blot || rattle
+      ? {
+          base: base.id,
+          level,
+          rarity: "unique",
+          unique: rattle ? "rattle" : "blot",
+          lines: rollItem(
+            rng,
+            base,
+            level,
+            "magic",
+            rattle ? fortuneLine : attackLines,
+          ).lines.slice(0, 1),
+        }
+      : rollItem(
+          rng,
+          base,
+          level,
+          rare ? "rare" : "magic",
+          slot === "weapon" ? attackLines : allowed,
+        );
   pieces.push({ id, item, state: "carried" });
   town.nextLoot = id + 1;
   town.nextRoll = rollNumber + 1;

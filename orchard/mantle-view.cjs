@@ -163,6 +163,35 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(7635, "snared-finish", ["Kill −4"]);
     return groups;
   }
+  if (process.argv.includes("--rattle")) {
+    const seed = run(28, "Demo7");
+    seed.shot(20616, "rattle-drop", 123, /The Rattle.*carried/is);
+    seed.advance(21220);
+    seed.order("give 123 Demo20");
+    seed.order("accept 123", "Demo20");
+    seed.order("else job third");
+    seed.order("else hunt stay");
+    for (const wear of [false, true]) {
+      const trip = run(28, "Demo20", seed.save());
+      if (wear) trip.order("wear 123");
+      trip.advance(22145);
+      trip.restart();
+      trip.shot(
+        22150,
+        wear ? "rattle-target" : "rattle-stored",
+        123,
+        wear ? /worn.*Draw trail charges/is : /stored/i,
+      );
+      trip.shot(
+        22159,
+        wear ? "rattle-rare" : "rattle-magic",
+        135,
+        wear ? /rare/i : /magic/i,
+        "Demo13",
+      );
+    }
+    return groups;
+  }
   if (process.argv.includes("--blot")) {
     require("./blot-view.cjs")(run, r);
     return groups;
@@ -361,6 +390,7 @@ async function inspect({ who, item, stage }) {
   if (
     stage === "forge-menu" ||
     item === "skills" ||
+    stage.startsWith("rattle-") ||
     stage.startsWith("blot-") ||
     stage.startsWith("reserve-") ||
     stage.startsWith("recipe-")
@@ -378,6 +408,15 @@ async function inspect({ who, item, stage }) {
     )
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
+  }
+  if (["rattle-target", "rattle-stored"].includes(stage)) {
+    const target = stage === "rattle-target";
+    if (
+      town.packs[2].target.name !== (target ? "Demo20" : "Demo7") ||
+      (dangerFor(town, selected, false) === "Targeted") !== target ||
+      get("haul").textContent.includes("Rattle") !== target
+    )
+      throw Error("Wrong target " + stage);
   }
   const layer = outfits.get(selected).layer;
   const copy = document.createElement("canvas");
@@ -403,6 +442,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "rattle",
       "reforge",
       "dash",
       "brace",
@@ -604,6 +644,7 @@ async function run() {
               process.argv.includes("--temper") ||
               prefix === "blot" ||
               prefix === "snare" ||
+              prefix === "rattle" ||
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "brace"

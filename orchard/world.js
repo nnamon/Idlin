@@ -612,12 +612,14 @@ function hunt(town, pack, place) {
   const mantle = place === 2 && pack.rank;
   const recovering = town.tick - pack.broken < 31;
   if (!pack.charge && !recovering) {
-    pack.target = tactics.target(
-      !!lynx,
-      pack.health,
-      hunters,
-      (member) => basinStyles[huntStyle(member)]?.range ?? 0,
-    );
+    pack.target =
+      hunters.find(loot.rattles) ??
+      tactics.target(
+        !!lynx,
+        pack.health,
+        hunters,
+        (member) => basinStyles[huntStyle(member)]?.range ?? 0,
+      );
     pack.charge = engine ? engine.windup + 7 - pack.rank * 3 : pack.rank ? 25 : 33;
     if (guard) pack.charge = guard.interval - pack.rank * 3;
   }
@@ -750,9 +752,10 @@ function hunt(town, pack, place) {
     const continuing = pack.rank
       ? null
       : tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0), town.tick);
+    const rattled = pack.rank && hunters.includes(pack.target) && loot.rattles(pack.target);
     for (const companion of hunters) {
       if (pack.rank) {
-        const rare = loot.drop(town, companion);
+        const rare = loot.drop(town, companion, rattled);
         if (rare !== undefined) {
           const id = town.nextLoot - 1;
           orchardRules.combat.award(pack, town.tick, companion.name, id, rare);

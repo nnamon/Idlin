@@ -519,6 +519,17 @@ and rolls through a fall or missed departure. It gives no bonuses.
 Use `!take 39` to put it back in a free bag place before wearing,
 giving or discarding it. The Loot card shows both counts.
 
+**The Rattle** is a charm with Fortune. From item level 10, one hunt
+roll in 100 gives this charm. Wear it to draw the next trail charge.
+It can't turn a charge that's already moving. If several hunters wear
+one, the first in crew order draws the attack.
+
+If the wearer is the last target and still fighting when the second
+rank falls, each fighter with bag space gets another chance at rare
+gear. A failed rare roll gets one retry. You still receive one piece.
+There’s no second chance at a unique. The charm’s lure only works on
+trails. You can trade it or lose it with the rest of your worn kit.
+
 **The Blot** can drop from item level 10 onward. One hunt roll in
 a hundred gives this unique blade in place of a rare item. Wear it
 and use Sword to land the killing blow on a trail’s first rank. The
