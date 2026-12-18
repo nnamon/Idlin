@@ -1500,10 +1500,13 @@ function paintBanks(winter = false, reach = 0) {
         }
         ivy(71, -174, 59, 53);
       });
-    for (let level = 606; level <= 675; level += 6)
-      stroke(1718, level, 1780, level, "#97754f", 1.6);
-    for (const across of [1720, 1735, 1750, 1765, 1780])
-      stroke(across, 604, across, 674, "#41382b", 3);
+    for (const y of [611, 636, 664]) strut(brush, 1716, y, 1782, y - 1, 6, "oak");
+    for (let i = 0; i < 8; i++) {
+      const x = 1719 + i * 8.5;
+      strut(brush, x, 603, x + (i % 3) - 1, 676, i % 7 ? 3 : 6);
+    }
+    strut(brush, 1715, 602, 1783, 602, 8, "oak");
+    for (const x of [1728, 1770]) bearing(brush, x, 603, 6);
   }
   if (winter && reach !== 3)
     for (const [left, base] of [

@@ -171,6 +171,32 @@ function treadShoe(ctx, index) {
   ctx.drawImage(tile, -4.5, -3.8, 9, 7.6);
 }
 
+function glassCage(ctx, level, raised) {
+  const cage = casting(raised ? "spent cage" : "glass cage", (ink, dab, noise) => {
+    ink.scale(1.7, 1.7);
+    const pull = rake(ink, noise);
+    dab("M-32 -13L31 -12L33 12L-32 14Z", "#352b29");
+    for (const y of [-9, -2, 5, 12]) strut(ink, -33, y, 33, y - 1, 8, "oak");
+    for (const x of [-31, -11, 10, 31]) strut(ink, x, -14, x + 1, 14, 4);
+    for (const x of [-21, 0, 21]) {
+      ink.save();
+      ink.translate(x, 0);
+      ink.rotate(noise() * 0.28 - 0.14);
+      pull(-1, -9, 1, 11, 16, "#2d252b");
+      dab("M-6 4L-5 -5L1 -10L5 -6L6 3L2 9L-4 8Z", raised ? "#60553a" : "#245664");
+      pull(-4, 5, -2, -6, 5, raised ? "#a37b42" : "#51afac");
+      pull(1, -7, 4, 2, 4, raised ? "#796b4b" : "#407f87");
+      pull(-5, -3, 1, -8, 3, raised ? "#edba6d" : "#c0f2db");
+      pull(-4, 1, -3, -5, 1.6, raised ? "#e7ae66" : "#f1ffe9");
+      pull(3, 6, 5, 2, 2, raised ? "#856840" : "#79c9bf");
+      ink.restore();
+    }
+    strut(ink, -34, 11, 34, 11, 4);
+    pull(-32, 14, 30, 14, 2, "#302731");
+  });
+  ctx.drawImage(cage, 1749 - 64 / 1.7, level - 12 - 64 / 1.7, 128 / 1.7, 128 / 1.7);
+}
+
 // At Sun Steps the hull overhangs the east edge of the pit.
 function facePit(ctx, region) {
   if (region === 4) {

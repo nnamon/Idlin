@@ -538,16 +538,8 @@ function gateWater(
     return;
   }
   const level = 683 - lift * 49 - flow * 21;
-  for (const across of [1728, 1770]) line(across, 604, across, level, "#dab577", 1.5);
-  for (let slat = 0; slat < 6; slat++) {
-    line(1717, level - slat * 5, 1781, level - slat * 5, "#483527", 5);
-    line(1717, level - slat * 5 - 1, 1781, level - slat * 5 - 1, "#a27747", 2);
-  }
-  for (const across of [1728, 1749, 1770]) {
-    ellipse(across, level - 12, 6, 9, "#193439");
-    ellipse(across, level - 12, 4, 7, lift < 1 ? "#52afaf" : "#7d7848");
-    ellipse(across - 1, level - 15, 2, 3, lift < 1 ? "#e2ffff" : "#e2ad61");
-  }
+  for (const x of [1728, 1770]) strut(pen, x, 604, x, level, 3);
+  glassCage(pen, level, lift >= 1);
   if (flow)
     for (let drop = 0; drop < 170; drop++) {
       const part = (clock * 0.079 + drop * 0.617) % 1,
@@ -571,21 +563,16 @@ function gateWater(
     const [left, base] = shorePoint(member, member.road.length);
     const scale = (0.7 + base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.7 * 1.08;
     const phase = (((member.turns || 0) + (member.winding ? clock - town.tick - 1 : 0)) % 18) / 18;
-    line(left + 16 * scale, base - 50 * scale, 1728, 604, "#49382a", 1.8);
+    const x = left + 16 * scale,
+      y = base - 50 * scale;
+    winchLine(pen, x, y, (1728 + x) / 2, (604 + y) / 2 + 3, 1728, 604);
     pen.save();
     pen.translate(left, base);
     pen.scale(scale, scale);
-    line(16, 0, 16, -50, "#553923", 6);
-    line(17, 0, 17, -50, "#d6a960", 2);
-    pen.translate(16, -50);
-    pen.rotate((Math.floor(phase * 32) * Math.PI) / 16);
-    ellipse(0, 0, 11, 11, "#342a24");
-    ellipse(0, 0, 9, 9, "#b38c4e");
-    ellipse(0, 0, 7, 7, "#25413c");
-    for (let spoke = 0; spoke < 6; spoke++) {
-      pen.rotate(Math.PI / 3);
-      line(0, 0, 8, 0, "#dba35b", 1.6);
-    }
+    strut(pen, 16, 0, 16, -50, 8, "oak");
+    strut(pen, 8, 0, 24, 0, 5);
+    strut(pen, 10, -35, 22, -35, 4);
+    bearing(pen, 16, -50, 12, phase * Math.PI * 2, 6);
     pen.restore();
   }
 }
