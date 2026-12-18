@@ -350,24 +350,24 @@ function drawLift(clock, amount) {
       anchor = left - side * 14,
       guide = left + side * 14,
       weight = 515 + lift * 39;
-    line(anchor, 506, anchor, base, "#18242d", 2.7);
-    line(anchor - 1, 506, anchor - 1, base, "#a28b62", 0.8);
-    line(guide, 506, guide, weight, "#202630", 2.6);
-    line(guide, weight, guide, weight + 13, "#19242b", 10);
-    for (const rim of [0, 4, 10, 13])
-      line(
-        guide - 5,
-        weight + rim,
-        guide + 5,
-        weight + rim,
-        rim === 0 ? "#ceaa74" : "#896342",
-        2.2,
-      );
+
+    strut(pen, anchor, 506, anchor, base, 3);
+    strut(pen, guide, 506, guide, weight + 3, 3);
+    const ballast = casting("lock ballast", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      pull(-1, -47, 1, 49, 55, "#392c29");
+      for (let i = 0; i < 4; i++) {
+        const y = i * 20 - 27;
+        pull(-31, y, 32, y - 2, 22, "#282831");
+        pull(-30, y - 3, 27, y - 6, 14, "#766151");
+        pull(-31, y - 7, 12, y - 9, 6, "#c09763");
+        pull(10, y - 5, 27, y - 7, 9, "#53615b");
+      }
+      pull(-14, -39, -12, 41, 8, "#554033");
+      pull(-17, -37, -16, 28, 3, "#bb8b57");
+    });
+    pen.drawImage(ballast, guide - 13, weight - 6, 26, 26);
     bearing(pen, left, 506, 15, (side * lift * 68) / 14, 7);
-    line(left, 489, left, 472, "#18242c", 12);
-    line(left - 8, 473, left + 8, 473, "#634731", 3);
-    ellipse(left, 470, 4, 2, "#956a40");
-    ellipse(left, 481, 3.6, 5.6, "#b35b37");
     if (daylight) {
       pen.save();
       pen.globalAlpha = daylight;

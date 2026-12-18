@@ -1683,22 +1683,47 @@ function paintBanks(winter = false, reach = 0) {
     });
     for (const left of [1029, 1323]) {
       const side = left < 1176 ? -1 : 1;
-      for (const [tone, width] of [
-        [iron, 8],
-        [bronze, 4],
-        ["#ceae72", 1.4],
-      ]) {
-        path(
-          `M${left - 10} 562L${left - 9} 514Q${left} 472 ${left + 9} 514L${left + 10} 562M${left} 510L${left + side * 29} 559`,
-          tone,
-          width,
-        );
+
+      // The outer buttress leans away from the descending bridge.
+      strut(brush, left + side * 34, 561, left, 506, 13, "oak");
+      strut(brush, left + side * 31, 562, left + side * 9, 541, 6);
+      for (const x of [-8, 8]) {
+        strut(brush, left + x, 562, left + x * 0.65, 497, 12, "oak");
+        strut(brush, left + x + 3, 559, left + x * 0.65 + 3, 513, 4);
       }
-      for (const level of [557, 561, 564])
-        stroke(left - 17, level, left + 17, level, level === 561 ? bronze : iron, 4);
-      patch(left, 506, 18, 18, iron);
-      patch(left, 506, 16, 16, bronze);
-      patch(left, 506, 14, 14, "#202c33");
+      const head = casting("lock tower", (ink, _dab, noise) => {
+        const pull = rake(ink, noise);
+        // Stone footing, iron collars and a pitched copper lantern hood.
+        for (const [y, w] of [
+          [46, 22],
+          [37, 15],
+          [9, 14],
+          [-17, 16],
+        ]) {
+          pull(-w, y, w, y - 1, 10, "#332e31");
+          pull(-w - 1, y - 3, w, y - 4, 5, "#726153");
+          pull(-w, y - 5, 4, y - 6, 2, "#dbb67b");
+          pull(5, y - 4, w, y - 6, 3, "#788479");
+        }
+        pull(-1, -19, 0, -40, 16, "#403332");
+        pull(-5, -23, -5, -40, 3, "#af865a");
+        pull(0, -29, 0, -39, 8, "#ac5431");
+        for (let i = 0; i < 14; i++) {
+          const x = i * 1.7 - 11;
+          pull(
+            x * 0.27,
+            -49 + noise() * 3,
+            x,
+            -40 + noise() * 3,
+            4,
+            (i < 7 ? ["#67827b", "#9a9679", "#8a6949"] : ["#3d5051", "#553f36", "#405b59"])[i % 3],
+          );
+        }
+        pull(-13, -40, 12, -41, 3, "#573e32");
+        pull(-12, -41, 3, -42, 2, "#deb571");
+        pull(0, -47, 0, -54, 4, "#966735");
+      });
+      brush.drawImage(head, left - 64, 451, 128, 128);
       for (let tuft = 0; tuft < 7; tuft++)
         leaves(left + side * (rand(26) + 12), 563 + rand(4), 8, 3);
     }
