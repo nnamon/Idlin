@@ -40,9 +40,7 @@ function towHitch(unit) {
 function iceTowStand(left, base, terminal, drive, light) {
   pen.save();
   pen.translate(left, base);
-  const { path, disc, rod, wash } = ironwork(pen);
-  const iron = "#29313b",
-    bronze = "#b07c50";
+  const { disc } = ironwork(pen);
   if (light) {
     pen.save();
     pen.globalAlpha *= light;
@@ -64,68 +62,54 @@ function iceTowStand(left, base, terminal, drive, light) {
       pen.restore();
     }
   }
-  disc(6, 2, terminal ? 27 : 16, 4, "#26384c70");
-  path(terminal ? "M-18 0L21 -1 46 10 19 9Z" : "M-9 0L6 -2 36 7 22 8Z", "#26394e52");
-  const stone = terminal
-    ? "M-20 0L-18 -10 11 -10 22 -6 20 2 -10 4Z"
-    : "M-11 0L-8 -7 7 -8 12 -4 11 2 -6 3Z";
-  path(stone, wash(0, -9, 0, 3, "#c9d4e0", "#697786", "#384553"));
-  path(
-    terminal ? "M-20 -7L-9 -12 14 -11 22 -6 0 -5Z" : "M-11 -5L-3 -9 8 -8 12 -5 1 -4Z",
-    "#e8f2fb",
-  );
-  for (const sign of [-1, 1]) {
-    const toe = sign * (terminal ? 14 : 7);
-    rod(toe, -6, 0, -29, 6, iron);
-    rod(toe, -6, 0, -29, 3.8, "#73503b");
-    rod(toe - 1, -7, -1, -29, 0.95, "#d6aa72");
-  }
-  rod(0, -7, 0, -34, 7, iron);
-  rod(-1, -7, -1, -34, 2, bronze);
-  if (terminal) {
-    path(
-      "M-21 -36L-4 -50 21 -38 18 -33 -19 -32Z",
-      wash(0, -49, 0, -31, "#36222a", "#905035", "#34242b"),
-    );
-    path("M-16 -35L-5 -44 12 -36M-11 -35L-5 -40 4 -36", "#ce9668", 1);
-    path("M-24 -36L-5 -53 23 -39 20 -36 -5 -46 -21 -33Z", "#233643");
-    path("M-25 -36Q-12 -47 -6 -54L-2 -54Q9 -46 23 -40L21 -38 -5 -50 -20 -36Z", "#edf5fb");
-    for (const [root, depth] of [
-      [-18, 6],
-      [-15, 3],
-      [11, 7],
-      [14, 5],
-      [17, 9],
-    ]) {
-      rod(root, -34, root, -34 + depth, 1.2, "#d2ebffab");
-    }
+  const stand = casting(terminal ? "tow house" : "tow guide", (ctx, dab, noise) => {
+    const pull = rake(ctx, noise);
+    const span = terminal ? 19 : 11;
+    pull(-span, 0, span + 28, 8, 8, "#26394e52");
+    pull(-span - 4, -2, span + 6, -1, 10, "#485464");
+    pull(-span - 4, -6, span + 4, -6, 7, "#94a5b4");
+    pull(-span - 3, -8, span, -7, 4, "#e1ecf1");
     for (const side of [-1, 1]) {
-      rod(side * 16, -7, side * 16, -34, 5, iron);
-      rod(side * 16 - 1, -8, side * 16 - 1, -34, 1.5, bronze);
-      rod(side * 16, -22, side * 6, -33, 2.6, "#76513d");
+      const foot = side * (span - 3);
+      pull(foot, -4, side * 2, -30, 7, "#463b39");
+      pull(foot - 1, -6, side * 2 - 1, -29, 3, "#927456");
+      if (!terminal) continue;
+      pull(foot, -4, foot + side, -38, 7, "#443637");
+      pull(foot - 1, -9, foot - 1, -35, 4, "#986241");
+      pull(foot - 2, -13, foot - 2, -28, 1.6, "#cea571");
+      pull(foot, -20, side * 4, -36, 4, "#685345");
     }
-    pen.save();
-    pen.translate(0, -18.5);
-    pen.rotate(drive * 0.39);
-    disc(0, 0, 14, 14, iron);
-    disc(0, 0, 12.4, 12.4, bronze);
-    disc(0, 0, 10.7, 10.7, "#3f302e");
-    for (let spoke = 0; spoke < 8; spoke++) {
-      pen.rotate(Math.PI / 4);
-      rod(0, 0, 0, -11, 2.2, "#976341");
-      rod(-0.7, -2, -0.7, -10, 0.72, "#ecc28e");
+    if (terminal) {
+      dab("M-20 -33L-5 -51 21 -38 17 -32Z", "#4e3931");
+      for (let i = 0; i < 4; i++)
+        pull(
+          -16 + i * 4,
+          -35 - i * 4,
+          19 - i * 6,
+          -36 - i * 3,
+          5,
+          ["#3f3436", "#885438", "#a36d48", "#69544b"][i],
+        );
+      for (const [x, y] of [
+        [-26, -33],
+        [25, -37],
+      ]) {
+        pull(-5, -51, x, y, 7, "#36333a");
+        pull(-5, -54, x, y - 3, 6, "#a4b8c6");
+        pull(-4, -56, x - 1, y - 5, 3, "#eef6fa");
+      }
+      for (const x of [-18, -15, 11, 16]) pull(x, -34, x - 1, -28 + noise() * 4, 1.5, "#c1d9e3");
+    } else {
+      pull(0, -5, 0, -36, 8, "#483b36");
+      pull(-2, -7, -2, -34, 3, "#997657");
+      pull(-8, -33, 8, -34, 4, "#ccdae0");
     }
-    disc(0, 0, 4, 4, iron);
-    disc(0, 0, 2, 2, "#ecc28e");
-    pen.restore();
-  } else {
-    for (const height of [12, 25]) {
-      disc(0, -height, 5.5, 5.5, iron);
-      disc(0, -height, 4, 4, bronze);
-      disc(0, -height, 2.5, 2.5, iron);
-      disc(-0.5, -height - 0.5, 1, 1, "#ffe1ae");
-    }
-  }
+    pull(-span - 7, 1, -2, 0, 4, "#b6c7d2");
+    pull(4, -1, span + 6, 1, 3, "#dce5eb");
+  });
+  pen.drawImage(stand, -64, -64, 128, 128);
+  if (terminal) bearing(pen, 0, -18.5, 14, drive * 0.39, 7);
+  else for (const height of [12, 25]) bearing(pen, 0, -height, 5.5, drive * 0.95);
   pen.restore();
 }
 let millPlate;
@@ -576,10 +560,17 @@ function drawSnowMill(mill, clock, travel, terrain) {
     pen.fill(new Path2D(path));
   };
   function lamp(left, base, amount) {
-    line(left, base, left, base - 23, "#212830", 5);
-    line(left - 1, base, left - 1, base - 23, "#c28c59", 1);
-    ellipse(left, base - 24, 6, 10, "#212930");
-    ellipse(left, base - 24, 4, 7, "#749199");
+    const housing = casting("tow lamp", (ctx, dab, noise) => {
+      const pull = rake(ctx, noise);
+      pull(0, 2, -1, -26, 5, "#453a36");
+      pull(-1, 1, -2, -22, 2, "#a4865a");
+      dab("M-6 -30L5 -31 6 -22 3 -16 -5 -17Z", "#393a40");
+      pull(-1, -29, 0, -18, 7, "#778a89");
+      pull(-3, -28, -2, -22, 2, "#c7ccc0");
+      pull(-9, -31, 8, -32, 5, "#594438");
+      pull(-8, -34, 6, -35, 3, "#ddeaf0");
+    });
+    pen.drawImage(housing, left - 64, base - 64, 128, 128);
     if (amount) {
       pen.save();
       pen.globalAlpha = amount;
@@ -591,8 +582,6 @@ function drawSnowMill(mill, clock, travel, terrain) {
       ellipse(left, base - 24, 4, 7, "#fffcd7");
       pen.restore();
     }
-    line(left - 7, base - 32, left + 7, base - 32, "#45302c", 4);
-    line(left - 6, base - 34, left + 5, base - 34, "#fffafa", 2);
   }
   if (terrain === 3) mereLights(age, clock);
   else {
@@ -601,14 +590,14 @@ function drawSnowMill(mill, clock, travel, terrain) {
       for (const height of [12, 25]) {
         if (index) {
           const [last, level] = way.points[index - 1];
-          line(last, level - height, left, base - height, "#3c3130", 2);
+          strut(pen, last, level - height, left, base - height, 2.4);
         }
       }
     }
     for (let at = (drive * 5.2) % 38; at < way.length; at += 38) {
       const [left, base] = position(way, at);
-      line(left, base - 13, left, base - 6, "#672738", 4);
-      line(left, base - 13, left, base - 10, "#d7a25e", 3);
+      strut(pen, left, base - 13, left + 1, base - 5, 4, "oak");
+      bearing(pen, left, base - 12, 2.5);
     }
     for (const [index, [left, base]] of way.points.entries()) {
       const terminal = index === 0 || index === way.points.length - 1;
@@ -636,12 +625,11 @@ function drawSnowMill(mill, clock, travel, terrain) {
           line(across + offset + 1, foot, across + offset + 2.6, foot - 4, "#e3f5ffac", 1.4);
         }
         pen.globalAlpha = power * tension;
-        const { path } = ironwork(pen);
-        const sling = `M${hook} ${level}Q${(hook + unit.left) / 2} ${(level + belt) / 2 + 4 + 9 * (1 - tension)} ${unit.left} ${belt}`;
-        path(sling, "#342731", 3.4);
-        path(sling, "#dcb47d", 1.4);
-        ellipse(hook, level, 4, 4, "#3c2830");
-        ellipse(hook, level, 2, 2, "#ffd47a");
+        const middle = (hook + unit.left) / 2,
+          sag = (level + belt) / 2 + 2 + 4.5 * (1 - tension);
+        strut(pen, hook, level, middle, sag, 3, "oak");
+        strut(pen, middle, sag, unit.left, belt, 3, "oak");
+        bearing(pen, hook, level, 4);
         pen.restore();
       }
   }
@@ -655,44 +643,40 @@ function drawSnowMill(mill, clock, travel, terrain) {
   } else {
     millPlate ??= winterFoundations();
     pen.drawImage(millPlate, -120, -205, 300, 280);
-    line(-18, -132, -18, -167, "#302c32", 4);
-    ellipse(-18, -167, 4, 5, "#c68841");
+    strut(pen, -18, -132, -18, -167, 4, "oak");
+    bearing(pen, -18, -167, 4);
     shape("M-17 -164 Q0 -169 21 -158 L9 -156 L15 -149 Q-2 -159 -17 -153Z", "#933143");
     lamp(-62, -3, power);
     pen.save();
     pen.translate(0, -21);
-    pen.rotate(drive * 0.085);
-    for (const [radius, color] of [
-      [42, "#2a2228"],
-      [39, "#ad784a"],
-      [36, "#342a30"],
-    ])
-      ellipse(0, 0, radius, radius, color);
-    for (let index = 0; index < 16; index++) {
-      pen.rotate(Math.PI / 8);
-      line(4, 0, 36, 0, "#855338", 6);
-      line(6, -2, 36, -2, "#d59760", 1.5);
-      line(31, -7, 31, 7, "#b28a58", 2);
-      ellipse(39, 0, 1.5, 1.5, "#eec899");
+    pen.scale(1.25, 1.25);
+    const turn = drive * 0.085;
+    pen.save();
+    pen.translate(6, -2);
+    millWheel(pen, turn);
+    pen.restore();
+    millWheel(pen, turn);
+    if (power) {
+      pen.globalAlpha *= power;
+      const heat = pen.createRadialGradient(0, 0, 1, 0, 0, 14);
+      heat.addColorStop(0, "#fff6bc");
+      heat.addColorStop(0.35, "#ffb64bce");
+      heat.addColorStop(1, "#fc893000");
+      ellipse(0, 0, 14, 14, heat);
     }
-    ellipse(0, 0, 13, 13, "#211f29");
-    ellipse(0, 0, 10, 10, "#ce955a");
-    ellipse(0, 0, 7, 7, power ? "#fff5b9" : "#354050");
     pen.restore();
     if (town.capstan) {
-      const { path, rod, disc, wash } = ironwork(pen);
-      path("M-65 9L-48 3 1 6 4 19 -59 20Z", "#262335");
-      path(
-        "M-65 8L-46 1 2 5 -8 11 -61 12Z",
-        wash(-50, 2, -50, 13, "#efeae3", "#87969d", "#484952"),
-      );
-      path("M-68 17L-53 16 -45 18 -23 15 -17 17 -4 16 9 20 -3 23 -50 24 -72 21Z", "#9babbe");
-      path("M-72 19L-54 15 -46 17 -22 14 -15 16 -6 14 7 19 -9 18 -24 20 -36 18 -54 21Z", "#dae5ed");
-      for (const x of [-56, -29, -12]) disc(x, 13, 1.2, 1.2, "#94755b");
-      for (const y of [0, 6]) {
-        rod(-40, y - 10, -4, y - 24, 3.2, "#201e26");
-        rod(-40, y - 11, -4, y - 25, 1, "#c8a77b");
-      }
+      const { disc } = ironwork(pen);
+      const sill = casting("tow sill", (ctx, _dab, noise) => {
+        const pull = rake(ctx, noise);
+        pull(-40, 14, 36, 13, 15, "#3d3940");
+        pull(-36, 9, 33, 8, 9, "#899292");
+        pull(-35, 6, 15, 5, 4, "#dce2dc");
+        pull(-46, 21, 46, 18, 7, "#a2b2c0");
+        pull(-41, 19, 9, 16, 4, "#e1ebef");
+      });
+      pen.drawImage(sill, -94, -64, 128, 128);
+      for (const y of [0, 6]) strut(pen, -40, y - 10, -4, y - 24, 4);
       disc(-38, 8, 22, 4, "#241e28aa");
       pen.save();
       pen.translate(-38, -8);
@@ -719,20 +703,8 @@ function drawSnowMill(mill, clock, travel, terrain) {
       wheel = left + 15;
     const angle =
       (((member?.turns || 0) + (member?.winding ? clock - town.tick - 1 : 0)) * Math.PI) / 9;
-    line(wheel, base - 33, 1695, 718, "#493530", 2);
-    line(wheel, base, wheel, base - 34, "#402e2b", 6);
-    ellipse(wheel, base - 33, 10, 10, "#332934");
-    ellipse(wheel, base - 33, 8, 8, "#a77843");
-    for (let spoke = 0; spoke < 5; spoke++) {
-      const turn = angle + (spoke * 2 * Math.PI) / 5;
-      line(
-        wheel,
-        base - 33,
-        wheel + 8 * Math.cos(turn),
-        base - 33 + 8 * Math.sin(turn),
-        "#482a29",
-        2,
-      );
-    }
+    strut(pen, wheel, base - 33, 1695, 718, 2.5);
+    strut(pen, wheel, base, wheel, base - 34, 6, "oak");
+    bearing(pen, wheel, base - 33, 11, angle, 5);
   }
 }
