@@ -707,13 +707,13 @@ function stepBasin(world, town) {
       if (member.beat >= millTicks) {
         member.bundle += 4;
         member.milled = true;
-        member.state = "back";
+        programs.carryHome(town, member, basinDeadline - world.tick);
       }
     } else if (member.state === "gather" && member.beat >= 26) {
       if (member.pickup) site.picked |= 1 << member.pickup.index;
       member.bundle = Math.min(site.stock, site.yieldSize);
       site.stock -= member.bundle;
-      member.state = "back";
+      programs.carryHome(town, member, basinDeadline - world.tick);
     } else if (member.state === "back") {
       member.returnLength ??= member.run;
       if (member.run <= site.road.length) member.pickup = null;

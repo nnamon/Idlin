@@ -16,6 +16,7 @@ import {
   haulingLevel,
   liftDuration,
   packLevel,
+  recallLevel,
   snareLevel,
   snareTicks,
 } from "./progression.ts";
@@ -23,6 +24,7 @@ import {
 const choices = {
   pack: ["stash"],
   haul: ["dash"],
+  cargo: ["recall"],
   lift: ["brace"],
   work: ["oil", "iron", "still", "forge", "lift"],
   job: ["quay", "scout", "first", "second", "third"],
@@ -37,6 +39,7 @@ type Context = keyof typeof choices;
 const sensors = {
   pack: ["level", "bag", "room"],
   haul: ["ticks", "glass", "level"],
+  cargo: ["ticks", "load", "saved", "level"],
   lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
   job: ["glass", "fuel", "parts"],
@@ -175,6 +178,7 @@ export function edit(actor: Actor, order: string) {
 const examples: Record<Context, string> = {
   pack: "stash if bag>=6",
   haul: dashExample,
+  cargo: "recall if ticks<=700",
   lift: "brace if glass>=2",
   job: "third if fuel>=1",
   work: "oil if fuel<2",
@@ -208,6 +212,15 @@ export function help(c: string) {
       example: example("style"),
     };
   if (!context(c)) return { accepted: false, hint: unknown };
+  if (c === "cargo")
+    return {
+      accepted: true,
+      help:
+        "On Basin pickup choose recall or default. Recall delivers the load and ends the route. Full pace at Hauling " +
+        recallLevel +
+        ". Check ticks left, load, saved this visit and level. Mill orders go first.",
+      example: example(c),
+    };
   if (c === "pack")
     return {
       accepted: true,
@@ -326,7 +339,7 @@ function validResult(c: Context, value: string) {
     );
   return (
     (choices[c].includes(value) && value !== "match") ||
-    ((c === "make" || c === "lift" || c === "haul") && value === "default") ||
+    ((c === "make" || c === "lift" || c === "haul" || c === "cargo") && value === "default") ||
     (c === "job" && ["oil", "iron", "still", "forge", "lift"].includes(value)) ||
     (c === "site" && value === "home")
   );
@@ -334,6 +347,33 @@ function validResult(c: Context, value: string) {
 export function applied(actor: Actor, c: Context, action: string) {
   const last = actor.plans?.find((p) => p.context === c)?.last;
   if (last) last.applied = action;
+}
+
+export function carryHome(
+  town: { tick: number; crew: (Actor & { xp?: { hauling?: number } })[] } | undefined,
+  runner: {
+    index: number;
+    state: string;
+    recall: boolean;
+    nextSite: unknown;
+    millOrder: boolean;
+    bundle: number;
+    saved: number;
+  },
+  ticks: number,
+) {
+  runner.state = "back";
+  if (!town || !runner.bundle || runner.recall || runner.nextSite || runner.millOrder) return;
+  const owner = town.crew[runner.index];
+  if (!owner?.plans?.some((p) => p.context === "cargo")) return;
+  const action = decide(owner, "cargo", town.tick, {
+    ticks,
+    load: runner.bundle,
+    saved: runner.saved,
+    level: haulingLevel(owner),
+  });
+  applied(owner, "cargo", action);
+  if (action === "recall") runner.recall = true;
 }
 
 export function openLift(

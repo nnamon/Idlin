@@ -159,6 +159,29 @@ assert.equal(recovery(native), recovery(native.createRuntime(bundled)));
 for (const reverse of [false, true]) {
   assert.equal(voyage(native, reverse), voyage(native.createRuntime(bundled), reverse));
 }
+{
+  const crew = readCrew().names;
+  const clock = require("./clock.cjs").localClock(crew, null, null, undefined, true);
+  const advance = (tick) => {
+    while (clock.currentTick() < tick) clock.step();
+  };
+  const who = "tinytoaster";
+  const runner = () =>
+    native.unpackWorld(clock.snapshot(), crew).expedition.crew.find((m) => m.name === who);
+  advance(2284);
+  assert(clock.chat(who, "!mill"));
+  assert(clock.chat(who, "!rule cargo recall if load>=8"));
+  advance(3010);
+  assert.equal(runner().bundle, 8);
+  assert.equal(clock.inspect(who, "cargo").last, undefined);
+  advance(3862);
+  assert.equal(runner().bundle, 12);
+  assert(runner().recall);
+  assert.equal(clock.inspect(who, "cargo").last.applied, "recall");
+  assert(!clock.frame().includes("load>=8"));
+  advance(3985);
+  assert.equal(runner().deliveries.Flour, 12);
+}
 for (const r of [require("./rules.ts"), bundled]) {
   const p = r.programs;
   for (const context of [
@@ -166,6 +189,7 @@ for (const r of [require("./rules.ts"), bundled]) {
     "work",
     "lift",
     "haul",
+    "cargo",
     "hunt",
     "bench",
     "make",
@@ -179,6 +203,30 @@ for (const r of [require("./rules.ts"), bundled]) {
     assert(help.example.length <= 48);
     assert(p.edit({}, help.example.slice(1)), help.example);
     assert.match(help.help, /or default/);
+  }
+  const carrier = {};
+  const trip = { tick: 41, crew: [carrier] };
+  const runner = { state: "gather", index: 0, saved: 15, bundle: 15, recall: false };
+  assert(p.edit(carrier, "rule cargo default if saved<15"));
+  assert(p.edit(carrier, "rule cargo default if load<15"));
+  assert(p.edit(carrier, "rule cargo default if level<1"));
+  assert(p.edit(carrier, "rule cargo recall if ticks<=700"));
+  for (const patch of [{ millOrder: true }, { nextSite: {} }, { bundle: 0 }, { recall: true }]) {
+    const scout = { ...runner, ...patch };
+    p.carryHome(trip, scout, 700);
+    assert.equal(scout.state, "back");
+    assert.equal(p.inspect(carrier, "cargo").last, undefined);
+  }
+  for (const [patch, ticks, rule] of [
+    [{ saved: 14 }, 700, 1],
+    [{ bundle: 14 }, 700, 2],
+    [{}, 701, 5],
+    [{}, 700, 4],
+  ]) {
+    const scout = { ...runner, ...patch };
+    p.carryHome(trip, scout, ticks);
+    assert.equal(scout.recall, rule === 4);
+    assert.equal(p.inspect(carrier, "cargo").last.rule, rule);
   }
   for (const [message, rows, pattern] of [
     ["!rules missing", 0, /Decisions/],

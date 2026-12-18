@@ -591,9 +591,10 @@ for (let tick = 1; tick <= 161; tick++) {
   const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
   const town = native.valley(names, true);
   town.voyage = true;
-  let loaded;
+  let loaded, beforePickup;
   for (let visits = 0; visits < 9; ) {
     native.stepVoyage(town);
+    if (town.tick === 96179) beforePickup = native.packWorld(town);
     if (town.tick === 97407) loaded = native.packWorld(town);
     if (town.expedition?.tick !== 1) continue;
     visits++;
@@ -606,6 +607,31 @@ for (let tick = 1; tick <= 161; tick++) {
   const { XP_TABLE } = require("../packages/sim/src/skills.ts");
   assert(loaded);
   for (const api of [native, bundled]) {
+    const planned = api.unpackWorld(beforePickup, names);
+    const carrier = planned.crew[40];
+    assert(api.programs.edit(carrier, "rule cargo recall if ticks<=700"));
+    api.stepVoyage(planned);
+    assert.equal(api.programs.inspect(carrier, "cargo").last.applied, "default");
+    assert(!planned.expedition.crew[40].recall);
+    const reloaded = api.unpackWorld(api.packWorld(planned), names);
+    advance(api, reloaded, 2010);
+    const runner = reloaded.expedition.crew[40];
+    assert(runner.recall);
+    assert.deepEqual(api.programs.inspect(reloaded.crew[40], "cargo").last, {
+      rule: 1,
+      action: "recall",
+      at: 97367,
+      applied: "recall",
+    });
+    assert(!api.packWorld(reloaded, true).includes("ticks<=700"));
+    const persisted = api.unpackWorld(api.packWorld(reloaded), names);
+    const original = api.unpackWorld(loaded, names);
+    for (const city of [original, reloaded, persisted]) advance(api, city, 2537);
+    assert.equal(api.packWorld(reloaded), api.packWorld(persisted));
+    assert.equal(runner.saved, 30);
+    assert.equal(runner.state, "home");
+    assert.equal(original.expedition.crew[40].saved, 15);
+    assert.equal(original.expedition.crew[40].bundle, 15);
     for (const qualified of [false, true]) {
       const run = api.unpackWorld(loaded, names);
       const scout = run.expedition.crew[40],

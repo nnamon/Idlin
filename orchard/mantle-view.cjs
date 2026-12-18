@@ -161,7 +161,7 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(56966, "pack-bank", 86, /Bag 6\/6 · Stash 1\/12/);
     return groups;
   }
-  if (process.argv.includes("--recall")) {
+  if (process.argv.includes("--recall") || process.argv.includes("--cargo")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
     for (const at of [15351, 28663, 41957]) {
@@ -169,8 +169,14 @@ function samples(load, court, jewel, make, glass) {
       trip.flywheel();
     }
     trip.shot(95355, "recall-skill", "skills", /!recall full pace/);
-    trip.shot(97407, "recall-ready", 0);
-    trip.order("recall");
+    if (process.argv.includes("--cargo")) {
+      trip.order("rule cargo recall if ticks<=700");
+      trip.shot(96181, "recall-ready", 0);
+      trip.advance(97367);
+    } else {
+      trip.shot(97407, "recall-ready", 0);
+      trip.order("recall");
+    }
     trip.restart();
     trip.shot(97557, "recall-fast", 0);
     trip.shot(97969, "recall-shield", 0);
@@ -721,6 +727,7 @@ async function run() {
       "opening",
       "flank",
       "recall",
+      "cargo",
       "counter",
       "aim",
       "rattle",
@@ -926,7 +933,7 @@ async function run() {
               ),
             );
             assert.doesNotMatch(a.card, /undefined/);
-            if (prefix === "recall" && stage !== "recall-skill") {
+            if ((prefix === "recall" || prefix === "cargo") && stage !== "recall-skill") {
               assert.equal(a.activity, b.activity);
               assert.equal(
                 a.activity,
@@ -966,6 +973,7 @@ async function run() {
               prefix === "opening" ||
               prefix === "drill" ||
               prefix === "flank" ||
+              prefix === "cargo" ||
               prefix === "recall" ||
               prefix === "brace"
             )

@@ -330,6 +330,7 @@ remove all eight ordered programs. Existing single orders stay in place.
 | make     | After bench and freight bookings at departure  | held, orders, iron                 | glass, weave                      |
 | style    | Combat trail assignment or Basin departure     | destination, friends, level, drill | sword, bow, musket, briar, match  |
 | site     | Leaving for the Basin or starting another trip | ticks, saved, wounds               | site ID                           |
+| cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level          | recall                            |
 | hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                 | return, resume                    |
 
 Use `<`, `<=`, `==`, `!=`, `>=` or `>` and a whole number from 0 to 9999.
@@ -732,6 +733,12 @@ watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
 9, 12, 15 and every third visit after that, Wave 1 rushes instead. Its hits
 land in the first six seconds of the attack. Gather Amber and Silver early
 so the streamer can order a lens before the shield goes up.
+
+Use `!rule cargo recall if ticks<=700` to finish your Basin route after
+a pickup in the last 70 seconds. Load counts the new bundle. Saved counts
+earlier deliveries this visit. Level is Hauling. A mill order waits until
+the flour is ready before checking the rule. A new site order takes priority.
+With no matching rule, the carrier can leave again after delivery.
 
 At Hauling 30, send `!recall` while bringing a load back to walk at full
 speed instead of 85%. You keep the load and stay aboard after delivery.
