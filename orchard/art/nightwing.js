@@ -425,33 +425,50 @@ function quartzWheel(siege, clock, fraction) {
 // The outer winches sit beyond the curving edge of the foredeck.
 // Split the planking where the gangway comes through the front rail.
 function winchApron() {
-  const { rod, disc } = ironwork(pen);
+  const boards = casting("ward planks", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let row = 0; row < 8; row++) {
+      const y = -41 + row * 11;
+      pull(-85, y + 3, 85, y + 2, 14, "#3f302e");
+      pull(-85, y, 85, y - 1, 10, ["#77523c", "#67473a", "#785841"][row % 3]);
+      for (let i = 0; i < 9; i++) {
+        const x = noise() * 155 - 91;
+        const seam = y + noise() * 7 - 4;
+        pull(
+          x,
+          seam,
+          x + noise() * 55 + 9,
+          seam - 1,
+          noise() * 3 + 1,
+          i % 2 ? "#bc915985" : "#382d306b",
+        );
+      }
+      pull(-71, y - 4, noise() * 93 - 13, y - 5, 1.7, "#c09361");
+    }
+    for (const x of [-48, 12]) {
+      pull(x, 29, x + 2, 59, 13, "#3d3532");
+      pull(x - 2, 32, x, 56, 6, "#777265");
+      pull(x - 2, 35, x + 2, 34, 4, "#d4ad78");
+    }
+  });
   for (const [west, east] of [
     [628, 933],
     [946, 999],
   ]) {
-    for (let x = west + 4; x < east; x += 24) {
-      rod(x, 474, x + 5, 480, 4, "#27242a");
-      rod(x + 5, 480, x + 12, 474, 3, "#594030");
-    }
-    for (let y = 443; y <= 473; y += 5) {
-      rod(west, y, east, y, 5, "#372724");
-      rod(west, y - 1, east, y - 1, 3.6, y % 2 ? "#765136" : "#885b38");
-      rod(west, y - 2, east, y - 2, 0.8, "#b8844f");
-    }
-    rod(west, 475, east, 475, 5, "#25242a");
-    rod(west, 473, east, 473, 1.3, "#ca9959");
-    for (let x = west + 4; x < east; x += 24) {
-      rod(x, 469, x, 477, 3, "#3e4140");
-      disc(x, 474, 1, 1, "#c99857");
+    const count = Math.ceil((east - west) / 51);
+    const span = (east - west) / count;
+    for (let i = 0; i < count; i++) {
+      const x = west + i * span;
+      pen.drawImage(boards, x, 432, span, 52);
+      strut(pen, x, 476, x + span, 476, 5);
     }
   }
 }
+
 function wardMachinery(world, fraction) {
   if (wideWard(world.crew.length)) winchApron();
   if (world.siege.reserve != null) quartzWheel(world.siege, world.tick + fraction, fraction);
   amberLens(world.siege, world.tick + fraction);
-  const { path, rod, disc, wash } = ironwork(pen);
   const stations = Array.from({ length: Math.max(15, world.crew.length) }, (_, i) =>
     wardStation(i, world.crew.length),
   );
@@ -474,21 +491,14 @@ function wardMachinery(world, fraction) {
     const group = row.filter((index) => index < stations.length);
     if (!group.length) continue;
     const anchors = group.map((index) => [stations[index][0] + 7, stations[index][1] - 21]);
-    const feed = `M${anchors[0][0] - 5} ${anchors[0][1]}L${anchors.map((point) => point.join(" ")).join(" ")}h5`;
-    path(feed, "#1f2026", 4);
-    path(feed, "#644b38", 2.6);
-    path(feed, "#af8958", 0.75);
     for (const [slot, [left, base]] of anchors.entries()) {
-      if (slot && slot !== group.length - 1 && slot % 3) continue;
-      const stance = slot === 0 ? -4 : 4;
-      pen.save();
-      pen.translate(left + stance, base);
-      path("M-6 21L-3 17L-1 -1H2L4 17L6 21Z", wash(-4, 0, 4, 0, "#141927", "#725239", "#33272a"));
-      rod(-2, 16, 0, 1, 0.7, "#d2aa75");
-      rod(-5, 20, 5, 20, 1.7, "#302328");
-      disc(0, 0, 3, 3, "#30272d");
-      disc(0, -0.5, 1.6, 1.6, "#96764d");
-      pen.restore();
+      const next = anchors[slot + 1];
+      if (next) strut(pen, left - 1, base, next[0] + 1, next[1], 4);
+      if (slot && next && slot % 3) continue;
+      const foot = left + (slot === 0 ? -4 : 4);
+      strut(pen, foot, base + 1, foot - 2, base + 21, 5, "oak");
+      strut(pen, foot - 4, base + 20, foot + 5, base + 20, 3);
+      bearing(pen, foot, base, 3.3);
     }
   }
   for (const [index, [left, base]] of stations.entries()) {
@@ -504,22 +514,15 @@ function wardMachinery(world, fraction) {
 }
 
 function wardWinch(phase, charge) {
-  const { disc, rod, wash } = ironwork(pen);
-  const brass = wash(8, -62, 21, -37, "#e1c38d", "#7d5f42", "#392a27", "#b18353"),
-    shadow = "#312331";
-  disc(16, -50, 13, 13, shadow);
-  disc(16, -50, 11, 11, brass);
-  disc(16, -50, 9, 9, "#303338");
-  for (let spoke = 0; spoke < 4; spoke++) {
-    const angle = phase * Math.PI * 2 + (spoke * Math.PI) / 2;
-    rod(16, -50, 16 + 10 * Math.cos(angle), -50 + 10 * Math.sin(angle), 2, brass);
+  const angle = phase * Math.PI * 2;
+  bearing(pen, 16, -50, 14, angle, 4);
+  bearing(pen, 16 + 7 * Math.cos(angle), -50 + 7 * Math.sin(angle), 3, angle);
+  if (charge) {
+    const glow = casting("ward spark", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      pull(-56, 12, 53, -8, 76, "#ee923395");
+      pull(-32, 6, 28, -12, 40, "#fff2bd");
+    });
+    pen.drawImage(glow, 10, -56, 12, 12);
   }
-  disc(16, -50, 3, 3, charge ? "#fff3bb" : "#976546");
-  disc(
-    16 + 7 * Math.cos(phase * Math.PI * 2),
-    -50 + 7 * Math.sin(phase * Math.PI * 2),
-    2.5,
-    2.5,
-    brass,
-  );
 }
