@@ -654,8 +654,12 @@ function ridgeNova(x, y, hart, clock) {
   }
   pen.restore();
 }
+function westGarden(index, left, base) {
+  const [x, y] = hillTrails[2].points.at(-1);
+  return index === 2 && left === x && base === y;
+}
 function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
-  if (index === 1 || left >= 0)
+  if (index === 1 || (left >= 0 && !westGarden(index, left, base)))
     return drawClearing(pack, index, left, base, clock, winter, targets, 1);
   pen.save();
   pen.scale(-1, 1);
@@ -686,9 +690,14 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const west = drake && (pack === town.ahead?.[index] || trails(town) === slagTrails);
     if (west) pack = { ...pack, west: true };
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
-    if (aim && facing < 0) aim[0] *= -1;
-    if (pack.landing && facing < 0)
-      pack = { ...pack, landing: [-pack.landing[0], pack.landing[1]] };
+    if (facing < 0) {
+      if (aim) aim[0] *= -1;
+      if (pack.landing) pack = { ...pack, landing: [-pack.landing[0], pack.landing[1]] };
+      if (pack.lastShove?.target) {
+        const [x, y] = pack.lastShove.target;
+        pack = { ...pack, lastShove: { ...pack.lastShove, target: [-x, y] } };
+      }
+    }
     drawGuard(pen, pack, left + (west ? -69 : drake ? 69 : 58), base, clock, aim, targets, growth);
     if (drake && pack.spirits) drakeBrood(pack, left, base, clock, targets, facing);
     else if (pack.spirits) frostHost(pack, left, base, clock, targets, facing);
@@ -2349,7 +2358,8 @@ function roadCombat(clock, targets) {
     const engaged = !pack.spent && town.crew.some((m) => m.role === index + 5 && m.fighting);
     if (!engaged && !pack.contacts) continue;
     const [left, base] = road.points.at(-1);
-    const center = left + (road === slagTrails[2] ? -69 : left < 0 ? -72 : 72);
+    const center =
+      left + (road === slagTrails[2] ? -69 : left < 0 || westGarden(index, left, base) ? -72 : 72);
     const [x, y] = targets[index]?.[pack.rank] ?? [center, base - 30];
     combatMark(
       pack,
@@ -2642,8 +2652,9 @@ function draw() {
     }
     const contact = clock - (member.contact ?? -100),
       finish = scout && !member.fighting && !member.rescue && contact < 5;
-    const strikeFace = camera.berth === mereBerth ? -1 : 1;
-    pen.scale(finish ? strikeFace : face, 1);
+    const garden = role === 7 && camera.berth === stepsBerth[0];
+    const strikeFace = camera.berth === mereBerth || garden ? -1 : 1;
+    pen.scale(finish || (garden && member.fighting) ? strikeFace : face, 1);
     const outfit = costumes.get(member.name),
       scale = atlas.scale[outfit] * 0.7;
     const style = scout && role !== 6 && !work && !trip ? huntStyle(member) : "";

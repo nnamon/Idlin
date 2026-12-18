@@ -99,8 +99,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           if (column >= 0 && i < 90)
             ink.drawImage(
               canvas,
-              1510 * ratio,
-              325 * ratio,
+              566 * ratio,
+              905 * ratio,
               240 * ratio,
               152 * ratio,
               column * 240,

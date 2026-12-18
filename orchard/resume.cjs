@@ -133,7 +133,7 @@ for (const rank of [1, 2]) {
 for (const [journey, tick, berth, current, previous, elapsed = 420, role = 7, point = -1] of [
   [1, 4937, "ridgeBerth", [1070, 512], [1414, 578], 600, 5, 2],
   [3, 9730, "lakeBerth", [-423, 632], [1599, 744], 420, 6],
-  [4, 11929, "hillBerth", [1340, -17], [1732, 491], 500],
+  [4, 11929, "hillBerth", [300, 583], [1732, 491], 500],
 ]) {
   const roster = Array.from({ length: 4 }, (_, i) => "Demo" + (i + 1));
   const town = valley(roster, true);
@@ -149,7 +149,47 @@ for (const [journey, tick, berth, current, previous, elapsed = 420, role = 7, po
   for (const run of [town, saved, older]) while (run.tick < tick + elapsed) stepVoyage(run);
   assert.equal(packWorld(saved), packWorld(town));
   assert.deepEqual(saved.crew.find((m) => m.role === role).road.points.at(point), current);
+  if (journey === 4) {
+    const road = saved.crew.find((m) => m.role === 7).road;
+    const before = [
+      "985,602",
+      "1057,530",
+      "1053,407",
+      "1139,341",
+      "1137,225",
+      "1232,154",
+      "1257,72",
+      "1302,11",
+      "1340,-17",
+    ];
+    const currentSave = packWorld(saved);
+    let oldSave = currentSave;
+    for (const [i, p] of road.points.slice(-9).entries())
+      oldSave = oldSave.replaceAll("steps/garden/" + p.join(","), "steps/garden/" + before[i]);
+    assert.notEqual(oldSave, currentSave);
+    const restored = unpackWorld(oldSave, roster);
+    for (let i = 0; i < 120; i++) {
+      stepVoyage(restored);
+      stepVoyage(saved);
+    }
+    assert.equal(packWorld(restored), packWorld(saved));
+  }
   assert.deepEqual(older.crew.find((m) => m.role === role).road.points.at(point), previous);
+}
+{
+  const steps = valley(names, true);
+  while (steps.tick < 7954) stepTown(steps);
+  const keeper = steps.packs[2];
+  keeper.landing = [1292, 12];
+  keeper.shots = [
+    { style: "Bow", left: 1292, base: 12, index: 10, rank: 0, arrival: 7954, hit: true },
+  ];
+  const next = unpackWorld(packWorld(steps), names);
+  const fight = next.packs[2];
+  assert.deepEqual(fight.landing, [348, 612]);
+  assert.deepEqual([fight.shots[0].left, fight.shots[0].base], fight.landing);
+  const save = packWorld(next);
+  assert.equal(packWorld(unpackWorld(save, names)), save);
 }
 for (const raise of [false, true]) {
   const steps = valley(names, true);

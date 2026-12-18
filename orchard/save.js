@@ -33,6 +33,21 @@ for (const [id, path] of regionalPaths) {
     landmark(owner + "/" + point.join(","), point);
   }
 }
+// Small parties save individual approach points. The west garden has
+// identical segment lengths, so an old step still lands on the same tread.
+const eastGarden = [
+  "985,602",
+  "1057,530",
+  "1053,407",
+  "1139,341",
+  "1137,225",
+  "1232,154",
+  "1257,72",
+  "1302,11",
+  "1340,-17",
+];
+for (const [i, key] of eastGarden.entries())
+  if (i) landmarks.set("steps/garden/" + key, hillTrails[2].points[i]);
 landmark("mews", mews);
 landmark("field-post", fieldPost);
 for (const [group, points] of Object.entries({ stairs, berths, abbeyWay, shops }))
@@ -282,6 +297,10 @@ function restoreRegionalRoad(owner, key) {
     const offset = base.points.length - trail.points.length;
     if (offset < 0 || offset > 2) continue;
     if (
+      !(
+        trail === hillTrails[2] &&
+        eastGarden.every((key, i) => base.points[offset + i].join(",") === key)
+      ) &&
       !trail.points.every(([x, y], i) => {
         const saved = base.points[offset + i];
         return saved[0] === x && saved[1] === y;
@@ -310,6 +329,24 @@ function restoreRegionalRoad(owner, key) {
       if (!fixed) base.points[index] = point;
     }
     return;
+  }
+}
+
+// Shots and shoves in flight store absolute coordinates on the old east stair.
+function restoreGardenFight(pack) {
+  const [x, y] = hillTrails[2].points.at(-1);
+  const move = (left, base) =>
+    left > 985 && base < 225 ? [x + (1340 - left), y + (base + 17)] : null;
+  for (const [owner, key] of [
+    [pack, "landing"],
+    [pack.lastShove, "target"],
+  ]) {
+    const point = owner?.[key];
+    if (Array.isArray(point)) owner[key] = move(point[0], point[1]) ?? point;
+  }
+  for (const [index, shot] of (pack.shots ?? []).entries()) {
+    const point = move(shot.left, shot.base);
+    if (point) pack.shots[index] = { ...shot, left: point[0], base: point[1] };
   }
 }
 
@@ -535,6 +572,8 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))
     )
       throw Error("Invalid hunt projectile");
+    if (pack?.guard === "keeper" && pack === world.packs?.[2] && trails(world) === hillTrails)
+      restoreGardenFight(pack);
     if (pack) {
       const ahead = world.ahead?.includes(pack);
       const stop = circuit[regionIndex(world, Number(!!ahead))];

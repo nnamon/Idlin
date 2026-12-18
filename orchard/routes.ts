@@ -260,14 +260,15 @@ export function createRoutes() {
     ]),
     climb([
       [1330, 956],
-      [1402, 884],
-      [1398, 761],
-      [1484, 695],
-      [1482, 579],
-      [1577, 508],
-      [1602, 426],
-      [1647, 365],
-      [1685, 337],
+      // Each leg keeps its former length so saved progress and stair ticks still agree.
+      [1258, 1028],
+      [1135, 1024],
+      [1041, 970],
+      [925, 972],
+      [810, 1001],
+      [728, 1026],
+      [683, 965],
+      [645, 937],
     ]),
   ];
   hillTrails[0]!.stairStart = hillTrails[0]!.stops[4]!;

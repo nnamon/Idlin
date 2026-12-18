@@ -33,7 +33,7 @@ const {
   assignments(town);
   for (const [role, start, end] of [
     [5, [1008, 94], [937, -45]],
-    [7, [1257, 72], [1302, 11]],
+    [7, [383, 672], [338, 611]],
   ]) {
     const path = smallRoute(town, town.crew[0], role);
     assert.ok(distance(position(path, path.stairStart), start) < 0.01);
@@ -1033,7 +1033,7 @@ for (const stocked of [false, true]) {
         const target = [
           [995, 14],
           [1217, 412],
-          [1232, 154],
+          [465, 647],
         ][member.role - 5];
         assert.ok(
           member.road.points.some((point) => distance(point, target) < 1),

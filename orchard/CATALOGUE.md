@@ -1023,24 +1023,22 @@ broken pier. In `art/reaches.js`, keep each call to `arcade` inside
 `tools.isolated` so edits to the masonry leave the trees and gardens
 in place. Both runs bake into `lock-steps.webp` with `regions.cjs`.
 
-The Sun Steps has a separate shoreline in `art/banks.js`. The olive terraces
-and flooded portico in `sunGardens` sit outside the walking routes. Use
-`regionTrails(4)` for both the arriving party and the landed crew. The
-terrain bake reads the same `sunTrails` points from `routes.ts`. Keep the
-bridge span and sluice endpoint fixed until their moving layers change.
-The seed drill takes the upper path. The keeper guards the middle flight,
-and the lower path ends at the sluice.
+The Sun Steps roads fan out from the quay at (1330,956). The north stair
+leads to the seed drill, the east road to the spring gate and the west
+stair to the garden keeper. The terrain bake and the walking routes use
+the same `hillTrails` points from `routes.ts`. The west road preserves each
+segment length of the earlier garden approach, including the flight.
 
-The loose stone in `art/trades.js` sits at (1614,536). The first outbound
-hunter in cleats to cross the foot of the middle stair dislodges it. The
+The loose stone in `art/trades.js` sits at the stair foot (728,1026). The first outbound
+hunter in cleats to cross the foot of the garden stair dislodges it. The
 far pack stores `clearedAt` and `clearedBy` for this visit. After six ticks
 both directions run at full pace. With no cleats the hazard costs 29% of
 normal speed on both trips. The Following card reports the same hazard
 as `trailPace`, including the Works runoff and Mere fog. Check the return
-at tick 8027 in `dist/stair-return.jpg`. Run `footing.cjs` for the approach
+at tick 8031 in `dist/stair-return.jpg`. Run `footing.cjs` for the approach
 and clearance (348×168, 90 frames at 15 fps in `stair-crossing.webp`).
 
-The two paved landings centre on the upper and middle trail endpoints.
+The two paved landings centre on the north and west trail endpoints.
 The spring in `sunGardens` and `terraceSpring` in `road.js` share the
 origin (1842,441). The bill ends at (−26,−36) and the stream hits the pool
 at (−31,−14) relative to that origin. `bankWeather` draws the stream and

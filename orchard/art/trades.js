@@ -730,7 +730,9 @@ function freezingFog(road, hazard, clock, age) {
 
 function brokenTread(age) {
   pen.save();
-  pen.translate(1595, 426);
+  const stair = hillFlights.find((flight) => flight.role === 7);
+  pen.translate(stepsBerth[0] + stair.x, stepsBerth[1] + stair.y);
+  pen.scale(-1, 1);
   const { path, disc } = ironwork(pen);
   // The return of the moulding lies face down below the terrace garden.
   path("M-39 -6Q-18 -17 -7 -13L3 -7 -8 -2 -23 -4Z", "#42322b66");

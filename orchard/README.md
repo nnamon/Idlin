@@ -334,7 +334,7 @@ the ice. Breaking its shell takes out part of the shelf. Hunters using the
 shortcut slow down and walk around the open water. `index.html?route=lock` repeats just the original two landings for
 timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
-At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.
+At the Sun Steps the city parks below the amphitheater. The north stair climbs to the engine. Follow the lower garden west to the guard or take the east path to the spring gate.
 
 At the Sun Steps, a sword finishing either powder cart bursts it and
 staggers every sword hunter fighting the seed drill. Fire resistance helps.

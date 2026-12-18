@@ -34,7 +34,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         selected = town.crew.find((m) => m.role === 7 && !m.grip);
         draw();
         if (visible.length !== 15) throw Error("Missing crew");
-        const crop = [canvas, 1492 * ratio, 427 * ratio, 348 * ratio, 168 * ratio];
+        const crop = [canvas, 525 * ratio, 902 * ratio, 348 * ratio, 168 * ratio];
         ink.drawImage(...crop, 0, i * 168, 348, 168);
         const j = [0, 24, 69, 86].indexOf(i);
         if (j >= 0) {
@@ -47,7 +47,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     assert.deepEqual(errors, []);
     assert.deepEqual(result.cleared, [null, 7918, 7918, 7918]);
     await page.evaluate(() => {
-      while (town.tick < 8027) stepTown(town);
+      while (town.tick < 8031) stepTown(town);
+      if (selected.direction !== -1) throw Error("Expected a returning hunter");
       draw();
     });
     assert.equal(await page.locator("#haul").innerText(), "Clear pixel_pete");
