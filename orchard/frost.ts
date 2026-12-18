@@ -37,7 +37,7 @@ export function sharedHealth(pack: Pack) {
 }
 
 export function haste(pack: Pack) {
-  return !pack.leech && !!pack.flankers?.some((hart) => hart.health);
+  return !pack.engine && !pack.leech && !!pack.flankers?.some((hart) => hart.health);
 }
 
 export function choose(pack: Pack, index: number) {
@@ -69,12 +69,18 @@ export function advance<T extends Hunter>(
     const target = hunters.find((h) => h.index === spirit.aim);
     if (!target) {
       spirit.aim = hunters[i % Math.max(1, hunters.length)]?.index ?? -1;
-      spirit.windup = hunters.length ? (pack.flankers ? 14 + i * 7 : 23 + i * 11) : 0;
+      spirit.windup = hunters.length
+        ? pack.engine
+          ? 22 + i * 11
+          : pack.flankers
+            ? 14 + i * 7
+            : 23 + i * 11
+        : 0;
       continue;
     }
     if (--spirit.windup > 0) continue;
     spirit.cast = tick;
-    spirit.windup = pack.flankers ? 24 : 34;
+    spirit.windup = pack.engine ? 36 : pack.flankers ? 24 : 34;
     if ((pack.spirits || pack.leech) && target.grip) continue;
     if (pack.leech && spirit.health < spirit.max) {
       spirit.health = Math.min(spirit.max, spirit.health + 2);
@@ -83,13 +89,15 @@ export function advance<T extends Hunter>(
     target.knock = tick;
     target.stagger = target.stun = Math.max(
       target.stun || 0,
-      stagger(target, pack.leech ? 11 : pack.flankers ? 15 : 9),
+      stagger(target, pack.engine ? 12 : pack.leech ? 11 : pack.flankers ? 15 : 9),
     );
   }
 }
 
 export function shattered(pack: Pack) {
   if (pack.flankers) {
+    if (pack.engine)
+      return pack.flankers.every((drone) => !drone.health && drone.cast === undefined);
     if (pack.leech) return pack.flankers.every((cat) => !cat.health && cat.fed === undefined);
     const [a, b] = pack.flankers;
     return a?.fall !== undefined && b?.fall !== undefined && Math.abs(a.fall - b.fall) <= 10;
@@ -97,16 +105,24 @@ export function shattered(pack: Pack) {
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
 
-export function validate(pack: Pack, tick: number, seats: number, orchard = false, shelf = false) {
+export function validate(
+  pack: Pack,
+  tick: number,
+  seats: number,
+  site?: "orchard" | "shelf" | "reaper",
+) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
-  if (pack.leech !== undefined && (!shelf || pack.leech !== true || !pack.flankers))
+  if (pack.leech !== undefined && (site !== "shelf" || pack.leech !== true || !pack.flankers))
     throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
     const herd = pack.flankers !== undefined;
+    const machine = site === "reaper" && pack.engine === "reaper";
     if (
       (herd
-        ? (!orchard && !pack.leech) || pack.spirits !== undefined || pack.guard || pack.engine
+        ? (!machine && (pack.engine || (site !== "orchard" && !pack.leech))) ||
+          pack.spirits !== undefined ||
+          pack.guard
         : pack.guard !== "veil") ||
       !Array.isArray(pair) ||
       pair.length !== 2
@@ -116,7 +132,7 @@ export function validate(pack: Pack, tick: number, seats: number, orchard = fals
       if (
         !s ||
         (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
-        (pack.leech && s.max !== 6) ||
+        ((pack.leech || machine) && s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||

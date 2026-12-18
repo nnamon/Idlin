@@ -14,6 +14,49 @@ for (const rules of [require("./rules.ts"), bundle]) {
   };
   {
     const roster = require("./crew.cjs").readCrew().names;
+    const swords = r.valley(roster, true);
+    swords.voyage = true;
+    advance(swords, 6850);
+    const incoming = r.packWorld(swords);
+    const shot = r.unpackWorld(incoming, roster);
+    const briar = r.unpackWorld(incoming, roster);
+    const legacy = r.unpackWorld(incoming, roster);
+    const old = legacy.ahead[0];
+    delete old.flankers;
+    old.health = 32;
+    assert(!r.unpackWorld(r.packWorld(legacy), roster).ahead[0].flankers);
+    const invalid = JSON.parse(incoming);
+    invalid.town.ahead[0].flankers[0].max = 24;
+    assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster), /Invalid/);
+    const bots = shot.ahead[0];
+    assert.equal(bots.health + bots.flankers.reduce((n, m) => n + m.health, 0), 32);
+    assert(!rules.frost.haste(bots));
+    assert(r.programs.edit(shot.crew[6], "rule style musket if destination==1"));
+    assert(r.programs.edit(briar.crew[13], "rule style briar if destination==1"));
+    advance(briar, 7369);
+    const delay = briar.packs[0].flankers[1].windup;
+    advance(briar, 7370);
+    assert.equal(briar.packs[0].flankers[1].windup, delay - 1 + 5);
+    advance(swords, 7386);
+    assert.equal(swords.packs[0].flankers[0].cast, 7386);
+    assert.equal(swords.crew[13].stun, 11);
+    advance(shot, 7382);
+    assert.equal(bots.shots[0].spirit, 0);
+    const resumed = r.unpackWorld(r.packWorld(shot), roster);
+    advance(shot, 7386);
+    assert.deepEqual(
+      bots.flankers.map((d) => d.fall),
+      [7383, 7384],
+    );
+    assert.equal(shot.crew[13].stun, 0);
+    assert(rules.frost.shattered(bots));
+    for (const city of [swords, shot, resumed]) advance(city, 7660);
+    assert(!rules.frost.shattered(swords.packs[0]));
+    assert(bots.spent);
+    assert.equal(r.packWorld(shot), r.packWorld(resumed));
+  }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
     const equipped = r.valley(roster, true);
     equipped.voyage = true;
     assert(!r.newPacks(1)[2].leech);

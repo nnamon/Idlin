@@ -535,15 +535,20 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))
     )
       throw Error("Invalid hunt projectile");
-    if (pack)
-      orchardRules.frost.validate(
-        pack,
-        world.tick,
-        world.crew.length,
-        pack === world.packs?.[0] && regionIndex(world) === 0,
-        (pack === world.packs?.[2] && regionIndex(world) === 5) ||
-          (pack === world.ahead?.[2] && regionIndex(world, 1) === 5),
-      );
+    if (pack) {
+      const ahead = world.ahead?.includes(pack);
+      const stop = circuit[regionIndex(world, Number(!!ahead))];
+      const slot = (ahead ? world.ahead : world.packs).indexOf(pack);
+      const site =
+        slot === 0 && stop.engine === "reaper"
+          ? "reaper"
+          : slot === 0 && !ahead && stop.id === "orchard"
+            ? "orchard"
+            : slot === 2 && stop.id === "rimewater-shelf"
+              ? "shelf"
+              : undefined;
+      orchardRules.frost.validate(pack, world.tick, world.crew.length, site);
+    }
   }
   const ledgers = new Set();
   for (const member of world.crew) {

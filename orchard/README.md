@@ -331,6 +331,10 @@ timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
 At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.
 
+At Calder Works two shock drones guard the reaper. Their coils glow blue
+before they fire. Briar delays the drone it hits. Lightning protection cuts
+the stun. Destroy both before either fires for an extra rare roll on the core.
+
 At the dredger stop in Rimewater, two lynxes hunt with the silver elder.
 Each bite can restore two health to the attacking cat. Cleats block the
 bite. Kill both without letting either heal for an extra rare roll on the elder.

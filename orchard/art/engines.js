@@ -379,3 +379,75 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
   }
   ink.restore();
 }
+
+function shockDrones(pack, left, base, clock, remaining, targets, facing) {
+  const body = casting("shock drone", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 18; i++) {
+      const x = i * 5 - 43,
+        y = -23 + Math.abs(x) * 0.38;
+      pull(x, y, x + 4, 22, 11, "#392d30");
+      pull(x, y, x, 11, 8, ["#8e4f30", "#624539", "#855136", "#625346"][i % 4]);
+      pull(x - 2, y - 3, x - 3, y + 5 + noise() * 10, 5, "#cc955d");
+    }
+    for (const y of [-3, 13]) {
+      pull(-49, y, 52, y - 4, 11, "#413834");
+      pull(-47, y - 4, 40, y - 7, 4, "#9d9276");
+    }
+    for (const x of [-19, 16]) {
+      pull(x, -13, x - 6, -44, 13, "#434348");
+      for (let i = 0; i < 4; i++) {
+        const y = -19 - i * 7;
+        pull(x - 14, y, x + 4, y - 2, 6, i % 2 ? "#8b8872" : "#c7b68e");
+      }
+    }
+  });
+  for (const [i, drone] of pack.flankers.entries()) {
+    const age = clock - (drone.fall ?? Infinity);
+    const fall = smoothUnit(age / 9);
+    const x = left + (i ? 145 : 31);
+    const y = base + (i ? 52 : 39) + remaining * (i ? 0.08 : 0);
+    const height = y - 21 + fall * 15;
+    if (targets) targets[i + 2] = [x, height];
+    if (age >= 11) continue;
+    pen.save();
+    pen.globalAlpha *= 1 - smoothUnit((age - 6) / 5);
+    ellipse(x, y, 27, 5, "#241d2380");
+    pen.save();
+    pen.translate(x, height);
+    pen.rotate(-0.65 * fall);
+    pen.drawImage(body, -32, -32, 64, 64);
+    for (const side of [-1, 1]) bearing(pen, side * 14, 11, 10, remaining / 10 + side, 6);
+    pen.restore();
+    const since = clock - (drone.cast ?? -100);
+    const charge = drone.windup ? smoothUnit(1 - (drone.windup - (clock - town.tick)) / 16) : 0;
+    const flash = since < 5 ? 1 - since / 5 : charge;
+    if (flash > 0 && age < 0) {
+      const lamp = pen.createRadialGradient(x, height - 17, 1, x, height - 17, 11 + flash * 24);
+      lamp.addColorStop(0, "#ecffff");
+      lamp.addColorStop(0.24, "#62e3ffb5");
+      lamp.addColorStop(1, "#167ce700");
+      ellipse(x, height - 17, 36, 36, lamp);
+      const victim = town.crew[drone.aim];
+      if (since < 4 && victim?.fighting && victim.knock === drone.cast) {
+        const [tx, ty] = shorePoint(victim, victim.progress);
+        let px = x,
+          py = height - 17;
+        for (let j = 1; j <= 12; j++) {
+          const a = j / 12;
+          const nx = x + (facing * tx - x) * a;
+          const ny =
+            height -
+            17 +
+            (ty - 24 - height + 17) * a +
+            (j === 12 ? 0 : Math.sin(j * 14 + Math.floor(clock * 3)) * 7);
+          line(px, py, nx, ny, "#418acbbc", 4);
+          line(px, py, nx, ny, "#d4feff", 1.6);
+          px = nx;
+          py = ny;
+        }
+      }
+    }
+    pen.restore();
+  }
+}
