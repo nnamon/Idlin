@@ -7,10 +7,11 @@ export type Crossing = Walker & { transfer: Trip };
 export type Direction = 1 | -1;
 export const pace = 4.6;
 
-// Keep the same stair reservations and saved positions at a running cadence.
+// Keep every stair reservation and workshop step on the faster deck clock.
 // The city can be parked in a travel phase throughout a Basin expedition.
 export function stepMillis(world: { phase?: string; expedition?: unknown }) {
-  return !world.expedition && (world.phase === "boarding" || world.phase === "unloading")
+  return !world.expedition &&
+    (world.phase === "boarding" || world.phase === "travel" || world.phase === "unloading")
     ? 50
     : 100;
 }

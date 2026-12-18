@@ -55,8 +55,8 @@ function counter(id, ...facts) {
   node.setAttribute("aria-label", description.join(", "));
 }
 
-function clockSlip(place, state, ticks) {
-  const seconds = ticks == null ? null : Math.ceil(ticks / 10);
+function clockSlip(place, state, ticks, stepMillis = 100) {
+  const seconds = ticks == null ? null : Math.ceil((ticks * stepMillis) / 1000);
   get("miles").classList.toggle("timer", seconds !== null);
   if (get("place").textContent !== place) get("place").textContent = place;
   if (seconds === null)
@@ -72,7 +72,12 @@ function clockSlip(place, state, ticks) {
 function roadCounters(world, risk) {
   switch (world.phase) {
     case "travel":
-      clockSlip("The High Road", "Landing", journeyTicks - world.travel);
+      clockSlip(
+        "The High Road",
+        "Landing",
+        journeyTicks - world.travel,
+        orchardRules.deck.stepMillis(world),
+      );
       break;
     case "boarding":
       clockSlip(

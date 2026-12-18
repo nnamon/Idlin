@@ -727,7 +727,7 @@ After `window.built`, call `window.orchardStream.receive(snapshot)` with
 the packed JSON string. Older and duplicate ticks are ignored. Selection,
 gait and outfit caches follow the fixed roster index across snapshots.
 The page interpolates the prior and current positions for up to 50 ms
-during ordinary boarding and unloading and 100 ms elsewhere
+during ordinary boarding, travel and unloading and 100 ms elsewhere
 and holds when updates stop. Following and inventory stay local. The
 viewer cannot send orders or write a world save in this mode.
 

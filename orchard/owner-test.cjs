@@ -38,14 +38,30 @@ function checkCadence() {
     for (const stage of ["landing", "boarding", "field", "travel", "unloading"]) {
       const phase = () => (town.expedition ? "field" : town.phase);
       assert.equal(phase(), stage);
-      const ms = stage === "boarding" || stage === "unloading" ? 50 : 100;
+      const ms = stage === "landing" || stage === "field" ? 100 : 50;
+      const start = total;
+      let restart;
       while (phase() === stage && town.tick < 8000) {
+        if (stage === "travel" && town.travel === 215) {
+          restart = localClock(names, live.snapshot(), null, undefined, true);
+          restart.start();
+        }
+        if (stage === "travel" && town.travel === 429) {
+          assert(live.chat(names[0], "!trail"));
+          assert(restart.chat(names[0], "!trail"));
+          assert(r.issueOrder(town, names[0], "trail"));
+        }
         mock.timers.tick(ms - 1);
         assert.equal(live.currentTick(), town.tick);
         mock.timers.tick(1);
         r.stepVoyage(town);
         total += ms;
         assert.equal(live.currentTick(), town.tick);
+      }
+      if (stage === "travel") {
+        assert.equal(total - start, 21500);
+        restart.stop();
+        assert.equal(restart.snapshot(), live.snapshot());
       }
       assert.equal(live.playedMillis(), total);
       assert.equal(live.snapshot(), r.packWorld(town));

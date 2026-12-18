@@ -12,6 +12,12 @@ const prefix = crowded ? "twenty" : "band";
 function inspect() {
   const field = circuitControls?.field;
   const world = field ?? town;
+  if (!field && town.phase === "travel") {
+    const seconds = Math.ceil((430 - town.travel) / 20);
+    const expected = "0:" + String(seconds).padStart(2, "0");
+    if (get("miles").textContent.trim() !== expected)
+      throw Error("Wrong landing countdown " + expected);
+  }
   const marks = [...get("locators").querySelectorAll("span:not([hidden])")];
   if (new Set(visible.map((v) => v.member.name)).size !== world.crew.length)
     throw Error("Missing figure");
