@@ -139,6 +139,47 @@ export function advance<T extends Hunter>(
   }
 }
 
+// The first cart ignites the other fuse. A ranged finish never lights it.
+export function retreatThreshold(pack: Pack, slot: number, tick: number, tier: number) {
+  if (pack.engine !== "sower" || tier < 2) return 0;
+  const lit = pack.flankers?.[1 - slot]?.cast;
+  if (lit === undefined || tick < lit || tick - lit > 40) return 0;
+  // The first blast can stagger a sword fighter for up to 18 ticks.
+  return tick - lit <= 18 ? 16 : 18;
+}
+
+type Fighter = Hunter & {
+  strike: number;
+  fighting: boolean;
+  direction: number;
+  action: string;
+};
+
+export function powderBurst<T extends Fighter>(
+  pack: Pack,
+  slot: number,
+  hunters: T[],
+  tick: number,
+  tier: number,
+  exposure: (hunter: T) => number,
+) {
+  const threshold = retreatThreshold(pack, slot, tick, tier);
+  const driven: T[] = [];
+  burst(pack.flankers![slot]!, hunters, tick, (hunter) => {
+    const stun = exposure(hunter);
+    if (!threshold || stun < threshold) return stun;
+    hunter.knock = tick;
+    hunter.stagger = stun;
+    hunter.stun = hunter.strike = 0;
+    hunter.fighting = false;
+    hunter.direction = -1;
+    hunter.action = "Driven back by powder";
+    driven.push(hunter);
+    return 0;
+  });
+  return driven;
+}
+
 export function shattered(pack: Pack) {
   if (pack.flankers) {
     if (pack.engine || pack.nova || pack.thorns)

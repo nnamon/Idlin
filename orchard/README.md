@@ -338,6 +338,11 @@ At the Sun Steps the city parks below the amphitheater. The west stair climbs to
 
 At the Sun Steps, a sword finishing either powder cart bursts it and
 staggers every sword hunter fighting the seed drill. Fire resistance helps.
+From the fourth visit, sparks over the remaining cart warn of a chain blast.
+A second blast within 1.8 seconds drives sword hunters back without the kill
+if they take at least 16 ticks of fire stagger. As the sparks fade, only the
+full 18 ticks force a retreat. The fuse cools after four seconds. Armour
+and fire resistance reduce stagger. Use `!rule style bow if carts==1` to stay clear.
 Finish both carts with ranged hits for an extra rare roll on the core.
 
 At Calder Works two shock drones guard the reaper. Their coils glow blue

@@ -13,6 +13,60 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const roster = ["Demo1", "Demo2", "Demo3"];
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    advance(city, 61000);
+    const ranged = r.unpackWorld(r.packWorld(city), roster);
+    for (const m of ranged.crew) assert(r.programs.edit(m, "rule style bow if carts==1"));
+    advance(city, 62130);
+    const pack = city.packs[0];
+    assert.equal(pack.engine, "sower");
+    const first = pack.flankers[0].cast;
+    assert.equal(first, 62098);
+    const threshold = (age, tier = 2) => rules.frost.retreatThreshold(pack, 1, first + age, tier);
+    assert.equal(threshold(12, 1), 0);
+    assert.equal(threshold(18), 16);
+    assert.equal(threshold(19), 18);
+    assert.equal(threshold(40), 18);
+    assert.equal(threshold(41), 0);
+    const mixed = [16, 15, 0].map((damage, index) => ({
+      damage,
+      index,
+      fighting: true,
+      direction: 1,
+    }));
+    const driven = rules.frost.powderBurst(
+      structuredClone(pack),
+      1,
+      mixed,
+      first + 12,
+      2,
+      (m) => m.damage,
+    );
+    assert.deepEqual(driven, [mixed[0]]);
+    assert.equal(mixed[1].stun, 15);
+    assert.equal(mixed[2].knock, undefined);
+    const resumed = r.unpackWorld(r.packWorld(city), roster);
+    r.stepVoyage(city);
+    assert.equal(city.crew[0].direction, -1);
+    assert.equal(city.crew[0].fighting, false);
+    assert.match(city.crew[0].action, /Driven back/);
+    const retreat = r.unpackWorld(r.packWorld(city), roster);
+    for (const t of [city, resumed, retreat, ranged]) advance(t, 62210);
+    for (const t of [resumed, retreat]) assert.equal(r.packWorld(t), r.packWorld(city));
+    assert.deepEqual(city.crew[0].scrap, []);
+    assert.equal(ranged.crew[0].basinStyle, "Bow");
+    assert(ranged.packs[0].flankers.every((f) => f.cast === undefined));
+    assert.deepEqual(ranged.crew[0].scrap, ["Seed wheel"]);
+    assert(ranged.crew[0].xp.hunting > city.crew[0].xp.hunting);
+    // The sword hunter can try again, but loses the window for the second part.
+    for (const t of [city, ranged]) advance(t, 62578);
+    assert.deepEqual(city.crew[0].scrap, ["Seed wheel"]);
+    assert.deepEqual(ranged.crew[0].scrap, ["Metering gear"]);
+    assert(!city.packs[0].spent && ranged.packs[0].spent);
+  }
+  {
     const roster = require("./crew.cjs").readCrew().names;
     const town = r.valley(roster, true);
     town.voyage = true;

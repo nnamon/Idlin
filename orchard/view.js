@@ -3307,6 +3307,7 @@ canvas.onclick = (event) => {
 };
 const orders = get("orders");
 const returnReasons = {
+  "Driven back by powder": "Chain blast",
   "return:recall": "Recalled",
   "return:first": "First kill",
   "return:heron": "Heron cleared",

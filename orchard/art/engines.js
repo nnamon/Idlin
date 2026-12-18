@@ -440,14 +440,41 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
     const since = clock - (drone.cast ?? -100);
     if (powder) {
       if (age < 0 || since < 11) {
-        const hot = age < 0 ? 0.38 + 0.13 * Math.sin(clock / 3 + i) : 1 - since / 11;
-        const radius = age < 0 ? 33 : 32 + since * 6;
+        const fuse = orchardRules.frost.retreatThreshold(
+          pack,
+          i,
+          drone.cast ?? town.tick,
+          loot.huntTier(town.journeys),
+        );
+        const hot =
+          age >= 0
+            ? 1 - since / 11
+            : fuse
+              ? 0.5 + 0.12 * Math.sin(clock * 1.7)
+              : 0.38 + 0.13 * Math.sin(clock / 3 + i);
+        const radius = age >= 0 ? (fuse ? 54 : 32) + since * 6 : fuse === 16 ? 62 : fuse ? 46 : 33;
         const fire = pen.createRadialGradient(x, height - 14, 1, x, height - 14, radius);
         fire.addColorStop(0, "#fffaba");
         fire.addColorStop(0.38, "#ff8524");
         fire.addColorStop(1, "#e9380500");
+        pen.save();
         pen.globalAlpha *= hot;
         ellipse(x, height - 14, radius, radius, fire);
+        pen.restore();
+        if (fuse && age < 0) {
+          for (let j = 0; j < (fuse === 16 ? 14 : 7); j++) {
+            const t = (clock / 10 + j * 0.37) % 1;
+            const dx = Math.sin(j * 4.5) * t * 18;
+            ellipse(
+              x + dx,
+              height - 19 - t * 45,
+              2.2 * (1 - t),
+              5 * (1 - t),
+              j % 2 ? "#ff812a" : "#ffdf89",
+            );
+          }
+        }
+        pen.globalAlpha *= hot;
         if (age >= 0)
           for (let j = 0; j < 29; j++) {
             const a = j * 2.4;

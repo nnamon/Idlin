@@ -726,7 +726,7 @@ function hunt(town, pack, place) {
   if (pack.spent) return;
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
-  const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
+  let hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
   orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) => {
     if (pack.nova) {
       if (huntStyle(target)) return 0;
@@ -792,6 +792,7 @@ function hunt(town, pack, place) {
     if (brace) town.notice = [target.name, "Held the ice in cleats"];
   }
   for (const member of hunters) {
+    if (!member.fighting) continue;
     const style = huntStyle(member);
     const attack = basinStyles[style];
     const impact =
@@ -878,10 +879,18 @@ function hunt(town, pack, place) {
         escort.health = 0;
         escort.fall = town.tick;
         if (pack.engine === "sower" && !impact) {
-          orchardRules.frost.burst(escort, hunters, town.tick, (hunter) =>
-            huntStyle(hunter) ? 0 : roadStagger(hunter, 18, "fire"),
+          const driven = orchardRules.frost.powderBurst(
+            pack,
+            slot,
+            hunters,
+            town.tick,
+            loot.huntTier(town.journeys),
+            (hunter) => (huntStyle(hunter) ? 0 : roadStagger(hunter, 18, "fire")),
           );
-          town.notice = [member.name, "Powder burst · shoot the carts from range"];
+          if (driven.length) {
+            hunters = hunters.filter((h) => h.fighting);
+            town.notice = [driven[0].name, "Chain blast · " + driven.length + " driven back"];
+          } else town.notice = [member.name, "Powder burst · shoot the carts from range"];
         }
         if (orchardRules.frost.shattered(pack))
           town.notice = [member.name, orchardRules.frost.rewardNotice(pack)];
@@ -1011,6 +1020,14 @@ function smallParty(town, member) {
   );
   const rank = party.indexOf(member);
   member.role = huntingPlace(member);
+  if (member.role === 5 || member.role === 7)
+    orchardRules.styles.trail(
+      member,
+      town.tick,
+      member.role - 4,
+      party.length,
+      town.packs[member.role - 5],
+    );
   member.lane = (rank - (party.length - 1) / 2) * Math.min(35, 68 / Math.max(1, party.length - 1));
 }
 function deckApproach(prefix, trail) {
