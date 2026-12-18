@@ -48,7 +48,7 @@ function check(rules) {
   assert(r.programs.edit(member("Demo7"), "else hunt stay"));
   while ((t.nextLoot ?? 1) <= 123 && t.tick < 20700) r.stepVoyage(t);
   const dropTick = t.tick;
-  assert.equal(dropTick, 20625);
+  assert.equal(dropTick, 20631);
   const charm = piece("Demo7", 123);
   assert.equal(loot.describe(charm).name, "The Rattle");
   assert.equal(charm.state, "carried");
@@ -80,26 +80,26 @@ function check(rules) {
   for (const wear of [false, true]) {
     t = r.unpackWorld(base, names);
     if (wear) assert(r.issueOrder(t, "Demo20", "wear 123"));
-    advance(dropTick + 1512);
+    advance(22138);
     assert.equal(member("Demo20").fighting, true);
     assert.equal(pack().target.name, "Demo20");
     reload();
-    advance(dropTick + 1513);
+    advance(22139);
     if (wear) {
       const state = r.packWorld(t);
       // With two wearers the earlier fighter in crew order takes the charge.
       member("Demo26").loot.push({ ...piece("Demo20", 123), id: t.nextLoot });
-      advance(dropTick + 1514);
+      advance(22140);
       assert.equal(pack().target.name, "Demo20");
       t = r.unpackWorld(state, names);
     }
-    advance(dropTick + 1519);
+    advance(22145);
     assert.equal(pack().target.name, wear ? "Demo20" : "Demo7");
     reload();
     const charged = r.packWorld(t);
-    advance(dropTick + 1534);
+    advance(22160);
     const roll = t.nextRoll;
-    advance(dropTick + 1535);
+    advance(22161);
     assert.equal(pack().spent, true);
     assert.equal(t.nextRoll, roll + 2);
     assert.equal(t.nextLoot, 136);
@@ -116,7 +116,7 @@ function check(rules) {
       assert(!loot.rattles(owner));
       t = r.unpackWorld(charged, names);
       assert(r.issueOrder(t, "Demo20", "home"));
-      advance(dropTick + 1551);
+      advance(22177);
       assert.equal(piece("Demo26", 134).item.rarity, "magic");
       assert.equal(pack().target.name, "Demo7");
     }

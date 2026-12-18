@@ -14,6 +14,63 @@ for (const rules of [require("./rules.ts"), bundle]) {
   };
   {
     const roster = require("./crew.cjs").readCrew().names;
+    const town = r.valley(roster, true);
+    town.voyage = true;
+    advance(town, 8300);
+    const saved = r.packWorld(town);
+    const old = JSON.parse(saved);
+    const pack = old.town.ahead[0];
+    assert.equal(rules.frost.hazard(pack), "thorns");
+    assert(!rules.frost.haste(pack));
+    delete pack.thorns;
+    delete pack.flankers;
+    pack.health += 12;
+    const legacy = r.unpackWorld(JSON.stringify(old), roster);
+    advance(legacy, 8900);
+    assert.equal(legacy.packs[0].flankers, undefined);
+    const armed = r.unpackWorld(saved, roster);
+    for (const m of armed.crew) assert(r.programs.edit(m, "rule style musket if thorns==1"));
+    advance(town, 8899);
+    const coat = r.unpackWorld(r.packWorld(town), roster);
+    coat.crew[4].loot = [
+      {
+        state: "worn",
+        item: { base: "charm", rarity: "magic", lines: [{ line: "cold_res", value: 20, tier: 1 }] },
+      },
+    ];
+    advance(coat, 8900);
+    advance(town, 8900);
+    assert.equal(town.crew[4].stun, 10);
+    assert.equal(coat.crew[4].stun, 8);
+    assert.equal(town.crew[4].chilled, town.tick);
+    const mid = r.packWorld(town);
+    const bad = JSON.parse(mid);
+    bad.town.packs[0].flankers[0].hit--;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid frost/);
+    const resumed = r.unpackWorld(mid, roster);
+    for (const run of [town, resumed]) advance(run, 9211);
+    assert.equal(r.packWorld(town), r.packWorld(resumed));
+    const herd = town.packs[0];
+    assert.equal(herd.flankers[0].fall, herd.flankers[0].cast);
+    assert(!rules.frost.shattered(herd));
+    advance(armed, 9095);
+    assert(rules.frost.shattered(armed.packs[0]));
+    assert.equal(armed.crew[4].basinStyle, "Musket");
+    assert.doesNotMatch(r.packWorld(armed, true), /thorns==/);
+    const hit = r.unpackWorld(r.packWorld(armed), roster);
+    hit.packs[0].flankers[0].cast = hit.packs[0].flankers[0].hit;
+    // Use a roll where only the bonus draw wins.
+    for (const run of [armed, hit]) {
+      run.nextRoll = 3;
+      advance(run, 9096);
+      assert(run.packs[0].spent);
+      assert.equal(run.packs[0].contacts.find((c) => c.serial).rare, run === armed);
+      assert.equal(run.nextRoll, 4);
+    }
+    assert(armed.packs[0].fall < herd.fall);
+  }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
     const melee = r.valley(roster, true);
     melee.voyage = true;
     advance(melee, 5200);

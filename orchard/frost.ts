@@ -11,6 +11,7 @@ type Spirit = {
   fed?: number;
 };
 type Pack = {
+  thorns?: boolean;
   nova?: boolean;
   leech?: boolean;
   guard?: string;
@@ -38,7 +39,13 @@ export function sharedHealth(pack: Pack) {
 }
 
 export function haste(pack: Pack) {
-  return !pack.engine && !pack.nova && !pack.leech && !!pack.flankers?.some((hart) => hart.health);
+  return (
+    !pack.engine &&
+    !pack.thorns &&
+    !pack.nova &&
+    !pack.leech &&
+    !!pack.flankers?.some((hart) => hart.health)
+  );
 }
 
 // Style rules run at assignment. Old checkpoints can have a leader without its escorts.
@@ -49,6 +56,7 @@ export function hazard(pack?: Pack) {
   if (pack.engine === "reaper") return "drones";
   if (pack.engine === "sower") return "carts";
   if (pack.leech) return "leech";
+  if (pack.thorns) return "thorns";
   if (pack.nova) return "nova";
   if (haste(pack)) return "haste";
 }
@@ -83,7 +91,7 @@ export function advance<T extends Hunter>(
   stagger: (hunter: T, ticks: number) => number,
 ) {
   const pair = pack.spirits ?? pack.flankers;
-  if (!pair || pack.rank || pack.engine === "sower") return;
+  if (!pair || pack.rank || pack.thorns || pack.engine === "sower") return;
   for (const [i, spirit] of pair.entries()) {
     if (!spirit.health || (pack.nova && spirit.cast !== undefined)) continue;
     if (
@@ -132,7 +140,7 @@ export function advance<T extends Hunter>(
 
 export function shattered(pack: Pack) {
   if (pack.flankers) {
-    if (pack.engine || pack.nova)
+    if (pack.engine || pack.nova || pack.thorns)
       return pack.flankers.every((drone) => !drone.health && drone.cast === undefined);
     if (pack.leech) return pack.flankers.every((cat) => !cat.health && cat.fed === undefined);
     const [a, b] = pack.flankers;
@@ -141,14 +149,28 @@ export function shattered(pack: Pack) {
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
 
+export function rewardNotice(pack: Pack) {
+  if (pack.engine) {
+    const result = pack.engine === "sower" ? "Carts defused" : "Drones silenced";
+    return result + " · extra rare roll on the core";
+  }
+  if (pack.thorns) return "Thorns avoided · extra rare roll on the elder";
+  if (pack.nova) return "Frost Nova stopped · extra rare roll on the elder";
+  if (pack.leech) return "Leech denied · extra rare roll on the elder";
+  if (pack.flankers) return "Haste broken · extra rare roll on the elder";
+  return "Frost ward broken · extra rare roll on the elder";
+}
+
 export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "ridge" | "orchard" | "shelf" | "reaper" | "sower",
+  site?: "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
+  if (pack.thorns !== undefined && (site !== "mere" || pack.thorns !== true || !pack.flankers))
+    throw Error("Invalid Thorns pack");
   if (pack.nova !== undefined && (site !== "ridge" || pack.nova !== true || !pack.flankers))
     throw Error("Invalid Frost Nova pack");
   if (pack.leech !== undefined && (site !== "shelf" || pack.leech !== true || !pack.flankers))
@@ -158,7 +180,8 @@ export function validate(
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
       (herd
-        ? (!machine && (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech))) ||
+        ? (!machine &&
+            (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech && !pack.thorns))) ||
           pack.spirits !== undefined ||
           pack.guard
         : pack.guard !== "veil") ||
@@ -170,10 +193,12 @@ export function validate(
       if (
         !s ||
         (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || pack.nova || machine) && s.max !== 6) ||
+        ((pack.leech || pack.nova || pack.thorns || machine) && s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
+        (pack.thorns &&
+          (s.aim !== -1 || (s.cast !== undefined && (s.hit === undefined || s.cast > s.hit)))) ||
         (pack.nova && s.cast !== undefined && s.aim !== -1) ||
         (site === "sower" && (s.aim !== -1 || (s.cast !== undefined && s.cast !== s.fall))) ||
         !valid(s.windup, 60) ||

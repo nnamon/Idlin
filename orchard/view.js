@@ -592,6 +592,45 @@ function gateWater(
 function snowStance(level) {
   return smoothUnit((level - winterTrails[2].points.at(-1)[1]) / 10);
 }
+function iceThorns(x, y, hart, clock) {
+  const age = clock - (hart.cast ?? -100);
+  const burst = smoothUnit(age / 8);
+  if (!hart.health && age >= 8) return;
+  pen.save();
+  pen.translate(x, y - 27);
+  if (!hart.health) pen.globalAlpha *= 1 - burst;
+  const frost = pen.createRadialGradient(0, -8, 1, 0, -8, 30);
+  frost.addColorStop(0, "#cbf7ffcf");
+  frost.addColorStop(1, "#0c89db00");
+  pen.fillStyle = frost;
+  pen.fillRect(-30, -38, 60, 60);
+  for (let i = -3; i <= 3; i++) {
+    pen.save();
+    pen.translate(i * 5, -4 + Math.abs(i));
+    pen.rotate(i * 0.39);
+    const tip = -16 - (i % 2 === 0 ? 9 : 0);
+    for (const distance of age < 8 ? [0, 55 * burst] : [0]) {
+      pen.save();
+      pen.translate(0, -distance);
+      if (distance) pen.globalAlpha *= 1 - burst;
+      pen.fillStyle = "#328fc2";
+      pen.beginPath();
+      pen.moveTo(-4, 1);
+      pen.lineTo(1, tip);
+      pen.lineTo(4, -3);
+      pen.fill();
+      pen.fillStyle = "#e4ffff";
+      pen.beginPath();
+      pen.moveTo(-4, 1);
+      pen.lineTo(1, tip);
+      pen.lineTo(-1, -4);
+      pen.fill();
+      pen.restore();
+    }
+    pen.restore();
+  }
+  pen.restore();
+}
 function ridgeNova(x, y, hart, clock) {
   const age = clock - (hart.cast ?? -100);
   const warning = hart.windup && hart.health ? smoothUnit((20 - hart.windup) / 19) : 0;
@@ -888,7 +927,8 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const hit = clock - (hart.hit ?? -100);
     const wind = hart.windup ? 10 - hart.windup + beat - (hart.fall ?? town.tick) : -1;
     const push = rush < 8 ? 10 + rush : wind;
-    const step = pack.nova ? 0 : smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
+    const step =
+      pack.nova || pack.thorns ? 0 : smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
     const victim = town.crew[hart.aim];
     const start = left + (lynx ? (i ? 132 : 30) : i ? 196 : 112);
     const level = base + (lynx ? (i ? 37 : 61) : i ? 4 : 38);
@@ -900,6 +940,7 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;
     }
+    if (pack.thorns) iceThorns(x, y, hart, clock);
     if (pack.nova) ridgeNova(x, y, hart, clock);
     if (pack.leech && age < 0) {
       const feed = clock - (hart.fed ?? -100);
@@ -2329,7 +2370,7 @@ function roadCombat(clock, targets) {
       base +
         ((pack.leech || (pack.engine && pack.flankers)) && !pack.rank
           ? 68
-          : (pack.nova && !pack.rank) || orchardRules.frost.haste(pack)
+          : ((pack.nova || pack.thorns) && !pack.rank) || orchardRules.frost.haste(pack)
             ? 42
             : 0),
       packCapacity(pack, index, town.journeys),

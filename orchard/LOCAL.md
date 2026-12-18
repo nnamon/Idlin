@@ -425,7 +425,7 @@ plan runs.
   For example, `!rule style briar if friends==0` picks Briar when alone.
   Use `!help packs` for trail hazards. On the trail, `nova` (Frost Nova harts),
   `carts` (powder carts), `drones` (shock drones), `ward` (frost spirits),
-  `leech` (healing lynx) and `haste` (charging herd) read 1 if that group
+  `leech` (healing lynx), `haste` (charging herd) and `thorns` (Pale Mere ice spines) read 1 if that group
   is alive on your trail. They read 0 in the Basin. For example, put
   `!rule style musket if nova==1` above `!rule style bow if carts==1`
   and use `!else style match` to follow your weapon elsewhere.
@@ -443,7 +443,7 @@ plan runs.
   ordered by crew number. Positions stay fixed for that trip. Outside a
   live Opal fight or its approach the value is zero.
   When the lift reopens with a new pack, hunters ready at the quay
-  recheck style plans that use any of the six pack conditions. Only
+  recheck style plans that use any of the seven pack conditions. Only
   ready hunters on that trail count as friends then. Other style plans
   keep their original assignment.
   Edits wait for the next outing. A manual style order overrides the

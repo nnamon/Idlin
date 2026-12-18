@@ -491,6 +491,10 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
     packs[0].nova = true;
     packs[0].flankers = orchardRules.frost.brood(0);
   }
+  if (circuit[journeys % circuit.length].id === "mere") {
+    packs[0].thorns = true;
+    packs[0].flankers = orchardRules.frost.brood(0);
+  }
   if (circuit[journeys % circuit.length].id === "rimewater-shelf") {
     packs[2].leech = true;
     packs[2].flankers = orchardRules.frost.brood(0);
@@ -857,6 +861,10 @@ function hunt(town, pack, place) {
     if (escort) {
       contact.spirit = slot;
       escort.hit = town.tick;
+      if (pack.thorns && !impact) {
+        escort.cast = member.knock = member.chilled = town.tick;
+        member.stagger = member.stun = roadStagger(member, 10, "cold");
+      }
       if (escort.health <= 0) {
         escort.health = 0;
         escort.fall = town.tick;
@@ -867,20 +875,7 @@ function hunt(town, pack, place) {
           town.notice = [member.name, "Powder burst · shoot the carts from range"];
         }
         if (orchardRules.frost.shattered(pack))
-          town.notice = [
-            member.name,
-            pack.nova
-              ? "Frost Nova stopped · extra rare roll on the elder"
-              : pack.engine === "sower"
-                ? "Carts defused · extra rare roll on the core"
-                : engine
-                  ? "Drones silenced · extra rare roll on the core"
-                  : pack.leech
-                    ? "Leech denied · extra rare roll on the elder"
-                    : pack.flankers
-                      ? "Haste broken · extra rare roll on the elder"
-                      : "Frost ward broken · extra rare roll on the elder",
-          ];
+          town.notice = [member.name, orchardRules.frost.rewardNotice(pack)];
       }
       continue;
     }

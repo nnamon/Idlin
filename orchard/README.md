@@ -348,7 +348,10 @@ Each bite can restore two health to the attacking cat. Cleats block the
 bite. Kill both without letting either heal for an extra rare roll on the elder.
 
 At Pale Mere the city stops on the eastern shore. Hunters cross the ice west
-to the herd in the north and the Widow in the south. The middle party rings
+to the herd in the north and the Widow in the south. Ice spines mark two
+thorn harts. Every sword hit chills its attacker, even the killing blow.
+Cold resistance shortens the stagger. Shoot both from range without
+triggering the thorns for an extra rare roll on the elder. The middle party rings
 the bell to lift the fog from the Widow’s trail. Two spirits shield her. Break both before either casts and
 the elder grants an extra rare roll, the same bonus as the Rattle. Cleats
 block the spirits’ chill. Briar delays the spirit it hits. An older save

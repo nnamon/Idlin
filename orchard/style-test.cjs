@@ -110,6 +110,7 @@ function check(rules) {
       ["nova", r.newPacks(1)[0]],
       ["drones", r.newPacks(2)[0]],
       ["ward", r.newPacks(3)[2]],
+      ["thorns", r.newPacks(3)[0]],
       ["carts", r.newPacks(4)[0]],
       ["leech", r.newPacks(5)[2]],
     ];

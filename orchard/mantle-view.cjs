@@ -586,7 +586,7 @@ function samples(load, court, jewel, make, glass) {
     seed.order("else hunt stay", "Demo17");
     seed.order("else job first");
     seed.order("else hunt stay");
-    seed.shot(20625, "rattle-drop", 123, /The Rattle.*carried/is);
+    seed.shot(20631, "rattle-drop", 123, /The Rattle.*carried/is);
     seed.advance(21274);
     seed.order("discard 112", "Demo20");
     seed.order("give 123 Demo20");
@@ -599,16 +599,16 @@ function samples(load, court, jewel, make, glass) {
     for (const wear of [false, true]) {
       const trip = run(28, "Demo20", seed.save());
       if (wear) trip.order("wear 123");
-      trip.advance(22138);
+      trip.advance(22139);
       trip.restart();
       trip.shot(
-        22142,
+        22143,
         wear ? "rattle-target" : "rattle-stored",
         123,
         wear ? /worn.*Draw trail charges/is : /stored/i,
       );
       trip.shot(
-        22160,
+        22161,
         wear ? "rattle-rare" : "rattle-magic",
         134,
         wear ? /rare/i : /magic/i,
