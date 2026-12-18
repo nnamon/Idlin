@@ -28,3 +28,30 @@ function treadPose(along) {
   const angle = Math.PI + (back - 134) / 35;
   return [-67 + 35 * Math.sin(angle), -35 * Math.cos(angle), angle];
 }
+
+// The camera follows 3920 units of movement. Two overlapping paintings
+// put the change of soil near the middle bogie at half distance.
+const groundSpans = [-600, 2320];
+function groundMix(x) {
+  return Math.min(1, Math.max(0, (x - groundSpans[1]) / 560));
+}
+function countryCamera(miles) {
+  const ramp = (distance) => {
+    const t = Math.min(1, distance / 950);
+    return t * t * (3 - 2 * t);
+  };
+  const focus = ramp(miles) * ramp(3920 - miles);
+  const zoom = 1 + focus * 0.62;
+  const offset = focus * 452;
+  const west = miles + 960 - offset - 960 / zoom;
+  return { focus, zoom, offset, west, east: west + 1920 / zoom };
+}
+function outskirts(miles, west, east) {
+  const ahead = Number(miles > 1960);
+  const distance = ahead ? 3920 - miles : miles;
+  const u = Math.min(1, Math.max(0, (distance - 44) / 174));
+  // Keep the outside edge of the landing in frame until the hills take
+  // over. At full width a few pixels of pan expose a hard vertical seam.
+  const left = ahead ? Math.min(3920, west) : Math.max(0, east - 1920);
+  return { ahead, left, opacity: 1 - u * u * (3 - 2 * u) };
+}

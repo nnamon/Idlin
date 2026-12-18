@@ -7,155 +7,60 @@ function smoothUnit(value) {
   const part = Math.min(1, Math.max(0, value));
   return part * part * (3 - 2 * part);
 }
-function roadbed(west, east, miles) {
-  for (const center of [1920, 3920])
-    if (west < center + 280 && east > center - 280) {
-      pen.save();
-      pen.globalAlpha = smoothUnit((center === 1920 ? miles : 3920 - miles) / 120);
-      pen.drawImage(toll, 0, 0, 560, 524, center - 280, 0, 560, 524);
-      pen.restore();
-    }
-  if (east > 1920 && west < 3920) pen.drawImage(viaduct, 1920, 360, 2000, 720);
-  if (miles > 0 && west < 1920) {
-    const nose = Math.min(
-      1920,
-      790 + Math.max(0, miles - 19) + 931 * smoothUnit((miles - 19) / 241),
-    );
-    approach(790, nose, west, east);
-  }
-  if (east > 3920 && miles < 3920) {
-    const reach = smoothUnit((3920 - miles) / 210);
-    approach(3920, 3920 + Math.max(0, Math.min(1008, miles + 1510 - 3920)) * reach, west, east);
-  }
-  for (const center of [1920, 3920])
-    if (west < center + 280 && east > center - 280) {
-      pen.save();
-      pen.globalAlpha = smoothUnit((center === 1920 ? miles : 3920 - miles) / 120);
-      pen.drawImage(toll, 0, 520, 560, 560, center - 280, 520, 560, 560);
-      pen.restore();
-    }
-}
-function approach(left, right, west, east) {
-  const span = right - left;
-  if (span <= 0 || west > right + 36 || east < left - 8) return;
+let horizon;
+function passCountry(miles, west, east, fraction) {
   pen.save();
-  pen.beginPath();
-  pen.rect(left, 362, span, 208);
-  pen.clip();
-  for (const pier of [870, 978, 1391, 1680, 4210, 4520, 4830]) {
-    if (pier < left - 60 || pier > right + 60 || pier < west - 86 || pier > east + 86) continue;
-    for (const side of [-1, 1]) {
-      line(pier, 549, pier + side * 73, 512, "#342829", 10);
-      line(pier, 548, pier + side * 73, 511, "#976b45", 5);
-    }
-    ellipse(pier, 559, 45, 7, "#26342477");
-    for (const [width, tone] of [
-      [47, "#423a32"],
-      [40, "#92785a"],
-      [33, "#705c49"],
-    ])
-      line(pier, 519, pier, 558, tone, width);
-    for (const level of [537, 547, 556]) line(pier - 19, level, pier + 19, level, "#43342c", 1.5);
-    line(pier - 35, 561, pier + 35, 561, "#3e312a", 9);
-    line(pier - 35, 559, pier + 35, 559, "#baa47a", 2);
-  }
-  const across = Math.floor(left / 1300) * 1300;
-  for (let start = across; start < right; start += 1300)
-    pen.drawImage(viaduct, 0, 0, 1950, 239, start, 360, 1300, 159.33);
-  for (const start of [left, right]) {
-    if (start < west - 50 || start > east + 50) continue;
-    const inside = start === left ? 1 : -1;
-    line(start, 392, start + inside * 4, 552, "#4a372a", 9);
-    line(start, 393, start + inside * 4, 551, "#cf9a55", 2);
-    line(start + inside * 4, 552, start + inside * 42, 517, "#563b2c", 7);
-    line(start + inside * 4, 550, start + inside * 42, 515, "#c09055", 2);
-  }
-  for (let beam = Math.floor(left / 80) * 80; beam < right; beam += 80) {
-    if (beam + 90 < west || beam > east + 10) continue;
-    for (const [tone, wide] of [
-      ["#30292a", 9],
-      ["#87533a", 5],
-      ["#c5985e", 1.6],
-    ]) {
-      line(beam, 515, beam + 40, 552, tone, wide);
-      line(beam + 40, 552, beam + 80, 515, tone, wide);
-      line(beam, 552, beam + 80, 552, tone, wide);
-    }
-    ellipse(beam + 40, 552, 5, 5, "#3d2d27");
-    ellipse(beam + 40, 551, 3, 3, "#b99151");
+  pen.resetTransform();
+  pen.drawImage(passLayer, 26 + miles * 0.16, 0, 1920, 1080, 0, 0, canvas.width, canvas.height);
+  const dusk =
+    terrainIndex(0) === 3
+      ? 1 - smoothUnit((miles - 1100) / 1600)
+      : terrainIndex(1) === 3
+        ? smoothUnit((miles - 1100) / 1600)
+        : 0;
+  if (dusk) {
+    pen.globalAlpha = dusk * 0.82;
+    pen.fillStyle = "#15233c";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
   }
   pen.restore();
-  if (left === 790 && west < left + 106) {
-    const extension = smoothUnit(span / 67),
-      center = left + 30,
-      foot = 457 + 106 * extension;
-    ellipse(center, 565, 42 * extension, 6 * extension, "#1e252953");
-    for (const side of [-1, 1]) {
-      const start = center + side * 23,
-        end = center + side * 13;
-      line(start, 453, end, foot, "#28232a", 11);
-      line(start, 451, end, foot, "#795139", 7);
-      line(start - 2, 451, end - 2, foot, "#ca985d", 1.5);
-    }
-    line(left, foot, left + 60, foot, "#28232a", 9);
-    line(left, foot - 3, left + 60, foot - 3, "#c68c54", 2);
+  for (const [ahead, x] of groundSpans.entries()) {
+    if (east > x && west < x + 3840) pen.drawImage(country[terrainIndex(ahead)], x, 0, 3840, 1080);
   }
-}
-function passCountry(miles, west, east) {
-  const scale = canvas.width / (east - west);
-  const left = Math.max(0, Math.floor((1440 - west) * scale) - 2),
-    right = Math.min(canvas.width, Math.ceil((4400 - west) * scale) + 2);
-  if (right > left) {
-    pen.save();
+  const { ahead, left, opacity } = outskirts(miles, west, east);
+  if (!opacity) return;
+  // Fade the landing as one painting. Individual water and smoke passes
+  // set their own opacity, so fading each draw would leave a ghost boat.
+  if (opacity < 1) {
+    if (horizon?.width !== canvas.width || horizon.height !== canvas.height)
+      horizon = new OffscreenCanvas(canvas.width, canvas.height);
+    horizon.getContext("2d", { alpha: false }).drawImage(canvas, 0, 0);
+  }
+  pen.save();
+  pen.translate(left, 0);
+  const terrain = terrainIndex(ahead);
+  pen.drawImage(background[terrain], 0, 0, 1920, 1080);
+  if (!ahead) drawShelfBreak(town, fraction);
+  const packs = ahead ? town.ahead : town.packs;
+  const clock = town.tick + fraction;
+  const paths = regionTrails(terrain);
+  const winter = (town.journeys + ahead) % 2;
+  if (winter) winterWorks(fraction, false, regionIndex(town, ahead));
+  else oilWorks(fraction, false, regionIndex(town, ahead));
+  crossing(clock);
+  lighter(clock, false);
+  lighter(clock, true);
+  bankWeather(terrain, clock, packs);
+  if (winter) snowMill(packs[1], clock, true, terrain);
+  else gateWater(packs[1], clock);
+  for (const index of [0, 2])
+    clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
+  if (opacity < 1) {
     pen.resetTransform();
-    if (left || right < canvas.width) {
-      pen.beginPath();
-      pen.rect(left, 0, right - left, canvas.height);
-      pen.clip();
-    }
-    pen.drawImage(passLayer, 26 + miles * 0.16, 0, 1920, 1080, 0, 0, canvas.width, canvas.height);
-    pen.restore();
+    pen.globalAlpha = 1 - opacity;
+    pen.drawImage(horizon, 0, 0);
   }
-  for (const start of [0, 3920])
-    if (west < start + 1920 && east > start) {
-      const winter = (town.journeys + Number(start > 0)) % 2;
-      const distance = start ? 3920 - miles : miles;
-      const margin = start ? 0 : 1440;
-      pen.save();
-      pen.translate(start, 0);
-      const terrain = terrainIndex(Number(start > 0));
-      const bank = background[terrain],
-        width = bank.width * 0.75;
-      pen.drawImage(
-        bank,
-        start ? bank.width - width : 0,
-        0,
-        width,
-        bank.height,
-        start ? 480 : 0,
-        0,
-        1440,
-        1080,
-      );
-      const edge = banks[terrain][Number(start > 0)];
-      pen.drawImage(edge, margin, 0, 480, 1080);
-      if (distance < 148) {
-        pen.globalAlpha = 1 - smoothUnit(distance / 148);
-        pen.drawImage(bank, start ? 0 : width, 0, edge.width, bank.height, margin, 0, 480, 1080);
-        pen.globalAlpha = 1;
-      }
-      if (east > start + 1200 && west < start + 1920) {
-        const packs = start ? town.ahead : town.packs;
-        const paths = regionTrails(terrain);
-        const clock = town.tick + elapsed / 100;
-        bankWeather(terrain, clock, packs);
-        if (winter) snowMill(packs[1], clock, true, terrain);
-        else gateWater(packs[1], clock);
-        for (const index of [0, 2])
-          clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
-      }
-      pen.restore();
-    }
+  pen.restore();
 }
 function winchTurns(age) {
   const turns =
@@ -997,10 +902,9 @@ function trackWake(odometer, speed, miles) {
       const travel = distance - patch;
       if (travel <= 0 || travel >= interval * 5) continue;
       // Each cloud keeps the material at its point of contact, even after
-      // the next bogie has crossed onto the stone viaduct.
+      // the next bogie has moved on to a different surface.
       const ground = miles + heel - travel;
-      const snow =
-        ground < 1920 ? terrainIndex(0) % 2 === 1 : ground > 3920 && terrainIndex(1) % 2 === 1;
+      const snow = terrainIndex(Number(groundMix(ground) > 0.5)) === 1;
       const age = travel / (interval * 5);
       const scatter = Math.sin(mark * 71);
       const width = 46 + 76 * age + 13 * scatter;
@@ -1035,7 +939,7 @@ function trackWake(odometer, speed, miles) {
 function roadProgress(world, fraction) {
   if (world.phase !== "travel") return 0;
   const time = (world.travel + fraction) / journeyTicks;
-  // The detour already left the previous quay. Resume out on the viaduct.
+  // The detour already left the previous quay. Resume in open country.
   return world.lastBasin?.at === world.tick - world.travel ? (1 + time) / 2 : time;
 }
 function roadView(fraction) {
@@ -1043,10 +947,8 @@ function roadView(fraction) {
     time = roadProgress(town, fraction);
   const { miles, odometer, speed, pitch, heave } = roadMotion(time, town.journeys);
   const suspension = heave - 460 * pitch;
-  const focus = smoothUnit(miles / 950) * smoothUnit((3920 - miles) / 950),
-    zoom = 1 + focus * 0.62,
-    offset = focus * 452,
-    top = 539 * (1 - 1 / zoom);
+  const { focus, zoom, offset, west, east } = countryCamera(miles);
+  const top = 539 * (1 - 1 / zoom);
   const project = (across, level) => [
     960 + (across + offset - 960) * zoom,
     540 + (level + top - 540 + suspension + pitch * across) * zoom,
@@ -1068,27 +970,7 @@ function roadView(fraction) {
   }
   if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
   if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));
-  if (rolling) {
-    const west = miles + 960 - offset - 960 / zoom,
-      east = west + 1920 / zoom;
-    passCountry(miles, west, east);
-    if (west < 1360) drawShelfBreak(town, fraction);
-    for (const start of [0, 3920])
-      if (west < start + 1920 && east > start) {
-        pen.save();
-        pen.translate(start, 0);
-        if ((town.journeys + start / 3920) % 2)
-          winterWorks(fraction, false, regionIndex(town, start / 3920));
-        else oilWorks(fraction, false, regionIndex(town, start / 3920));
-        if (west < start + 1350 && east > start + 946) {
-          crossing(town.tick + fraction);
-          lighter(town.tick + fraction, false);
-          lighter(town.tick + fraction, true);
-        }
-        pen.restore();
-      }
-    roadbed(west, east, miles);
-  }
+  if (rolling) passCountry(miles, west, east, fraction);
   pen.translate(miles, 0);
   undercarriage ??= paintUndercarriage();
   pen.drawImage(undercarriage, 0, 360);

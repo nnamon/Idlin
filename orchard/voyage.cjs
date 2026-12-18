@@ -96,7 +96,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           roadProgress({ phase: "travel", travel: 0, tick: 1 }, 0) === 0
         );
       }),
-      "Return to the viaduct with the gangway stowed",
+      "Return to open country with the gangway stowed",
     );
     await page.keyboard.press("i");
     assert.ok(await page.locator("#orders").isVisible());

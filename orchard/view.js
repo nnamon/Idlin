@@ -2883,7 +2883,7 @@ function frame(now) {
   if (basinMode && town.tick >= basinDeadline) playing = false;
   else request = requestAnimationFrame(frame);
 }
-let cityLayers, railLayers, passLayer, banks, viaduct, cityArt, railArt, toll, snowCloud;
+let cityLayers, railLayers, passLayer, country, cityArt, railArt, snowCloud;
 function snowDrift() {
   const sheet = new OffscreenCanvas(300, 112),
     brush = sheet.getContext("2d");
@@ -2914,17 +2914,6 @@ function resize() {
     draw();
     return;
   }
-  if (!passLayer) {
-    const pass = get("viaduct"),
-      landscape = new OffscreenCanvas(pass.naturalWidth, pass.naturalHeight);
-    landscape.getContext("2d").drawImage(pass, 0, 0);
-    passLayer = landscape.transferToImageBitmap();
-    const bridge = new OffscreenCanvas(3120, 1080),
-      stone = bridge.getContext("2d");
-    stone.drawImage(get("arcade"), 0, 0);
-    stone.drawImage(get("arcade"), 1950, 0);
-    viaduct = bridge.transferToImageBitmap();
-  }
   for (const layer of [...(railLayers || []), ...(cityLayers || [])]) layer?.close();
   railLayers = [1, 1.62].map((zoom) => {
     const ratio = (canvas.width / 1920) * zoom,
@@ -2949,7 +2938,6 @@ function resize() {
 const terrainWidth = 1600;
 function prepareTerrain() {
   background = [];
-  banks = [];
   for (const [index, id] of ["valley", "winter", "works", "mere", "steps"].entries()) {
     const image = get(id);
     if (basinMode || (town.lockCircuit && index > 1)) {
@@ -2965,23 +2953,6 @@ function prepareTerrain() {
     image.removeAttribute("src");
     const bank = layer.transferToImageBitmap();
     background[index] = bank;
-    banks[index] = [false, true].map((arriving) => {
-      const edge = new OffscreenCanvas(bank.width / 4, bank.height);
-      const context = edge.getContext("2d");
-      context.drawImage(bank, arriving ? 0 : -edge.width * 3, 0);
-      const fade = context.createLinearGradient(
-        arriving ? 0 : edge.width,
-        0,
-        arriving ? edge.width : 0,
-        0,
-      );
-      fade.addColorStop(0, "#0000");
-      fade.addColorStop(0.39, "#000");
-      context.globalCompositeOperation = "destination-in";
-      context.fillStyle = fade;
-      context.fillRect(0, 0, edge.width, edge.height);
-      return edge.transferToImageBitmap();
-    });
   }
 }
 canvas.onclick = (event) => {
@@ -3838,7 +3809,8 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   cats = raster(get("lynx"));
   cityArt = raster(get("ship"));
   railArt = raster(get("edge"));
-  toll = raster(get("toll"));
+  passLayer = raster(get("ridges"));
+  country = ["grove", "snowfield", "scree", "fen", "chalk"].map((id) => raster(get(id)));
   if (!town.lockCircuit)
     for (const kind of Object.keys(fieldEngines)) {
       engineShell(kind, 0);

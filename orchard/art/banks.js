@@ -726,8 +726,8 @@ function paintBanks(winter = false, reach = 0) {
     );
   }
   brush.globalAlpha = 1;
-  function tree(left, base, size, flower = false) {
-    if (winter) {
+  function tree(left, base, size, flower = false, conifer = winter) {
+    if (conifer) {
       mist(left + size * 0.21, base, size * 0.7, size * 0.14, "#28395b99");
       local(left, base, size / 100, () => {
         stroke(0, 0, -2, -110, "#372d32", 4);
@@ -3857,153 +3857,14 @@ function paintBanks(winter = false, reach = 0) {
     );
   for (let index = 0; index < 118; index++) tree(rand(2600), 969 + rand(333), 62 + rand(156));
   mist(1290, 955, 1850, 339, "#749699a8");
-  const arcade = document.createElement("canvas");
-  arcade.width = 1950;
-  arcade.height = 1080;
-  brush = arcade.getContext("2d");
-  brush.scale(1.5, 1.5);
-  brush.translate(0, -360);
-  brush.lineJoin = brush.lineCap = "round";
-  for (let bay = 0; bay < 5; bay++) {
-    const along = bay * 260;
-    local(along, 0, 1, () => {
-      path("M-1 499H261V1080H215V699C215 562 26 562 26 699V1080H-1Z", "#30383a");
-      path(
-        "M-1 499H261V1080H246V694C246 537 14 537 14 694V1080H-1Z",
-        wash(501, 930, "#594f43", "#91826d", "#615d52", "#425151"),
-      );
-      for (let row = 0; row < 6; row++)
-        for (let block = 0; block < 7; block++) {
-          const across = block * 37,
-            level = 501 + row * 12;
-          brush.fillStyle = pick(["#917b61", "#837661", "#a59377", "#8d806e"]);
-          brush.fillRect(across, level, 36, 11);
-          scatter(across + 19, level + 6, 18, 6, ["#3c3b382b", "#edd4aa40"], 27, 3);
-        }
-      path("M13 695C13 535 247 535 247 695", "#483f39", 27);
-      path("M13 695C13 535 247 535 247 695", "#a39274", 20);
-      for (let block = 0; block < 23; block++) {
-        const turn = (Math.PI * block) / 22;
-        stroke(
-          130 + 106 * cos(turn),
-          695 - 110 * sin(turn),
-          130 + 128 * cos(turn),
-          695 - 130 * sin(turn),
-          "#483d32",
-          2,
-        );
-      }
-      column(0, 1078, 49, 535);
-      ivy(0, 536, 115 + rand(142), 88);
-      if (bay !== 2) ivy(55 + rand(133), 525, 47 + rand(122), 53);
-      for (const [level, width, tone] of [
-        [505, 17, "#332f2c"],
-        [511, 6, "#bdab83"],
-        [532, 3, "#baa584"],
-        [538, 4, "#4d4435"],
-      ])
-        stroke(0, level, 260, level, tone, width);
-      for (let along = 0; along < 260; along += 10)
-        stroke(along, 499, along + 4, 501, "#a0997f", 2);
-    });
-  }
-  column(1300, 1078, 49, 535);
-  brush.fillStyle = wash(388, 505, "#62594e", "#9a8e79", "#75644e", "#504637");
-  brush.fillRect(0, 388, 1300, 115);
-  for (let row = 0; row < 6; row++)
-    for (let block = -3; block < 22; block++) {
-      const left = block * 65 - row * 19,
-        base = 388 + row * 19;
-      path(
-        `M${left} ${base}h63l-35 18h-63Z`,
-        pick(["#3b373346", "#91795470", "#d7bda336", "#30312e56"]),
-      );
-      stroke(left, base, left + 62, base, "#ddc8a657", 1.3);
-      scatter(left + 12, base + 9, 37, 8, ["#34291844", "#edd7aa35", "#1e24252f"], 85, 3);
-    }
-  for (const level of [391, 428, 464, 497]) {
-    for (const [offset, tone, width] of [
-      [3, "#393331", 9],
-      [-1, "#65442c", 6],
-      [-3, "#c3a671", 2],
-    ])
-      stroke(0, level + offset, 1300, level + offset, tone, width);
-    for (let left = 13; left < 1300; left += 26) patch(left, level, 1.6, 1, "#ecbe77");
-  }
-  for (let left = 0; left < 1300; left += 65) {
-    stroke(left, 390, left, 367, "#302d28", 4);
-    stroke(left + 1, 388, left + 1, 367, "#b99059", 1);
-    path(`M${left} 387Q${left + 32} 358 ${left + 65} 387`, "#463733", 2.2);
-    stroke(left, 370, left + 65, 370, "#302d28", 3.5);
-    stroke(left, 369, left + 65, 369, "#b99860", 1.2);
-    patch(left, 366, 3.5, 3.5, "#9e7740");
-    patch(left + 1, 365, 1.8, 1.7, "#fed48c");
-  }
-  const toll = document.createElement("canvas");
-  toll.width = 560;
-  toll.height = 1080;
-  brush = toll.getContext("2d");
-  brush.translate(280, 0);
-  brush.lineJoin = brush.lineCap = "round";
-  mist(0, 344, 239, 281, "#607175b0");
-  for (let index = 0; index < 19; index++) {
-    const left = rand(216) - 108,
-      foot = 345 + rand(107);
-    tree(left, foot, 98 + rand(92), index % 6 === 0);
-  }
-  path("M-45 468L-37 260L32 239L66 266V470Z", wash(246, 423, "#87684f", "#634536", "#3b3631"));
-  for (let row = 0; row < 24; row++)
-    for (let column = 0; column < 5; column++) {
-      const left = column * 19 - 34,
-        top = row * 8 + 261;
-      brush.fillStyle = pick(["#916c51", "#77533f", "#674739", "#826043"]);
-      brush.fillRect(left, top, 18, 7.5);
-      scatter(left + 9, top + 4, 9, 4, ["#432f2e60", "#e9b47a47"], 12, 2);
-    }
-  for (const left of [-24, 9, 42]) {
-    path(`M${left - 9} 340v-45l9 -12 9 12v45Z`, "#30292a");
-    path(`M${left - 7} 338v-42l7 -10 7 10v42Z`, wash(283, 339, "#68513e", "#d18742", "#ffe5a3"));
-    stroke(left, 288, left, 341, "#3a2e24", 2);
-    stroke(left - 8, 309, left + 8, 309, "#493126", 2);
-  }
-  for (const left of [-42, -7, 26, 62]) column(left, 387, 12, 117);
-  const roof = "M-59 261Q-25 237 6 144Q29 225 78 261Z";
-  path(roof, wash(145, 263, "#ab8255", "#6c8070", "#375756", "#18383b"));
-  for (let rib = 0; rib < 8; rib++) {
-    const foot = -58 + rib * 19;
-    path(`M6 149Q${6 + (foot - 6) * 0.4} 229 ${foot} 260`, rib % 2 ? "#b78c5e" : "#54766a", 1.8);
-  }
-  for (const level of [260, 269, 343, 353, 362]) {
-    stroke(-52, level, 72, level, "#362b29", 7);
-    stroke(-51, level - 2, 70, level - 2, "#c59262", 2);
-  }
-  stroke(6, 154, 6, 103, "#46332b", 3);
-  patch(6, 110, 6, 7, "#c09453");
-  patch(8, 108, 2, 3, "#ffe6ae");
-  path("M4 114Q-21 110 -44 126L-76 119L-57 135L-68 144Q-40 149 -22 133Q-7 126 4 129Z", "#86382d");
-  path("M3 115Q-18 112 -36 124L-52 127", "#f3c38c", 1.5);
-  ivy(-42, 265, 102, 28);
-  ivy(58, 265, 68, 17);
-  path(
-    "M-46 504H50L67 735L120 817L114 1080H-134L-63 734Z",
-    wash(505, 910, "#4c4033", "#74604e", "#405455", "#293c40"),
-  );
-  for (const across of [-42, 4, 48]) column(across, 855, 41, 331);
-  for (const level of [527, 554, 697, 714, 804]) {
-    stroke(-70, level, 71, level, "#44352d", 14);
-    stroke(-70, level - 4, 71, level - 4, "#a99577", 5);
-  }
-  ivy(-33, 539, 173, 65);
-  ivy(45, 527, 76, 51);
-  for (let index = 0; index < 20; index++)
-    tree(rand(190) - 95, 806 + rand(352), 115 + rand(102), index % 8 === 0);
-  for (const left of [0, 560]) {
-    const edge = brush.createLinearGradient(left - 280, 0, left ? 216 : -216, 0);
-    edge.addColorStop(0, "#0000");
-    edge.addColorStop(1, "#000");
-    brush.globalCompositeOperation = "destination-in";
-    brush.fillStyle = edge;
-    brush.fillRect(-280, 0, 560, 1080);
-  }
-  return [canvas, ship, pass, screen, bridge, arcade, toll];
+  const ground = Array.from({ length: 5 }, (_, region) => {
+    const strip = document.createElement("canvas");
+    strip.width = 2880;
+    strip.height = 810;
+    brush = strip.getContext("2d");
+    brush.scale(0.75, 0.75);
+    paintCountry(region, { brush, rand, pick, patch, mist, spray, tree, orchardTree });
+    return strip;
+  });
+  return [canvas, ship, pass, screen, bridge, ...ground];
 }

@@ -1,9 +1,11 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const { roadMotion, treadPose, treadLength } = vm.runInNewContext(
-  fs.readFileSync(__dirname + "/motion.js", "utf8") + "\n({roadMotion,treadPose,treadLength})",
-);
+const { roadMotion, treadPose, treadLength, groundSpans, groundMix, countryCamera, outskirts } =
+  vm.runInNewContext(
+    fs.readFileSync(__dirname + "/motion.js", "utf8") +
+      "\n({roadMotion,treadPose,treadLength,groundSpans,groundMix,countryCamera,outskirts})",
+  );
 const start = roadMotion(0, 1),
   stop = roadMotion(1, 1);
 assert.equal(start.miles, 0);
@@ -17,10 +19,24 @@ for (const t of [0.01, 0.1, 0.2, 0.5, 0.8, 0.9, 0.99]) {
 for (const pose of [start, stop]) assert(pose.speed === 0 && pose.pitch === 0 && pose.heave === 0);
 assert(roadMotion(0.1, 1).pitch < -0.002);
 assert(roadMotion(0.9, 1).pitch > 0.002);
+assert.equal(groundMix(groundSpans[0] + 3840), 1);
+assert.equal(groundMix(groundSpans[1]), 0);
+assert.equal(groundMix(groundSpans[1] + 280), 0.5);
+assert.equal(outskirts(0, 0, 1920).opacity, 1);
+assert.equal(outskirts(1960, 1800, 3000).opacity, 0);
+assert.equal(outskirts(3920, 3920, 5840).opacity, 1);
 let previous = start,
   contacts = 0;
 for (let i = 1; i <= 430 * 6; i++) {
   const pose = roadMotion(i / (430 * 6), 1);
+  const m = pose.miles;
+  const { west, east } = countryCamera(m);
+  const bank = outskirts(m, west, east);
+  if (bank.opacity > 0) {
+    assert(bank.left <= west + 1e-6 && bank.left + 1920 >= east - 1e-6, "Exposed bank edge");
+  }
+  assert(west >= groundSpans[0] + 560 && east <= groundSpans[1] + 3840);
+
   const step = pose.miles - previous.miles;
   assert(step > 0 && step <= 3920 / (430 * 6 * 0.8) + 1e-9);
   assert(Math.abs(pose.pitch - previous.pitch) < 0.00004);

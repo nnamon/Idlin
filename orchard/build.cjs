@@ -25,6 +25,7 @@ async function build(browser) {
     "portrait",
     "road",
     "art/foundry",
+    "art/country",
     "art/banks",
     "art/shelf",
     "art/hart",
@@ -39,11 +40,23 @@ async function build(browser) {
     [...paintBanks(), paintBanks(true)].map((layer, index) =>
       layer.toDataURL(
         "image/webp",
-        [2, 5, 6].includes(index) ? 0.89 : [1, 3].includes(index) ? 0.92 : 0.95,
+        index === 2 || (index >= 5 && index < 10) ? 0.89 : [1, 3].includes(index) ? 0.92 : 0.95,
       ),
     ),
   );
-  ["", "ship", "pass", "screen", "bridge", "arcade", "toll", "winter"].forEach((name, index) => {
+  [
+    "",
+    "ship",
+    "pass",
+    "screen",
+    "bridge",
+    "grove",
+    "snowfield",
+    "scree",
+    "fen",
+    "chalk",
+    "winter",
+  ].forEach((name, index) => {
     save(name, banks[index]);
   });
   const [herd, harts, blossoms] = await page.evaluate(() => paintHerd());
