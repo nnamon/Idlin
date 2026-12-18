@@ -495,7 +495,11 @@ while the process is stopped.
 `world.js` advances the simulation one step. The owner and viewer share
 the step duration in `deck.ts`. `routes.ts` defines paths and
 interpolation. `deck.ts` schedules the gangway and moves the crew between
-the shore and their berths. Rebuild `dist/rules.js` after changes with
+the shore and their berths. Crews of more than 20 normally send the
+longest walks first. When unloading starts, the scheduler also tries
+filling each ramp slot with whoever can reach it first. It uses that
+order only if the last walker finishes sooner.
+Rebuild `dist/rules.js` after changes with
 `docker compose run --rm dev node packages/client/orchard.mjs`.
 `orders.js` checks
 the named citizen's current choices in `issueOrder(world, name, id)` before

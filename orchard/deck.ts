@@ -215,7 +215,7 @@ export function createDeck() {
           const ahead = rampOffset(leader, units(prior));
           if (ahead === null || ahead < offset || (ahead === offset && other.index > member.index))
             continue;
-          next = Math.max(start, Math.min(next, start + ahead - offset - units(16)));
+          next = Math.max(start, Math.min(next, start + ahead - offset - rampGap));
         }
       }
     }
@@ -254,6 +254,7 @@ export function deckPoint(path: Route, at: number): Point {
 // Reserve the flight in millionths of a drawing unit. Fractional tick
 // subtraction can round a six-tick gap up to seven when two slots coincide.
 const stride = units(pace);
+const rampGap = units(16);
 
 // Each tick an approaching walker covers 4.6 units. Delay at the origin
 // so the gangway and treads remain clear of anyone waiting their turn.
@@ -287,6 +288,37 @@ function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number, 
     }
   }
 }
+// Everyone going ashore starts together. The first free slot at the ramp
+// head can be a fraction of a stride away, so compare actual arrival
+// distances after rounding each walker's delay up to whole ticks.
+function shortenDescent(trips: Trip[], ticks: (trip: Trip) => number) {
+  const finish = Math.max(...trips.map((t) => ticks(t) + (t.wait ?? 0)));
+  const pending = trips.flatMap((trip) => {
+    const due = deckSlot({ ...trip, wait: 0 }, -1);
+    return due === null ? [] : [{ trip, due }];
+  });
+  let free = 0;
+  const plan = new Map<Trip, number>();
+  while (pending.length) {
+    let earliest = Infinity;
+    let index = 0;
+    let wait = 0;
+    for (const [i, { due }] of pending.entries()) {
+      const delay = Math.max(0, Math.ceil((free - due) / stride));
+      const arrival = due + delay * stride;
+      if (arrival >= earliest) continue;
+      earliest = arrival;
+      index = i;
+      wait = delay;
+    }
+    const { trip } = pending.splice(index, 1)[0]!;
+    plan.set(trip, wait);
+    free = earliest + rampGap;
+  }
+  if (trips.every((t) => ticks(t) + (plan.get(t) ?? 0) < finish))
+    for (const [trip, wait] of plan) trip.wait = wait;
+}
+
 export function scheduleDeck(
   crew: readonly { transfer: Trip }[],
   sign: Direction,
@@ -300,6 +332,7 @@ export function scheduleDeck(
   const ticks = (t: Trip) => Math.ceil(remaining(t) / stride);
   const duration = ticks(trips[0]!);
   const ready = trips.filter(started);
+  const freshDescent = sign === -1 && population > 20 && !ready.length;
   for (const trip of trips) {
     if (started(trip)) continue;
     trip.wait = 0;
@@ -308,4 +341,5 @@ export function scheduleDeck(
     bookFlight(trip, sign, ready, duration - ticks(trip), population > 20);
     ready.push(trip);
   }
+  if (freshDescent) shortenDescent(trips, ticks);
 }

@@ -123,7 +123,8 @@ function voyage(size, initial, visits) {
     const before = runs[0].t.expedition;
     for (const { r, t } of runs) r.stepVoyage(t, joined ? [] : late);
     const t = runs[0].t;
-    if (t.crew.length > 20 && t.phase === "boarding") checkGangway(t.crew);
+    if (t.crew.length > 20 && (t.phase === "boarding" || t.phase === "unloading"))
+      checkGangway(t.crew);
     if (!joined && t.crew.length === size) {
       joined = true;
       stages.clear();
@@ -486,7 +487,8 @@ function wideQuay(initial) {
   other.voyage = true;
   let joined = false,
     basin = false;
-  for (let tick = 1; tick <= 5600; tick++) {
+  let descent = 0;
+  for (let tick = 1; tick <= 5900; tick++) {
     const arrivals = joined ? [] : late;
     native.stepVoyage(town, arrivals);
     browser.stepVoyage(other, arrivals);
@@ -515,13 +517,32 @@ function wideQuay(initial) {
       }
     }
     if (town.expedition) basin = true;
-    if (!first && tick % 1000 && tick !== 5600) continue;
+    if (town.phase === "unloading") {
+      checkGangway(town.crew);
+      descent++;
+    }
+    if (!first && tick % 1000 && tick !== 5600 && tick !== 5900) continue;
     const bytes = native.packWorld(town);
     assert(browser.packWorld(other) === bytes, "Large quay diverged at " + tick);
     other = browser.unpackWorld(bytes, names, joined ? late : []);
     assert.equal(worldHash(other), worldHash(town));
   }
   assert(joined && basin && !town.expedition);
+  assert.equal(town.phase, "landing");
+  if (initial === 100) assert.equal(descent, 422);
+}
+
+// On this route the longest walk first clears the ramp one tick earlier.
+function shortQueue() {
+  const town = native.valley(
+    Array.from({ length: 21 }, (_, i) => "Test" + i),
+    true,
+  );
+  town.voyage = true;
+  while (town.phase !== "unloading" && town.tick < 6000) native.stepVoyage(town);
+  const start = town.tick;
+  while (town.phase === "unloading" && town.tick - start < 300) native.stepVoyage(town);
+  assert.equal(town.tick - start, 226);
 }
 function dispatch(r) {
   assert.throws(() => r.valley(roster(106), true), /Quay full/);
@@ -630,6 +651,7 @@ for (const r of [native, browser]) {
   crossing(r);
 }
 owner();
+shortQueue();
 wideQuay(100);
 if (process.env.IDLIN_LONG === "1") {
   for (const size of [1, 15, 20, 21, 32, 48, 64]) {

@@ -105,7 +105,7 @@ module.exports = (run, r) => {
       const group = stocked(demo(n));
       group.advance(n === 1 ? 7000 : 5800);
       if (active) group.order("rule make glass if iron>0");
-      group.shot((n === 1 ? 8187 : 7236) + 224, tag + (n === 1 ? "solo" : "crowd-64"), 0);
+      group.shot((n === 1 ? 8187 : 7161) + 224, tag + (n === 1 ? "solo" : "crowd-64"), 0);
     }
   }
 };

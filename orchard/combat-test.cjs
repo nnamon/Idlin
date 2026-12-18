@@ -269,9 +269,10 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  advance(t, 7679);
+  const together = 7559;
+  advance(t, together);
   assert.deepEqual(
-    t.packs[2].contacts.filter((c) => c.at === 7679).map((c) => c.name),
+    t.packs[2].contacts.filter((c) => c.at === together).map((c) => c.name),
     [
       "Demo02",
       "Demo03",
@@ -294,14 +295,14 @@ for (const rules of [require("./rules.ts"), bundle]) {
 
   const pack = t.packs[2];
   const hitAt = (name, at) => rules.combat.followedHit(pack, name, at);
-  assert.equal(hitAt("Demo02", 7679).damage, 6);
-  assert.equal(hitAt("Demo03", 7679).damage, 3);
-  assert.equal(hitAt("Demo08", 7679)?.at === 7679, false);
-  assert.equal(hitAt("Demo55", 7679).damage, 2);
-  assert.equal(hitAt("Demo55", 7679).finish, true);
-  assert.equal(hitAt("Demo55", 7687).at, 7679);
-  assert.equal(hitAt("Demo55", 7688), undefined);
-  assert.equal(hitAt("Demo55", 7678)?.at === 7679, false);
+  assert.equal(hitAt("Demo02", together).damage, 6);
+  assert.equal(hitAt("Demo03", together).damage, 3);
+  assert.equal(hitAt("Demo08", together)?.at === together, false);
+  assert.equal(hitAt("Demo55", together).damage, 2);
+  assert.equal(hitAt("Demo55", together).finish, true);
+  assert.equal(hitAt("Demo55", together + 8).at, together);
+  assert.equal(hitAt("Demo55", together + 9), undefined);
+  assert.equal(hitAt("Demo55", together - 1)?.at === together, false);
   // Take a snapshot while the projectile is still airborne. The crit was
   // rolled on release, and only landing it can make a contact.
   const roster = require("./crew.cjs").readCrew().names;

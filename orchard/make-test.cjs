@@ -83,13 +83,14 @@ function check(rules) {
   }
   for (const [roster, at, who] of [
     [names, 6233, 9],
-    [demo(64), 7236, 9],
+    [demo(64), 7161, 9],
     [demo(1), 8187, 0],
   ]) {
     const { t, edit, advance, resume, last } = stocked(roster);
     edit(who, "rule make glass if iron>=1");
     resume(at - 1);
     assert.equal(t.kiln.maker, t.crew[who]);
+    assert.equal(last(who).at, at);
     assert.equal(last(who).applied, "glass");
     const { oil, iron, cast } = t.kiln;
     for (const due of [oil, iron, cast]) {

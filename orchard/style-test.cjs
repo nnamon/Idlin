@@ -259,8 +259,8 @@ function check(rules) {
     else if (m.role === 5) assert.equal(crowd.last(m.index).action, "default");
     else assert.equal(crowd.last(m.index), undefined);
   }
-  crowd.resume(5874);
-  crowd.advance(5894);
+  crowd.resume(5818);
+  crowd.advance(5838);
   assert.equal(crowd.t.crew[9].direction, -1);
   return r.packWorld(crowd.t);
 }

@@ -7,17 +7,17 @@ function samples(run, r) {
     Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")),
     "Demo10",
   );
-  crowd.advance(5579);
+  crowd.advance(5523);
   crowd.order("bow");
-  crowd.shot(5874, "release", []);
+  crowd.shot(5818, "release", []);
   crowd.restart();
-  crowd.shot(5877, "impact", ["−3"]);
-  crowd.shot(5877, "peer", [], null, "Demo07");
-  crowd.shot(5877, "none", [], null, null);
-  crowd.shot(5894, "finish", ["Kill −3"], null, "Demo13");
+  crowd.shot(5821, "impact", ["−3"]);
+  crowd.shot(5821, "peer", [], null, "Demo07");
+  crowd.shot(5821, "none", [], null, null);
+  crowd.shot(5838, "finish", ["Kill −3"], null, "Demo13");
   const same = run(crowd.group.names, "Demo02");
-  same.shot(7679, "together", ["−6"]);
-  same.shot(7679, "last", ["Kill −2"], null, "Demo55");
+  same.shot(7559, "together", ["−6"]);
+  same.shot(7559, "last", ["Kill −2"], null, "Demo55");
   const melee = run(names, "pixel_pete");
   melee.shot(747, "melee", ["−3"]);
   const probe = r.valley(names, true);
