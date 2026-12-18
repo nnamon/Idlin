@@ -789,6 +789,11 @@ been struck is staggered and cannot be picked for the next swing, so
 two scouts take the hits in turn after the first. With three or more
 at different distances, the two that rank first share the hits.
 
+From the seventh Basin visit, a reaper speeds up after its second hit.
+**Fast swing** means a lone fighter has 1.9 seconds instead of 2.8
+for a full swing. Send another scout to the deposit. While both are
+fighting, the windup runs at normal speed. A Briar hold pauses it.
+
 Watch for the gold chevron. It turns red for the last ten ticks.
 Joining a fight leaves a reaper or drake locked on its scout. If that
 scout leaves the fight, the next target gets a fresh warning. At Opal

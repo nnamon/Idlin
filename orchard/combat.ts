@@ -98,6 +98,26 @@ export function validate(
 }
 
 type DrillSite = Target & { engine: string | null; hits: number; hp: number };
+type Windup = Pick<DrillSite, "engine" | "hits"> & { charge: number; rootUntil: number };
+
+export function reaperRush(journeys: number, site: Windup, fighters: number) {
+  return (
+    journeys >= 36 &&
+    site.engine === "reaper" &&
+    site.hits >= 2 &&
+    fighters === 1 &&
+    site.charge > 11
+  );
+}
+
+export function basinStrike(journeys: number, site: Windup, fighters: number, tick: number) {
+  if (!site.charge) site.charge = site.engine ? 28 : 21;
+  if (tick < site.rootUntil) return false;
+  // Relief can arrive mid-swing. Preserve all ten ticks of red warning.
+  if (reaperRush(journeys, site, fighters)) site.charge--;
+  return --site.charge === 0;
+}
+
 type Fighter = { site: unknown; state: string; style: string };
 type Shot = {
   arrival: number;

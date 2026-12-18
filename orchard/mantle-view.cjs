@@ -112,6 +112,18 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--reaper")) {
+    for (const relief of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "joshyboy88");
+      trip.advance(73167);
+      if (relief) trip.order("gather Copper", "LuckyLuka_");
+      trip.advance(73507);
+      trip.restart();
+      trip.shot(73510, relief ? "reaper-relief" : "reaper-fast", 0);
+      trip.shot(73523, relief ? "reaper-warning" : "reaper-hit", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--drill")) {
     for (const sword of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "LuckyLuka_");
@@ -670,6 +682,11 @@ async function inspect({ who, item, stage }) {
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
   if (
+    stage.startsWith("reaper-") &&
+    get("haul").textContent.includes("Fast swing") !== (stage === "reaper-fast")
+  )
+    throw Error("Unexpected reaper warning " + get("haul").textContent);
+  if (
     stage.startsWith("drill-") &&
     get("haul").textContent.includes("Guard −2") !== (stage === "drill-guard")
   )
@@ -720,6 +737,7 @@ async function run() {
       "returns",
       "bind",
       "hoist",
+      "reaper",
       "drill",
       "dredger",
       "pack",
@@ -971,6 +989,7 @@ async function run() {
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "opening" ||
+              prefix === "reaper" ||
               prefix === "drill" ||
               prefix === "flank" ||
               prefix === "cargo" ||

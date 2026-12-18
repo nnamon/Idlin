@@ -531,8 +531,7 @@ function stepBasin(world, town) {
       );
     }
     const target = site.target;
-    if (!site.charge) site.charge = site.engine ? 28 : 21;
-    if (world.tick >= site.rootUntil && --site.charge === 0) {
+    if (orchardRules.combat.basinStrike(town?.journeys ?? 0, site, group.length, world.tick)) {
       site.rush = world.tick;
       site.hits++;
       if (site.guard) site.landing = basinAim(target);

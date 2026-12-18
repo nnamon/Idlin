@@ -222,6 +222,17 @@ function fieldDetail(m, world) {
   if (m.state === "fight" || m.state === "hurt") {
     if (m.wounds === 4)
       return m.push || (m.site.springDrake && m.style === "Sword") ? "Fatal hit" : "Safety limit";
+    if (
+      m.state === "fight" &&
+      m.site.engine === "reaper" &&
+      world.tick >= m.site.rootUntil &&
+      orchardRules.combat.reaperRush(
+        town.journeys ?? 0,
+        m.site,
+        world.crew.filter((other) => other.site === m.site && other.state === "fight").length,
+      )
+    )
+      return "Reaper · Fast swing";
     const guard = orchardRules.combat.drillGuard(town.journeys ?? 0, m.site, world.crew);
     if (guard && m.state === "fight") return m.site.name + " · Guard −" + guard;
     return m.push ? "Pushing" : m.retreatRule ? "Retreat rule" : m.site.name;

@@ -8,6 +8,22 @@ const bundle = Function(
 )();
 
 for (const combat of [require("./combat.ts"), bundle.combat]) {
+  for (const [journeys, engine, hits, fighters, expected] of [
+    [30, "reaper", 2, 1, 27],
+    [36, "reaper", 1, 1, 27],
+    [36, "sower", 2, 1, 27],
+    [36, "reaper", 2, 2, 27],
+    [36, "reaper", 2, 1, 26],
+  ]) {
+    const site = { engine, hits, charge: 0, rootUntil: 8 };
+    assert.equal(combat.basinStrike(journeys, site, fighters, 7), false);
+    assert.equal(site.charge, 28);
+    combat.basinStrike(journeys, site, fighters, 8);
+    assert.equal(site.charge, expected);
+    site.charge = 11;
+    combat.basinStrike(journeys, site, fighters, 9);
+    assert.equal(site.charge, 10);
+  }
   const drill = { engine: "sower", hits: 0, hp: 10 };
   const bow = { site: drill, style: "Bow", state: "fight" };
   const sword = { ...bow, style: "Sword" };
@@ -329,3 +345,31 @@ for (const api of [native, native.createRuntime(bundle)]) {
   }
 }
 console.log("Bog oak guard and Sword escort matched after an in-flight restart");
+
+while (boarding.tick < 73167) native.stepVoyage(boarding);
+const copper = native.packWorld(boarding);
+for (const api of [native, native.createRuntime(bundle)]) {
+  for (const relief of [false, true]) {
+    const town = api.unpackWorld(copper, names);
+    const field = town.expedition;
+    const site = field.sites.find((s) => s.id === "copper");
+    if (relief) assert(api.fieldCommand(field, "LuckyLuka_", "gather Copper", town));
+    while (town.tick < 73507) api.stepVoyage(town);
+    assert.equal(site.hits, 2);
+    assert.equal(site.charge, 22);
+    const resumed = api.unpackWorld(api.packWorld(town), names);
+    const target = site.target;
+    const hit = relief ? 73527 : 73523;
+    while (town.tick < hit) {
+      api.stepVoyage(town);
+      api.stepVoyage(resumed);
+      if (town.tick === 73510) assert.equal(site.charge, relief ? 17 : 16);
+      if (town.tick >= hit - 10) assert.equal(site.charge, hit - town.tick);
+      assert.equal(site.target, target);
+    }
+    assert.equal(site.hits, 3);
+    assert.equal(target.wounds, 3);
+    assert.equal(api.packWorld(town), api.packWorld(resumed));
+  }
+}
+console.log("Copper relief slows a locked reaper swing through reload");
