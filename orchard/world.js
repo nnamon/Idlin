@@ -541,12 +541,7 @@ function windGate(town, gate) {
     town.gateNotice = town.notice;
   }
 }
-const basinStyles = {
-  Sword: { range: 0, cycle: 12, release: 6, flight: 0, damage: 2 },
-  Musket: { range: 138, cycle: 36, release: 10, flight: 1, damage: 8 },
-  Bow: { range: 82, cycle: 14, release: 7, flight: 3, damage: 3 },
-  Briar: { range: 48, cycle: 20, release: 9, flight: 4, damage: 3 },
-};
+const { basinStyles } = orchardRules.basinCombat;
 function shotGear(member) {
   const item = loot.weaponLook(member);
   if (!item) return {};

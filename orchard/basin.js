@@ -191,7 +191,7 @@ function basinStride(member, aboard, travel, back) {
   return beats - Math.floor(beats);
 }
 const basinDeadline = 2650;
-const basinPace = 3.3;
+const { basinPace, inPursuit, fieldStagger } = orchardRules.basinCombat;
 function basinAim(member) {
   const road = member.site.road;
   const [left, base] = position(road, member.run);
@@ -416,26 +416,6 @@ function timeForHarvest(world, member, delay = 0) {
     world.tick + delay + (travel * 2.18) / basinPace + 19 + loot.gatherTicks(member) < basinDeadline
   );
 }
-// Spring drakes can follow a runner down the last stretch of the Opal road.
-// Give fighters priority until takeoff. Once airborne, finish the same leap.
-function inPursuit(site, member) {
-  return (
-    site.springDrake &&
-    member?.site === site &&
-    member.state === "back" &&
-    member.run > 0 &&
-    site.road.length - member.run <= 72
-  );
-}
-function fieldStagger(member) {
-  const ticks = 9 - orchardRules.jewels.basin(member.jewel);
-  if (!member.loot?.length) return ticks;
-  return loot.stagger(
-    member,
-    ticks,
-    member.site.engine ? "lightning" : member.site.guard === "veil" ? "cold" : "fire",
-  );
-}
 // The expedition carries equipped rewards. Stored pieces stay aboard.
 function loseFieldKit(member) {
   const lost = member.loot ? loot.lose(member, "worn") : {};
@@ -489,83 +469,7 @@ function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
   orchardRules.combat.basinShots(world, town?.journeys ?? 0, basinStyles, basinHit);
-  for (const site of world.sites) {
-    if (site.lastShove && world.tick - site.fall >= 13) delete site.lastShove;
-    if (!site.hp) continue;
-    const group = world.crew.filter((member) => member.site === site && member.state === "fight");
-    if (site.springDrake) {
-      const committed = site.charge > 0 && site.charge <= 5;
-      if (committed) {
-        const reachable = group.includes(site.target) || inPursuit(site, site.target);
-        group.length = 0;
-        if (reachable) group.push(site.target);
-      } else if (!group.length) {
-        for (const runner of world.crew) {
-          if (!inPursuit(site, runner)) continue;
-          // A new pursuit needs twenty steps of reach. Recheck before
-          // takeoff in case a root delayed the charge.
-          const steps = site.target === runner && site.charge ? site.charge - 1 : 20;
-          if (site.road.length - runner.run + steps * basinPace > 72) continue;
-          group.push(runner);
-        }
-      }
-    }
-    if (!group.length) {
-      site.charge = 0;
-      site.target = null;
-      continue;
-    }
-    // Keep the keeper's live front-line response. Other enemies must give
-    // a replacement a full warning, even if the last scout left at contact.
-    if (site.guard === "keeper" || !site.charge || !group.includes(site.target)) {
-      if (site.guard !== "keeper") site.charge = 0;
-      site.target = tactics.basinTarget(site.danger, group, site.hits, (m) =>
-        m.state === "back" ? Math.round(site.road.length - m.run) : basinStyles[m.style].range,
-      );
-    }
-    const target = site.target;
-    if (orchardRules.combat.basinStrike(town?.journeys ?? 0, site, group.length, world.tick)) {
-      const parried =
-        town && orchardRules.styles.parries(town.journeys, town.crew[target.index], target);
-      site.rush = world.tick;
-      site.hits++;
-      if (parried) continue;
-      if (site.guard) site.landing = basinAim(target);
-      const style = basinStyles[target.style];
-      const cycle = style.cycle - loot.recoveryGain(target);
-      const phase = target.beat % cycle;
-      target.recovery =
-        style.range && phase >= style.release ? Math.min(cycle, phase + fieldStagger(target)) : 0;
-      if (target.state === "back") target.returnLength ??= target.run;
-      target.wounds++;
-      target.state = "hurt";
-      if (target.wounds >= 5) {
-        const serial = loot.tearHoist(target);
-        if (serial) {
-          target.hoisted = serial;
-          target.wounds = 4;
-          target.push = false;
-          target.nextSite = null;
-          target.recall = true;
-          delete target.lastRecovery;
-        } else {
-          delete target.hoisted;
-          target.state = "fallen";
-          if (target.lastRecovery?.hurt) delete target.lastRecovery;
-          target.casualties++;
-          target.lostJewel ??= target.jewel?.kind ?? null;
-          target.lostKit ??= loseFieldKit(target);
-          target.push = false;
-          target.nextSite = null;
-          target.recall = true;
-          world.lost += target.bundle;
-          target.bundle = 0;
-          target.fell = world.tick;
-        }
-      }
-      target.beat = 0;
-    }
-  }
+  orchardRules.basinCombat.strikes(world, town, basinAim, loseFieldKit);
   // Count before any scout recovers so simultaneous decisions see the same party.
   const party = world.crew.some(
     (m) =>

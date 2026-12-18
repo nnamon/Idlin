@@ -93,6 +93,57 @@ for (const api of [require("./tactics.ts"), bundle.tactics]) {
     assert.equal(pick(0, bad), group[0]);
 }
 
+// A drake commits at five ticks. Once airborne it cannot redirect a
+// missed dive to a fighter who happens to be at the deposit.
+for (const { basinCombat } of [require("./rules.ts"), bundle]) {
+  const strike = (charge, run, beat) => {
+    const site = {
+      hp: 10,
+      guard: "drake",
+      danger: "drake",
+      springDrake: true,
+      road: { length: 100 },
+      charge,
+      hits: 0,
+      rootUntil: 0,
+    };
+    const runner = { site, state: "back", style: "Bow", run, beat, wounds: 0 };
+    const fighter = { site, state: "fight", style: "Sword", run: 100, beat: 1, wounds: 0 };
+    site.target = runner;
+    const field = { sites: [site], crew: [runner, fighter], tick: 101 };
+    basinCombat.strikes(
+      field,
+      undefined,
+      () => [3, 4],
+      () => assert.fail("Unexpected loss"),
+    );
+    return { site, runner, fighter };
+  };
+  const tracking = strike(6, 28, 7);
+  assert.equal(tracking.site.target, tracking.fighter);
+  assert.equal(tracking.site.charge, 20);
+  const committed = strike(5, 28, 7);
+  assert.equal(committed.site.target, committed.runner);
+  assert.equal(committed.site.charge, 4);
+  const missed = strike(1, 27, 7);
+  assert.equal(missed.site.target, null);
+  assert.equal(missed.site.charge, 0);
+  assert.equal(missed.fighter.wounds, 0);
+  for (const [beat, recovery] of [
+    [6, 0],
+    [7, 14],
+    [13, 14],
+    [14, 0],
+  ]) {
+    const { site, runner } = strike(1, 28, beat);
+    assert.equal(runner.wounds, 1);
+    assert.equal(runner.returnLength, 28);
+    assert.equal(runner.recovery, recovery);
+    assert.equal(runner.beat, 0);
+    assert.deepEqual(site.landing, [3, 4]);
+  }
+}
+
 function study(r, style) {
   const t = r.valley(names, true);
   t.voyage = true;

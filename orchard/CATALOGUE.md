@@ -464,7 +464,8 @@ remains larger. The road camera and citizen scale stay fixed.
 
 ### Basin combat
 
-`basinStyles` in `world.js` gives the stopping distance along the road and
+In `basinCombat.ts`, `strikes` resolves enemy targeting, pursuit and wounds
+after shots land and before scouts recover. The same module’s `basinStyles` gives the stopping distance along the road and
 the timing in tenths of a second. The default is Sword. A wound cancels
 an unfinished wind-up. A shot already in `world.shots` resolves at its
 arrival tick even if the caster is hurt or recalled. Survivors walk the
@@ -497,7 +498,7 @@ Compare `broadcast-home.jpg` with the siege view for the same citizen.
 
 On ordinary landings, `huntEnd` measures the last stretch in road units.
 The saved `basinStyle` belongs to the citizen. A missing choice keeps the
-13-tick sword cycle. The other styles read `basinStyles` in world.js.
+13-tick sword cycle. The other styles read `basinStyles` in `basinCombat.ts`.
 A pack stores each shot's origin, owner index, rank and arrival tick.
 Stagger cancels preparation. After release the shot can land through
 stagger while the hunter remains in the fight. A recall or rank change
