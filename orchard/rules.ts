@@ -8,6 +8,7 @@ export * as court from "./court.ts";
 export * as deck from "./deck.ts";
 export * as destinations from "./destinations.ts";
 export * as equipment from "./equipment.ts";
+export * as follow from "./follow.ts";
 export * as formations from "./formations.ts";
 export * as freight from "./freight.ts";
 export * as glass from "./glass.ts";

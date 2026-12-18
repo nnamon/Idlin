@@ -308,6 +308,18 @@ type City = {
   expedition?: { tick: number; siege: { ordered?: boolean; fitted?: number; reserve?: number } };
 };
 export const wardStart = 1930;
+export function tendingWard(
+  member: { state: string; delay: number; deckAt: number; deckPath: { length: number } },
+  tick: number,
+) {
+  return (
+    tick >= wardStart &&
+    tick < 2620 &&
+    member.state === "home" &&
+    !member.delay &&
+    member.deckAt === member.deckPath.length
+  );
+}
 export function wheelSlots(city: City) {
   return city.flywheel ? 3 + 3 * Math.min(3, Number(city.flywheel)) : 0;
 }

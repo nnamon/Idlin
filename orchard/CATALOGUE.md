@@ -1497,8 +1497,8 @@ Run `hud-view.cjs` for 15 and 64 citizens at both widths. Give it the
 path to an earlier portable copy to write paired strips, earlier frame
 above current. Compare `hud-64-796-1920.jpg` with tick 816 for the rare
 and five magic drops. Tick 9351 has four simultaneous hits. The clock
-carries the shield charge during the siege. Following distinguishes
-Rule return from Recalled. On the Loot card the serial identifies the
+carries the shield charge during the siege. The Following card uses `follow.ts`
+to distinguish Rule return from Recalled. On the Loot card the serial identifies the
 item for orders, and Replaces identifies the worn piece. Follow
 [0082](../docs/decisions/0082-orchard-hud.md) for new tags and stat rows.
 

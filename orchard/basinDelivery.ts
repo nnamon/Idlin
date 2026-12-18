@@ -11,7 +11,7 @@ type Site = {
   road: { length: number };
   firstDelivery?: number;
 };
-type Carrier = {
+export type Carrier = {
   index: number;
   state: string;
   run: number;

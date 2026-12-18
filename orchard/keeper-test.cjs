@@ -524,6 +524,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
     if (pair) {
       assert.equal(site.charge, 5);
       assert.equal(site.target, first);
+      assert.equal(rules.follow.fieldDanger(field, second, t), "Incoming strike");
+      assert.equal(rules.follow.fieldDetail(second, field, t), "Sweep · Mix styles");
       assert.equal(sweep(36, site, field.crew), undefined);
       site.springDrake = false;
       assert.equal(sweep(42, site, field.crew), undefined);
@@ -666,6 +668,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(site.hits, 1);
     const { backLineTarget } = rules.basinCombat;
     assert(backLineTarget(t.journeys, site.target, f.crew));
+    assert.equal(rules.follow.fieldDetail(site.target, f, t), "Quartz · Back line");
+    assert.equal(rules.follow.fieldDanger(f, site.target, t), "Incoming strike");
     assert(!backLineTarget(42, site.target, f.crew));
     assert(!backLineTarget(t.journeys, f.crew[0], f.crew));
     const saved = api.packWorld(t);

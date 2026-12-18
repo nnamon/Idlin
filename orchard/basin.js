@@ -191,7 +191,7 @@ function basinStride(member, aboard, travel, back) {
   return beats - Math.floor(beats);
 }
 const { basinDeadline } = orchardRules.basinDelivery;
-const { basinPace, inPursuit, fieldStagger } = orchardRules.basinCombat;
+const { basinPace, fieldStagger } = orchardRules.basinCombat;
 function basinAim(member) {
   const road = member.site.road;
   const [left, base] = position(road, member.run);
@@ -842,109 +842,7 @@ function canMill(world, member) {
     !world.crew.some((other) => other !== member && (other.millOrder || other.site === world.mill))
   );
 }
-function fleeingDrake(member) {
-  const site = member.site;
-  return site.hp && inPursuit(site, member) && (!site.target || site.target === member);
-}
-
-// The last recovery can belong to a previous trip. Only explain a
-// wounded return while that trip is still under way.
-function retreatReason(member, world) {
-  if (
-    member.state !== "back" ||
-    member.bundle ||
-    member.nextSite ||
-    !member.wounds ||
-    !member.recall
-  )
-    return;
-  const last = member.lastRecovery;
-  if (!world || last?.action !== "return") return;
-  // A hurt decision belongs to this trip and clears on delivery or rerouting.
-  if (last.hurt) return last.reason;
-  if (last.hp !== 5 - member.wounds) return;
-  // An empty-handed scout walks one pace per tick after the decision.
-  // A previous trip can end at the same HP but has an earlier decision tick.
-  const walked = member.returnLength == null ? 0 : (member.returnLength - member.run) / basinPace;
-  if (world.tick - last.tick === Math.round(walked)) return last.reason;
-}
-
-const returnTags = {
-  rule: "Rule return",
-  fault: "Rule fault",
-  wounded: "Wound limit",
-  ordered: "Recalled",
-};
-
-function fieldActivity(member, world) {
-  const site = member.site;
-  const resource = site.name.toLowerCase();
-  const opponent = site.springDrake
-    ? "Spring drake"
-    : site.engine
-      ? fieldEngines[site.engine]?.name
-      : bankGuards[site.guard]?.name;
-  switch (member.state) {
-    case "out":
-      if (member.unloading) return "Unloading";
-      if (world.crew.length > 20 && member.deckAt) {
-        if (member.deckAt > member.priorDeck) return "Boarding";
-        if (member.deckAt === member.priorDeck) return "Waiting for the stairs";
-      }
-      if (member.deckAt) return "Going ashore";
-      return site === world.mill ? "Taking barley to the mill" : "Going for " + resource;
-    case "mill":
-      return "Milling barley";
-    case "approach":
-    case "gather":
-      return "Gathering " + resource;
-    case "fight":
-      return opponent ? "Facing the " + opponent.toLowerCase() : "Fighting";
-    case "hurt":
-      return "Wounded";
-    case "fallen":
-      return "Killed by the " + (opponent ?? "guard").toLowerCase();
-    case "back":
-      if (fleeingDrake(member)) return "Fleeing the spring drake";
-      if (member.millOrder && member.bundle) return "To the mill via the quay";
-      if (member.bundle) return "Delivering " + basinCargo(member).toLowerCase();
-      if (member.nextSite) return "Changing routes";
-      return (
-        returnTags[retreatReason(member, world)] ??
-        (member.wounds >= 4 ? "Wound limit" : member.recall ? "Recalled" : "Site empty")
-      );
-    case "home":
-      if (member.deckAt < member.deckPath.length && world.tick < basinDeadline) {
-        if (world.crew.length > 20 && member.deckAt < member.priorDeck) return "Going ashore";
-        if (member.delay) return member.unloading ? "Unloading" : "At the quay";
-        return member.deckAt === member.priorDeck && (member.deckAt > 0 || world.crew.length > 20)
-          ? "Waiting for the stairs"
-          : "Boarding";
-      }
-      return tendingWard(member, world.tick) ? "Charging the shield" : "Aboard";
-    case "stranded":
-      return "Left behind";
-  }
-}
-
-function fieldDelivery(member) {
-  const details = [];
-  if (member.bundle) details.push(member.bundle + " carried");
-  if (member.nextSite) details.push("Next: " + member.nextSite.name.toLowerCase());
-  else if (member.state === "out" && member.unloading)
-    details.push("Next: " + member.site.name.toLowerCase());
-  else if (member.state === "fight") details.push(member.site.name);
-  details.push(member.saved + " banked");
-  if (member.lostKit && Object.keys(member.lostKit).length) details.push("Gear lost");
-  if (member.pendingHunting) details.push("+" + member.pendingHunting + " Hunting XP pending");
-  return details.join(" · ");
-}
-
-function basinCargo(member) {
-  if (!member.bundle) return "";
-  if (member.site.name === "Watermill") return member.milled ? "Flour" : "Barley";
-  return member.site.name;
-}
+const { fleeingDrake, fieldActivity, fieldDelivery, basinCargo } = orchardRules.follow;
 function canEquip(member) {
   if (member.state === "fallen") return false;
   return (

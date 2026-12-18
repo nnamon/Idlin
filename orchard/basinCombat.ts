@@ -12,7 +12,7 @@ export const basinStyles = {
   Briar: { range: 48, cycle: 20, release: 9, flight: 4, damage: 3 },
 };
 
-type Scout = Parameters<typeof loot.stagger>[0] &
+export type Scout = Parameters<typeof loot.stagger>[0] &
   Parameters<typeof retreat>[0] & {
     index: number;
     site: Site;

@@ -1,5 +1,5 @@
 const wardCapacity = 25;
-const { wheelSlots, wardStart } = orchardRules.ward;
+const { wheelSlots, wardStart, tendingWard } = orchardRules.ward;
 function showWardCharge(world) {
   return world.tick >= wardStart && world.tick < 2620;
 }
@@ -88,16 +88,6 @@ function basinSiege(journeys, crew) {
     lens: false,
     spent: 0,
   };
-}
-
-function tendingWard(member, tick) {
-  return (
-    tick >= wardStart &&
-    tick < 2620 &&
-    member.state === "home" &&
-    !member.delay &&
-    member.deckAt === member.deckPath.length
-  );
 }
 
 function wardStroke(member, tick) {
