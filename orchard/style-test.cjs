@@ -40,6 +40,31 @@ function check(rules) {
     rules.styles.trail(escort, 11, 3, 2);
     assert.equal(escort.basinStyle, "Briar");
   }
+  {
+    const owner = {};
+    assert.match(p.help("style").help, /reaper.*Musket/i);
+    assert(p.edit(owner, "rule style musket if reaper==1"));
+    assert(p.edit(owner, "else style bow"));
+    const site = { engine: "reaper", hp: 1, hits: 0 };
+    const scout = { site, index: 0, state: "out", style: "Sword" };
+    const trip = { crew: [owner], tick: 10, journeys: 30 };
+    const pick = (...others) => {
+      rules.styles.basin(trip, [scout, ...others], [scout]);
+      return scout.style;
+    };
+    assert.equal(pick(), "Bow");
+    trip.journeys = 36;
+    assert.equal(pick(), "Musket");
+    assert.equal(pick({ ...scout, state: "fight" }), "Bow");
+    assert.equal(pick({ ...scout, state: "back" }), "Musket");
+    site.hp = 0;
+    assert.equal(pick(), "Bow");
+    site.hp = 10;
+    site.engine = "sower";
+    assert.equal(pick(), "Bow");
+    rules.styles.trail(owner, 11, 1, 1);
+    assert.equal(owner.basinStyle, "Bow");
+  }
   const bad = {};
   for (const text of [
     "rule style blade if level>0",

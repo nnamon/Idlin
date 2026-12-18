@@ -1,4 +1,4 @@
-import { canGuard } from "./combat.ts";
+import { canGuard, canRush } from "./combat.ts";
 import * as loot from "./loot.ts";
 import { type Actor, applied, decide } from "./programs.ts";
 
@@ -20,6 +20,7 @@ function select(
   friends: number,
   current: string,
   drill = 0,
+  reaper = 0,
 ) {
   if (!owner.plans?.some((plan) => plan.context === "style")) return;
   const piece = loot.weapon(kit);
@@ -29,7 +30,7 @@ function select(
     owner,
     "style",
     tick,
-    { destination, friends, level, drill },
+    { destination, friends, level, drill, reaper },
     (choice) => choice !== "match" || !!match,
   );
   const next = action === "match" ? match : styles[action as keyof typeof styles];
@@ -59,7 +60,8 @@ export function basin(
         !["home", "back", "fallen"].includes(other.state),
     ).length;
     const drill = Number(friends > 0 && canGuard(town.journeys, scout.site));
-    const style = select(owner, scout, town.tick, 0, friends, scout.style, drill);
+    const reaper = Number(!friends && scout.site.hp > 0 && canRush(town.journeys, scout.site));
+    const style = select(owner, scout, town.tick, 0, friends, scout.style, drill, reaper);
     if (style) scout.style = style;
   }
 }

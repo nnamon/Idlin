@@ -171,6 +171,13 @@ function samples(load, court, jewel, make, glass) {
       trip.shot(73510, relief ? "reaper-relief" : "reaper-fast", 0);
       trip.shot(73523, relief ? "reaper-warning" : "reaper-hit", 0);
     }
+    const solo = run(require("./crew.cjs").readCrew().names, "joshyboy88");
+    solo.advance(73000);
+    solo.order("rule style musket if reaper==1");
+    solo.advance(73167);
+    solo.restart();
+    solo.shot(73523, "solo-kill", 0);
+    solo.shot(73950, "solo-bank", 0);
     return groups;
   }
   if (process.argv.includes("--drill")) {

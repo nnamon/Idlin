@@ -346,6 +346,28 @@ for (const api of [native, native.createRuntime(bundle)]) {
 }
 console.log("Bog oak guard and Sword escort matched after an in-flight restart");
 
+while (boarding.tick < 73000) native.stepVoyage(boarding);
+const beforeCopper = native.packWorld(boarding);
+for (const api of [native, native.createRuntime(bundle)]) {
+  for (const armed of [false, true]) {
+    const town = api.unpackWorld(beforeCopper, names);
+    const owner = town.crew.find((m) => m.name === "joshyboy88");
+    if (armed) assert(api.programs.edit(owner, "rule style musket if reaper==1"));
+    while (town.tick < 73167) api.stepVoyage(town);
+    const resumed = api.unpackWorld(api.packWorld(town), names);
+    for (const run of [town, resumed]) {
+      const scout = run.expedition.crew[owner.index];
+      assert.equal(scout.site.id, "copper");
+      assert.equal(scout.style, armed ? "Musket" : "Sword");
+      while (run.tick < 73580) api.stepVoyage(run);
+      assert.equal(scout.wounds, armed ? 2 : 4);
+      assert.equal(scout.site.hp, armed ? 0 : 7);
+      while (run.tick < 73950) api.stepVoyage(run);
+      assert.equal(scout.saved, armed ? 14 : 0);
+    }
+    assert.equal(api.packWorld(town), api.packWorld(resumed));
+  }
+}
 while (boarding.tick < 73167) native.stepVoyage(boarding);
 const copper = native.packWorld(boarding);
 for (const api of [native, native.createRuntime(bundle)]) {
