@@ -4,7 +4,6 @@ function paintReach(region, tools) {
   const works = region === 2,
     mere = region === 3;
   const stone = ["#4c4745", "#996d54", "#b99871", "#efd7a6"];
-  const rust = ["#232d34", "#5c4135", "#af6037", "#f3b977"];
   const depth = mere ? 158 : 228;
   const sky = mere
     ? ["#14192e", "#384560", "#8c9eac"]
@@ -68,49 +67,74 @@ function paintReach(region, tools) {
       }
     });
   }
+  // Keep the timber grain independent of the terrain and its scatter.
+  function cladding(x, y, width, height, slope) {
+    const boards = casting("pit boards", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      for (let i = 0; i < 16; i++) {
+        const left = -60 + i * 8;
+        const end = 61 - noise() * 9;
+        pull(left, -72, left - 1, 74, 14, "#302b2c");
+        pull(left, -69, left, end, 10, ["#5c453b", "#724733", "#675448", "#59413a"][i % 4]);
+        pull(left - 3, -65, left - 4, end, 3, "#ac7750");
+        for (let k = 0; k < 8; k++) {
+          const at = left + noise() * 8 - 4,
+            top = noise() * 116 - 69;
+          pull(
+            at,
+            top,
+            at - 1,
+            top + noise() * 37,
+            1 + noise() * 4,
+            ["#b4704299", "#3b3332ae", "#97724a85", "#746e59aa"][k % 4],
+          );
+        }
+      }
+      for (let i = 0; i < 17; i++) {
+        const left = -67 + noise() * 133;
+        pull(left, 42 + noise() * 15, left - 1, 72, 14, "#28283188");
+      }
+    });
+    brush.save();
+    brush.translate(x, y);
+    brush.transform(1, slope, 0, 1, 0, 0);
+    brush.drawImage(boards, 0, 0, width, height);
+    brush.restore();
+  }
   function pump(left, base, size) {
     local(left, base, size, () => {
       mist(0, 3, 150, 29, "#172432be");
       for (const side of [-1, 1]) {
-        for (const wide of [11, 6, 1]) {
-          path(
-            `M${side * 66} 0L${side * 39} -143L${side * 28} -163L${side * 18} -144L${side * 22} 0`,
-            wide === 11 ? rust[0] : wide === 6 ? rust[2] : rust[3],
-            wide,
-          );
+        strut(brush, side * 66, 2, side * 30, -157, 18, "oak");
+        strut(brush, side * 24, 1, side * 21, -158, 14);
+        strut(brush, side * 60, -18, side * 20, -83, 9, "oak");
+        strut(brush, side * 79, 0, side * 13, 0, 13);
+        for (const y of [-21, -62, -127]) {
+          const x = side * (65 + y * 0.23);
+          strut(brush, x - 9, y, x + 9, y - 2, 7);
         }
-        for (let level = 0; level < 5; level++)
-          path(
-            `M${side * 21} ${-level * 28}l${side * (40 - level * 5)} -24l${side * (-40 + level * 5)} -3`,
-            rust[1],
-            4,
-          );
       }
-      path("M-51 -142L-53 -161L35 -170L58 -161L57 -146L30 -139Z", rust[0]);
+      strut(brush, -55, -144, 56, -148, 20, "oak");
       for (const offset of [-7, 0])
         path(
           `M-94 4Q-43 ${-59 + offset} -32 ${-161 + offset}M24 ${-165 + offset}Q51 ${-49 + offset} 107 -1`,
-          "#272931",
-          1.6,
+          "#392f30",
+          1.3,
         );
       for (const across of [-29, 23]) {
-        patch(across, -164, 22, 22, rust[0]);
-        patch(across, -164, 18, 18, rust[2]);
-        patch(across, -164, 16, 16, "#334247");
-        for (let spoke = 0; spoke < 9; spoke++)
-          stroke(
-            across,
-            -164,
-            across + cos(spoke * 0.698) * 18,
-            -164 + sin(spoke * 0.698) * 18,
-            rust[2],
-            2,
-          );
+        strut(brush, across, -130, across, -165, 13);
+        bearing(brush, across, -164, 26, across / 12, 8);
       }
-      path("M-62 -112h122v27h-122Z", rust[1]);
-      for (let pane = 0; pane < 11; pane++)
-        path(`M${-58 + pane * 10.6} -109h8v15h-8Z`, pick(["#1a2c32", "#314a52", "#ae8261"]));
-      stroke(-66, -114, 65, -114, "#c38a63", 3);
+      cladding(-61, -118, 125, 42, -0.04);
+      for (let pane = 0; pane < 11; pane++) {
+        const x = -55 + pane * 10.6,
+          y = -110 - pane * 0.43;
+        strut(brush, x, y, x, y + 17, 10);
+        patch(x, y + 8, 3.7, 7.2, pick(["#1a2c32", "#314a52", "#ae8261"]));
+      }
+      strut(brush, -70, -117, 69, -123, 12);
+      strut(brush, -65, -87, 65, -92, 8, "oak");
+      mist(0, -12, 105, 64, "#75604c7d");
     });
   }
   function arcade(left, base, size, bays) {
@@ -320,33 +344,13 @@ function paintReach(region, tools) {
     spray(1485, 407, 20, 10, ["#2c3934", "#685735", "#90814b"], 240, 5, -0.2);
   }
   function wheel(radius, broken) {
-    for (const [width, ink] of [
-      [12, "#1c2023"],
-      [8, "#86452f"],
-      [3, "#c38551"],
-    ]) {
-      brush.beginPath();
-      brush.arc(0, 0, radius, broken ? 0.31 : 0, broken ? PI * 1.8 : PI * 2);
-      brush.strokeStyle = ink;
-      brush.lineWidth = (width * radius) / 64;
-      brush.stroke();
+    brush.save();
+    if (broken) {
+      // Two spokes and a length of tyre have torn away from the hub.
+      brush.clip(new Path2D("M-63 -63H63V-37L40 -28L35 -29L15 -9L13 5L36 9L42 16L63 19V63H-63Z"));
     }
-    for (let spoke = 0; spoke < 12; spoke++) {
-      if (broken && (spoke === 0 || spoke === 11)) continue;
-      const angle = (spoke * PI) / 6;
-      const end = radius * cos(angle),
-        level = radius * sin(angle);
-      stroke(0, 0, end, level, "#2d2424", radius * 0.11);
-      stroke(0, -1, end, level - 1, "#b56d41", radius * 0.053);
-      patch(end, level, 1.6, 1.5, "#e5c897");
-    }
-    for (const [part, ink] of [
-      [0.25, "#221e21"],
-      [0.2, "#ac6439"],
-      [0.135, "#45322a"],
-      [0.08, "#dd9d64"],
-    ])
-      patch(0, 0, radius * part, radius * part, ink);
+    bearing(brush, 0, 0, radius, 0, broken ? 10 : 7);
+    brush.restore();
   }
   function recoveryYard() {
     const weeds = ["#172e2e", "#364836", "#667044", "#a09454", "#d1b66e"];
@@ -489,14 +493,19 @@ function paintReach(region, tools) {
       [966, 813, 32],
     ]) {
       patch(left, base, 16, 5, "#22262bd6");
-      rib(`M${left - 9} ${base}l9 -${height} 8 ${height}`, 4);
-      stroke(left - 10, base - 8, left + 9, base - 8, "#463331", 5);
+      strut(brush, left, base, left - 4, base - height, 12, "oak");
+      strut(brush, left - 12, base - 7, left + 11, base - 9, 7);
     }
-    rib("M978 792L872 695H845L819 746M960 801L855 707L835 747", 5);
+    strut(brush, 978, 792, 867, 694, 13, "oak");
+    strut(brush, 870, 695, 844, 698, 13);
+    strut(brush, 845, 695, 821, 750, 15, "oak");
+    strut(brush, 961, 802, 854, 706, 11);
+    strut(brush, 857, 703, 835, 749, 8);
     for (let rung = 0; rung < 10; rung++)
-      stroke(962 - 10 * rung, 799 - 9 * rung, 977 - 10 * rung, 791 - 9 * rung, "#392d2b", 3);
+      strut(brush, 960 - 10 * rung, 801 - 9 * rung, 978 - 10 * rung, 790 - 9 * rung, 6, "oak");
     path("M891 699L923 727L952 713L906 676Z", "#1e292d");
-    rib("M891 699L906 676L952 713", 3);
+    strut(brush, 891, 699, 906, 676, 5);
+    strut(brush, 906, 676, 952, 713, 5);
     for (let piece = 0; piece < 76; piece++) {
       const along = rand(31),
         across = rand(16);
@@ -507,9 +516,12 @@ function paintReach(region, tools) {
         path("M-5 0L-3 -6L3 -5L-2 -3Z", pick(["#cc8853", "#95826b", "#a96744"]));
       });
     }
-    path("M891 699L923 727L917 744L880 713Z", wash(699, 743, "#bf8051", "#633c30", "#25272d"));
-    path("M923 727L952 713L942 732L917 744Z", "#543a34");
-    rib("M880 713L916 745L942 732M891 699L923 727L952 713", 3);
+    cladding(888, 698, 37, 19, 0.83);
+    cladding(924, 728, 28, 17, -0.51);
+    for (const dy of [0, 16]) {
+      strut(brush, 888, 698 + dy, 925, 729 + dy, 5);
+      strut(brush, 925, 729 + dy, 954, 713 + dy, 5);
+    }
     for (const [left, base] of [
       [855, 701],
       [894, 726],
@@ -533,15 +545,21 @@ function paintReach(region, tools) {
       );
     }
     patina(chute, 770, 742, 169, 90);
-    for (const beam of [
-      "M775 766L806 785L935 763",
-      "M806 785V859M920 767V843",
-      "M804 821L921 802",
-      "M813 817L855 777L884 805L919 770",
-    ])
-      rib(beam, 5);
+    cladding(805, 784, 121, 37, -0.17);
+    strut(brush, 774, 765, 807, 786, 10, "oak");
+    for (const x of [806, 920]) {
+      const y = 785 - (x - 806) * 0.17;
+      strut(brush, x, y - 4, x + 2, y + 74, 14, "oak");
+      strut(brush, x - 10, y + 69, x + 12, y + 68, 9);
+    }
+    for (const y of [785, 819]) strut(brush, 798, y, 934, y - 23, 10);
+    for (const x of [830, 886]) {
+      const y = 781 - (x - 830) * 0.17;
+      strut(brush, x, y, x, y + 36, 7);
+    }
     path("M827 821L887 811V841L827 850Z", "#1c1c21");
-    rib("M827 846V819M887 836V809", 3);
+    strut(brush, 825, 848, 825, 816, 6);
+    strut(brush, 889, 837, 889, 805, 6);
     local(786, 779, 1, () => wheel(16, false));
     for (let rivet = 0; rivet < 9; rivet++) {
       patch(813 + rivet * 14, 789 - rivet * 2.4, 1.7, 1.7, "#362626");
@@ -922,14 +940,6 @@ function paintReach(region, tools) {
   function haulYard() {
     const shale = ["#393836", "#636053", "#856954", "#b09a78", "#61584c"];
     const brake = ["#263630", "#545a33", "#8a793e", "#b9a65d"];
-    function beam(curve, width) {
-      path(curve, "#19272a", width + 2);
-      path(curve, "#713f30", width);
-      brush.save();
-      brush.translate(-1, -1);
-      path(curve, "#c48150", width * 0.27);
-      brush.restore();
-    }
     function pier(left, base, height, width) {
       local(left, base, 1, () => {
         mist(3, 1, width, 11, "#172124c4");
@@ -983,9 +993,8 @@ function paintReach(region, tools) {
       if (rand() < 0.13) continue;
       local(left, base, 1, () => {
         brush.rotate(Math.atan2(tip - base, next - left) + rand(0.15) - 0.075);
-        stroke(1, -15, 1, 15, "#302928", 6);
-        stroke(0, -15, 0, 14, pick(["#705141", "#986e50", "#654832"]), 4);
-        stroke(-1, -12, -1, 10, "#bd926a", 0.9);
+        strut(brush, 0, -16, 0, 16, 6, "oak");
+        patch(-1, -3, 1, 6, pick(["#705141", "#986e50", "#654832"]));
       });
     }
     for (const side of [-1, 1]) {
@@ -995,7 +1004,11 @@ function paintReach(region, tools) {
         const angle = Math.atan2(tip - base, next - last);
         return [left - side * 10 * sin(angle), level + side * 10 * cos(angle)];
       });
-      beam(`M${edge.join("L")}`, 2.8);
+      for (let i = 1; i < edge.length; i++) {
+        const [x, y] = edge[i - 1],
+          [end, level] = edge[i];
+        strut(brush, x, y, end, level, 4);
+      }
     }
     for (let along = 0; along < rail.length; along += 2) {
       const [left, level] = position(rail, along);
@@ -1031,23 +1044,21 @@ function paintReach(region, tools) {
         for (const side of [-1, 1]) {
           const across = (side * span) / 2;
           pier(across - 11, 0, 27, 20);
-          beam(`M${across - 6} -30L${across - 3} ${-height}H${across + 4}L${across + 7} -30`, 5);
-          for (let level = -36; level > -height + 16; level -= 15) {
-            stroke(across - 5, level, across + 5, level - 15, "#3f2d26", 2.8);
-            stroke(across + 5, level, across - 5, level - 15, "#a56742", 1.7);
-          }
-          stroke(across - side * 9, -height, across - side * 9, -30, "#393130", 1.5);
-          local(across, -height, 1, () => wheel(10, false));
+          strut(brush, across, -24, across, -height, 13, "oak");
+          strut(brush, across - side * 6, -28, across - side * 6, -height, 4);
+          for (const y of [-30, -height + 20]) strut(brush, across - 9, y, across + 10, y - 2, 6);
         }
-        beam(`M${-span / 2} ${-height + 16}h${span}M${-span / 2} ${-height + 3}h${span}`, 5);
-        for (let step = 0; step < 6; step++) {
-          const start = -span / 2 + (step * span) / 6;
-          beam(`M${start} ${-height + 16}l${span / 12} -13 ${span / 12} 13`, 2);
+        const half = span / 2;
+        cladding(-half, -height + 1, span, 17, 0);
+        for (const y of [2, 17]) strut(brush, -half - 7, y - height, half + 7, y - height, 7);
+        for (const side of [-1, 1]) {
+          const x = side * half;
+          strut(brush, x, -height + 35, x - side * 21, -height + 15, 8, "oak");
+          bearing(brush, x, -height, 11, side, 6);
         }
-        for (const across of [-9, 0, 9])
-          stroke(across, -height - 1, across, -height - 16, "#243031", 2);
-        path(`M-13 ${-height - 16}l13 -6 13 6Z`, "#384244");
-        stroke(-8, -height - 2, 8, -height - 2, "#392923", 3);
+        cladding(-12, -height - 16, 24, 19, 0);
+        strut(brush, -17, -height - 15, 0, -height - 22, 6);
+        strut(brush, 0, -height - 22, 16, -height - 15, 6);
       });
     }
     lift(1480, 346, 77, 85);
@@ -1133,8 +1144,8 @@ function paintReach(region, tools) {
     field(1609, 961, 302, 88, ["#263731", "#675737", "#896439", "#cda257"]);
     for (const left of [226, 316]) {
       const top = left === 226 ? 845 : 863;
-      stroke(left, top, left, 897, rust[0], 12);
-      stroke(left - 3, top, left - 3, 887, rust[2], 3);
+      strut(brush, left, top, left, 897, 14, "oak");
+      strut(brush, left - 10, 893, left + 11, 892, 8);
       local(left, top, 1, () => wheel(19, false));
     }
     field(315, 975, 151, 46, ["#20332e", "#485335", "#77663a", "#b4874d"]);
