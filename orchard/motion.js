@@ -55,3 +55,24 @@ function outskirts(miles, west, east) {
   const left = ahead ? Math.min(3920, west) : Math.max(0, east - 1920);
   return { ahead, left, opacity: 1 - u * u * (3 - 2 * u) };
 }
+
+// Workers can reach the pit a few ticks apart. A second hold can
+// keep the skip aloft without restarting the first worker's stroke.
+function pitStroke(crew, fraction) {
+  let height = 0;
+  for (const m of crew) {
+    if (
+      m.role !== 1 ||
+      m.direction !== 1 ||
+      !m.hold ||
+      m.progress !== m.road.length ||
+      m.work ||
+      m.transfer ||
+      m.rescue
+    )
+      continue;
+    const age = 22 - m.hold + fraction;
+    height = Math.max(height, Math.min(age / 10, (22 - age) / 9, 1));
+  }
+  return height * height * (3 - 2 * height);
+}

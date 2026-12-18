@@ -3775,23 +3775,29 @@ function paintBanks(winter = false, reach = 0) {
         }
     });
     local(0, 0, 1, () => {
-      strut(brush, 792, 876, 856, 735, 15, "oak");
-      strut(brush, 856, 735, 891, 859, 13, "oak");
-      strut(brush, 796, 871, 859, 751, 5);
-      strut(brush, 772, 785, 923, 742, 13, "oak");
-      strut(brush, 824, 807, 872, 800, 7, "oak");
-      stroke(912, 746, 912, 819, "#30251f", 3);
-      path("M893 810h40l-5 21h-29Z", "#4b372a");
-      stroke(893, 815, 933, 815, "#dba25d", 3);
-      for (let strand = 0; strand < 4; strand++)
-        stroke(779 + strand * 10, 784 - strand * 3, 856, 735, "#312629", 1.3);
-      for (const [across, base, size] of [
-        [856, 740, 13],
-        [912, 747, 9],
-        [827, 817, 24],
+      brush.save();
+      facePit(brush, reach);
+      // The short buttress carries the winding drum above the pit wall.
+      strut(brush, 786, 871, 856, 735, 18, "oak");
+      strut(brush, 855, 734, 888, 863, 19, "oak");
+      strut(brush, 794, 864, 876, 801, 9, "oak");
+      strut(brush, 813, 813, 877, 807, 11, "oak");
+      strut(brush, 821, 810, 844, 854, 8);
+      strut(brush, 772, 786, 923, 742, 16, "oak");
+      strut(brush, 775, 784, 852, 732, 4);
+      strut(brush, 798, 781, 852, 734, 3);
+      strut(brush, 852, 734, 918, 742, 5);
+      for (const [x, y] of [
+        [784, 784],
+        [818, 810],
+        [875, 808],
+        [849, 766],
+        [889, 754],
       ]) {
-        bearing(brush, across, base, size, 0, 9);
+        strut(brush, x - 3, y - 9, x + 3, y + 9, 7);
       }
+      bearing(brush, 856, 740, 12, 0, 6);
+      brush.restore();
       for (let stone = 0; stone < 460; stone++) {
         const level = 862 + stone * 0.09,
           across = 851 + (rand(2) - 1) * (38 + (level - 862) * 1.4),

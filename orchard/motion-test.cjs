@@ -1,11 +1,19 @@
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const { roadMotion, treadPose, treadLength, groundSpans, groundMix, countryCamera, outskirts } =
-  vm.runInNewContext(
-    fs.readFileSync(__dirname + "/motion.js", "utf8") +
-      "\n({roadMotion,treadPose,treadLength,groundSpans,groundMix,countryCamera,outskirts})",
-  );
+const {
+  pitStroke,
+  roadMotion,
+  treadPose,
+  treadLength,
+  groundSpans,
+  groundMix,
+  countryCamera,
+  outskirts,
+} = vm.runInNewContext(
+  fs.readFileSync(__dirname + "/motion.js", "utf8") +
+    "\n({pitStroke,roadMotion,treadPose,treadLength,groundSpans,groundMix,countryCamera,outskirts})",
+);
 const start = roadMotion(0, 1),
   stop = roadMotion(1, 1);
 assert.equal(start.miles, 0);
@@ -54,3 +62,22 @@ for (let i = 1; i <= 430 * 6; i++) {
 }
 assert(contacts > 34000);
 console.log("Rolling contact samples", contacts);
+
+const miner = { role: 1, direction: 1, road: { length: 75 }, progress: 75, hold: 22 };
+assert.equal(pitStroke([miner], 0), 0);
+assert.equal(pitStroke([{ ...miner, hold: 18 }], 1), 0.5);
+assert.equal(pitStroke([{ ...miner, hold: 1 }], 1), 0);
+const raised = { ...miner, hold: 11 };
+for (const skip of [
+  { role: 0 },
+  { direction: -1 },
+  { progress: 74 },
+  { hold: 0 },
+  { work: true },
+  { transfer: true },
+  { rescue: true },
+]) {
+  assert.equal(pitStroke([{ ...raised, ...skip }], 0), 0);
+}
+assert.equal(pitStroke([miner, raised], 0), 1);
+assert.equal(pitStroke([raised, miner], 0), 1);

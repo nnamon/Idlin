@@ -618,7 +618,46 @@ function dropOre(sorting) {
     line(left - 2, base - 1, left + 1, base - 2, "#ce8856", 1.4);
   }
 }
+function pitHoist(region, stroke) {
+  pen.save();
+  if (region === 4) pen.translate(-461, 30);
+  facePit(pen, region);
+  const travel = 37 * stroke,
+    lip = 813 - travel;
+  strut(pen, 827, 817, 853, 744, 3);
+  strut(pen, 855, 744, 912, 738, 3);
+  strut(pen, 920, 746, 920, lip - 12, 3);
+  for (const x of [903, 935]) strut(pen, 920, lip - 14, x, lip + 2, 2.5);
+  bearing(pen, 827, 817, 24, -travel / 20, 9);
+  bearing(pen, 912, 747, 9, -travel / 8, 6);
+  const skip = casting("ore skip", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 16; i++) {
+      const x = i * 6 - 45;
+      pull(x, -10, x * 0.74, 38 + noise() * 4, 11, "#35292a");
+      pull(x, -9, x * 0.72, 33, 8, ["#79513a", "#654131", "#8c6643", "#514041"][i % 4]);
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = noise() * 78 - 39,
+        y = -10 - noise() * (23 - Math.abs(x) * 0.5);
+      pull(x - 8, y + 6, x + 4, y - 3, 11, ["#47363b", "#87523b", "#b47856", "#685751"][i % 4]);
+    }
+    for (const [y, w] of [
+      [-9, 53],
+      [4, 47],
+      [29, 39],
+    ]) {
+      pull(-w, y, w, y - 2, 10, "#362d31");
+      pull(-w, y - 4, w - 1, y - 6, 5, "#857565");
+      pull(-w + 2, y - 6, 5, y - 8, 3, "#d1a36d");
+    }
+    for (const x of [-32, 29]) pull(x, -12, x * 0.75, 36, 6, "#463638");
+  });
+  pen.drawImage(skip, 920 - 26, lip - 21, 52, 52);
+  pen.restore();
+}
 function oilWorks(fraction, active, region) {
+  if (region === 0 || region === 4) pitHoist(region, active ? pitStroke(town.crew, fraction) : 0);
   const operator = active && town.crew.find((member) => pressAge(member, fraction) >= 0);
   const age = operator ? pressAge(operator, fraction) : -1;
   const turn = Math.max(0, Math.min(1, age / 13)) * Math.PI * 2;

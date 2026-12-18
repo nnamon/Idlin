@@ -170,3 +170,11 @@ function treadShoe(ctx, index) {
   });
   ctx.drawImage(tile, -4.5, -3.8, 9, 7.6);
 }
+
+// At Sun Steps the hull overhangs the east edge of the pit.
+function facePit(ctx, region) {
+  if (region === 4) {
+    ctx.translate(1692, 0);
+    ctx.scale(-1, 1);
+  }
+}
