@@ -1,4 +1,4 @@
-let millBank, millRotor;
+let millBank;
 
 function paintMillBank() {
   const sheet = new OffscreenCanvas(540, 408);
@@ -158,12 +158,16 @@ function paintMillBank() {
   surface("M41 -111V-139H52V-101Z", -140, -101, ["#5f4035", "#a56847", "#52362b"], true);
   beam("M39 -139H54M40 -135H53", 2);
   path("M-30 -81V-94Q-24 -100 -18 -94V-81Z", "#1d2525");
-  beam("M-25 -92L-52 -87M-24 -84L-42 -89", 2);
-  disc(-51, -87, 3.1, 3.1, "#271f1e");
-  disc(-51, -87, 1.6, 1.6, "#c5975c");
-  beam("M9 -41L78 -49L84 -44L12 -35M65 -43V-3M77 -45V-7", 3);
-  for (let index = 0; index < 8; index++)
-    rod(11 + 9 * index, -38 - index, 12 + 9 * index, -31 - index, 2, "#43322b");
+  strut(ink, -25, -92, -54, -88, 4, "oak");
+  strut(ink, -25, -82, -44, -90, 3, "oak");
+  bearing(ink, -51, -87, 3.8, 0, 5);
+  for (const x of [65, 77]) strut(ink, x, -45, x + 1, -3, 6, "oak");
+  for (let i = 0; i < 9; i++) {
+    const x = 11 + i * 8;
+    strut(ink, x, -40 - i, x + 3, -31 - i, 5, "oak");
+  }
+  strut(ink, 8, -40, 82, -50, 7, "oak");
+  strut(ink, 11, -35, 85, -45, 4);
   for (const [left, top, span, depth] of [
     [-56, -60, 7, 24],
     [-48, -71, 12, 9],
@@ -189,30 +193,60 @@ function paintMillBank() {
   return sheet;
 }
 
-function paintRotor() {
-  const sheet = new OffscreenCanvas(216, 216),
-    ink = sheet.getContext("2d");
-  ink.translate(108, 108);
-  ink.scale(3, 3);
-  const { rod, disc } = ironwork(ink);
-  for (let spoke = 0; spoke < 24; spoke++) {
-    ink.rotate(Math.PI / 12);
-    if (spoke % 3 === 0) {
-      rod(0, 0, 0, 27, 4.2, "#281e1d");
-      rod(-0.4, 0, -0.4, 27, 2.1, "#986141");
-      rod(-1, 6, -1, 21, 0.65, "#e4b679");
+// The buckets turn with the two oak rims. The light stays on the upstream face.
+function millWheel(ink, angle) {
+  const rotor = casting("mill buckets", (ctx, _dab, noise) => {
+    const pull = rake(ctx, noise);
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      const lean = noise() * 4 - 2;
+      pull(-1, 1, lean, -51, 10, "#493930");
+      pull(1, -4, lean + 2, -48, 6, i % 3 ? "#996843" : "#806045");
+      pull(3, -12, lean + 4, -40, 2, "#c49864");
+      pull(lean, -27, lean - 13, -47, 4, "#71553e");
+      pull(lean, -39, lean + 7, -41, 4, "#4d5146");
     }
-    rod(0, 26, 0, 31, 3.1, "#3f2d27");
-    rod(-2, 31, 2, 31, 1.7, spoke % 5 === 0 ? "#946847" : "#634636");
-    rod(0, 26, 6.73, 25.115, 5.5, "#251f20");
-    rod(0, 26, 6.73, 25.115, 3.4, "#995c38");
-    rod(0, 27.1, 6.98, 26.17, 0.85, "#d6a76d");
-    disc(0, 26, 0.9, 0.9, "#2b2924");
-  }
-  disc(0, 0, 6, 6, "#352824");
-  disc(0, 0, 4.5, 4.5, "#ba8656");
-  disc(0, 0, 3.3, 3.3, "#352925");
-  return sheet;
+    for (let i = 0; i < 24; i++) {
+      ctx.rotate(Math.PI / 12);
+      const y = -46 + noise() * 1.6;
+      pull(-9, y + 2, 10, y + 1, 12, "#503932");
+      pull(-8, y - 1, 10, y, 8, ["#886040", "#77573e", "#946842"][i % 3]);
+      pull(-7, y + 4, 7, y + 4, 2, "#b99562");
+      pull(-5, y - 3, -6, y + 5, 3, "#454843");
+      pull(-3, y - 4, -8, -57, 6, "#514739");
+      pull(-10, -56, 5, -54, 7, ["#645444", "#706552", "#605444", "#54605a"][i % 4]);
+      pull(-10, -59, 4, -57, 2, noise() < 0.5 ? "#9d9372" : "#848e7c");
+    }
+    bearing(ctx, 0, 0, 13);
+  });
+  ink.save();
+  ink.rotate(angle);
+  ink.drawImage(rotor, -36, -36, 72, 72);
+  ink.restore();
+}
+
+function flourSack(ink, returning) {
+  const sack = casting(returning ? "mill flour" : "mill grain", (ctx, _dab, noise) => {
+    const pull = rake(ctx, noise);
+    for (let i = -6; i <= 6; i++) {
+      const x = i * 7;
+      pull(x * 0.27, -44, x, 50 - Math.abs(i), 15, "#67503b");
+      pull(
+        x * 0.28,
+        -40,
+        x,
+        41 + noise() * 6,
+        10,
+        returning
+          ? ["#b5af93", "#d4c9a5", "#dfd8ba"][Math.abs(i) % 3]
+          : ["#98754b", "#b18b56", "#c49a61"][Math.abs(i) % 3],
+      );
+    }
+    pull(-23, -52, 19, -51, 12, "#a39270");
+    pull(-38, 17, 43, 12, 10, returning ? "#883e30" : "#6c4e36");
+    pull(-20, -33, -34, 29, 7, "#ffeeaf91");
+  });
+  ink.drawImage(sack, -9, -2, 18, 22);
 }
 
 function drawBridgeLights(ink, bridge) {
@@ -236,55 +270,73 @@ function drawBridgeLights(ink, bridge) {
 
 function drawHeadrace(ink, clock, work) {
   millBank ??= paintMillBank();
-  millRotor ??= paintRotor();
   ink.save();
   ink.translate(1199, 318);
   ink.drawImage(millBank, -151, -169, 270, 204);
-  const { rod, disc, path, wash } = ironwork(ink);
+  const { disc } = ironwork(ink);
   const lift = work === null ? 0 : smoothUnit(work / 0.42) - smoothUnit((work - 0.55) / 0.42);
-  rod(-49, -87, -55, -10, 1.5, "#332727");
-  rod(-49.4, -87, -55.4, -10, 0.6, "#ba9766");
-  rod(-53, -87, -53, -26 - lift * 51, 0.85, "#30201d");
+  strut(ink, -49, -87, -55, -10, 1.8, "oak");
+  strut(ink, -53, -87, -53, -26 - lift * 51, 1.3);
   ink.save();
   ink.translate(-53, -26 - lift * 51);
   if (work !== null) {
     ink.globalAlpha = 1 - smoothUnit((lift - 0.89) / 0.11);
-    const returning = work > 0.5;
-    path(
-      "M-1 -1Q-9 6 -7 17Q-2 19 7 17Q8 6 1 -1Z",
-      wash(
-        -7,
-        8,
-        7,
-        6,
-        "#705036",
-        returning ? "#f6edd3" : "#d5ac69",
-        returning ? "#b9b092" : "#896745",
-        "#503329",
-      ),
-    );
-    path("M-6 12Q0 14 7 11M-2 1H2", returning ? "#8f4235" : "#694935", 1.4);
-    path("M-2 2L-4 9M1 2L3 7", "#74533999", 0.75);
-  } else path("M0 0q-4 6 1 5l1 -2", "#38312a", 1.7);
+    flourSack(ink, work > 0.5);
+  } else {
+    strut(ink, 0, -1, -1, 5, 2);
+    strut(ink, -1, 5, 2, 2, 2);
+  }
   ink.restore();
   ink.translate(48, -20);
   ink.save();
   ink.beginPath();
   ink.rect(-50, -40, 100, 68);
   ink.clip();
-  for (const offset of [5, 0]) {
-    ink.save();
-    ink.translate(offset, -offset * 0.3);
-    ink.rotate((clock * Math.PI) / 120);
-    ink.drawImage(millRotor, -36, -36, 72, 72);
-    ink.restore();
-    if (offset) disc(5, -1, 32, 32, "#1c222592");
-  }
+  const angle = (clock * Math.PI) / 120;
+  ink.save();
+  ink.translate(6, -2);
+  millWheel(ink, angle);
   ink.restore();
-  rod(-2, -1, 2, -1, 1.7, "#cda572");
-  path("M-12 28Q5 26 23 28L18 30L-11 31Z", "#345355");
+  const shadow = ink.createRadialGradient(2, 0, 14, 2, 0, 34);
+  shadow.addColorStop(0, "#25242aa8");
+  shadow.addColorStop(1, "#25242a00");
+  disc(2, 0, 34, 34, shadow);
+  millWheel(ink, angle);
+  const glints = casting("mill light", (ctx, _dab, noise) => {
+    const pull = rake(ctx, noise);
+    for (let i = 0; i < 16; i++) {
+      ctx.rotate(-0.077);
+      pull(-9, -45, 11, -44, 7, "#ffda9016");
+      pull(-8, 53, 10, 53, 9, "#152d3954");
+    }
+  });
+  ink.drawImage(glints, -36, -36, 72, 72);
+  ink.restore();
+  const ripple = casting("mill foam", (ctx, _dab, noise) => {
+    const pull = rake(ctx, noise);
+    for (let i = 0; i < 32; i++) {
+      const x = noise() * 103 - 70;
+      const y = noise() * 37 - 16;
+      pull(
+        x,
+        y,
+        x + 10 + noise() * 37,
+        y + noise() * 5 - 2,
+        3 + noise() * 9,
+        ["#366067ba", "#64888590", "#b1c8b8b3", "#d9dfc491"][i % 4],
+      );
+    }
+  });
+  ink.drawImage(ripple, -22, 20, 51, 20);
+  // Each paddle crosses the waterline on the right and sweeps left.
+  const pitch = Math.PI / 12;
+  const entry = Math.PI - Math.acos(28 / 32);
+  const beat = ((angle - entry + Math.PI) % pitch) / pitch;
+  const surge = 4 * beat * (1 - beat);
+  ink.globalAlpha = surge;
+  ink.drawImage(ripple, 8 - beat * 12, 25 - 6 * surge, 20 + beat * 12, 8 + 7 * surge);
   for (let crest = 0; crest < 19; crest++) {
-    const part = (clock / 14 + crest * 0.38197) % 1;
+    const part = (clock / 10 + crest * 0.38197) % 1;
     ink.globalAlpha = Math.sin(part * Math.PI) * 0.78;
     disc(
       -12 + crest * 1.91 + 2 * Math.sin(part * 6 + crest),
