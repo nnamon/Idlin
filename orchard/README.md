@@ -504,7 +504,9 @@ while the process is stopped.
 the step duration in `deck.ts`. `routes.ts` defines paths and
 interpolation. `deck.ts` schedules the gangway and moves the crew between
 the shore and their berths. Crews of more than 20 normally send the
-longest walks first. When unloading starts, the scheduler also tries
+longest walks first. Once dispatch closes with fewer than 360 ticks left,
+returned hunters in those crews can board while others finish ashore
+if the city has drive ready. When unloading starts, the scheduler also tries
 filling each ramp slot with whoever can reach it first. It uses that
 order only if the last walker finishes sooner.
 Rebuild `dist/rules.js` after changes with

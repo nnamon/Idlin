@@ -398,7 +398,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  const together = 7566;
+  const together = 7458;
   advance(t, together);
   assert.deepEqual(
     t.packs[2].contacts.filter((c) => c.at === together).map((c) => c.name),

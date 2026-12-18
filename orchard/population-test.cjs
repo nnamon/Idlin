@@ -311,9 +311,30 @@ function fullDispatch(r) {
     scouts.filter((m) => m.role === role).sort((a, b) => a.wave - b.wave),
   );
   const crossed = new Map();
-  let resumed;
+  let resumed, returning;
   while (town.tick < 7000 && !(town.journeys === 1 && town.phase === "boarding")) {
     r.stepVoyage(town);
+    if (returning) r.stepVoyage(returning);
+    if (town.phase === "landing" && town.open) {
+      checkGangway(town.crew);
+      for (const m of town.crew.filter((m) => m.transfer)) {
+        assert(town.open < 360 && town.drive > 0 && m.role >= 5);
+        assert(!m.load && !m.progress && !m.rescue);
+      }
+      if (
+        town.journeys === 1 &&
+        !returning &&
+        town.crew.some((m) => m.transfer?.wait) &&
+        town.crew.some((m) => m.transfer?.at > 0) &&
+        town.crew.some((m) => m.progress > 0)
+      ) {
+        const saved = r.packWorld(town);
+        returning = r.unpackWorld(saved, names);
+        const invalid = r.unpackWorld(saved, names);
+        invalid.drive = 0;
+        assert.throws(() => r.unpackWorld(r.packWorld(invalid), names), /Invalid gangway wait/);
+      }
+    }
     if (town.journeys === 0 && town.phase === "landing") {
       for (const m of scouts) if (m.progress >= 210 && !crossed.has(m)) crossed.set(m, town.tick);
     }
@@ -334,6 +355,9 @@ function fullDispatch(r) {
       times.toSorted((a, b) => a - b),
     );
   }
+  assert(returning, "no early boarding alongside field work");
+  assert(r.packWorld(returning) === r.packWorld(town));
+  assert(town.crew.filter((m) => m.transfer?.at > 0).length >= 40);
   assert(resumed, "no loaded return beside a working mill");
   assert.equal(town.phase, "boarding");
   assert.equal(town.lost, 0);

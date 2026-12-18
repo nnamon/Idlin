@@ -1044,7 +1044,7 @@ function soloJob(town, member) {
   const fuel = target - town.fuel - pending(2),
     parts = target - town.parts - pending(3);
   let role;
-  if (town.open > 360 && member.preference >= 0) role = huntingPlace(member);
+  if (town.open > dispatchCutoff && member.preference >= 0) role = huntingPlace(member);
   else if (fuel > 0 && town.oil) role = 2;
   else if (parts > 0 && town.iron) role = 3;
   else if (fuel > pending(0)) role = 0;
@@ -1859,6 +1859,25 @@ function waitingOnQuay(town, member) {
     !member.returnRoad
   );
 }
+const dispatchCutoff = 360;
+function earlyBoarding(town, member) {
+  return (
+    town.phase === "landing" &&
+    town.crew.length > 20 &&
+    town.drive > 0 &&
+    town.open > 0 &&
+    town.open < dispatchCutoff &&
+    member.role >= 5 &&
+    member.direction === 1 &&
+    !member.progress &&
+    !member.load &&
+    !member.hold &&
+    !member.delay &&
+    !member.rescue &&
+    !member.work &&
+    waitingOnQuay(town, member)
+  );
+}
 function boardingRoute(town, member) {
   const [left, base] = member.road.points[0];
   const scout = member.role >= 5;
@@ -2252,7 +2271,13 @@ function advanceTown(town, arrivals) {
     }
   }
   for (const member of town.crew) {
-    if (town.phase === "landing" && member.transfer) member.transfer = null;
+    if (town.phase === "landing" && member.transfer) {
+      if (earlyBoarding(town, member)) {
+        boarding.push(member);
+        continue;
+      }
+      member.transfer = null;
+    }
     if (member.rescue) continue;
     if (member.work?.drive) {
       driveStep(town, member);
@@ -2401,20 +2426,26 @@ function advanceTown(town, arrivals) {
         member.load = 1;
         member.action = "Priming the lift";
       } else if (scout) {
+        // Once dispatch closes, a hunter back on the quay can take a
+        // gangway slot while the rest of the party is still hunting.
+        if (earlyBoarding(town, member)) {
+          boarding.push(member);
+          continue;
+        }
         if (town.packs[role - 5]?.spent) {
           member.action = "Hunt complete";
           continue;
         }
         if (
           !member.returnRoad &&
-          (town.open < 360 ||
+          (town.open < dispatchCutoff ||
             town.open >
               town.duration -
                 liftTicks(town) -
                 orchardRules.formations.wait(member, town.dispatchGap))
         ) {
           member.action =
-            town.open && town.open < 360 ? "Back at the quay" : "Waiting for the lift";
+            town.open && town.open < dispatchCutoff ? "Back at the quay" : "Waiting for the lift";
           continue;
         }
         if (role === 5 && town.journeys % 2 && !member.grip && !member.rosin && town.balm?.length) {

@@ -637,7 +637,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       (!Number.isSafeInteger(trip.wait) ||
         trip.wait < 0 ||
         (trip.wait > 0 &&
-          (world.phase === "boarding"
+          (world.phase === "boarding" || earlyBoarding(world, citizen)
             ? trip.at !== 0
             : world.phase !== "unloading" || trip.at !== trip.path.length)) ||
         trip.wait >

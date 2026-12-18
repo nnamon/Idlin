@@ -284,7 +284,8 @@ function run(rules) {
   advance(11039);
   cmd("pixel_pete", "lend");
   cmd("Demo18", "borrow");
-  advance(11570);
+  const handoff = 11568;
+  advance(handoff - 1);
   reload();
   const borrower = "Demo18";
   assert.equal(kit(borrower), undefined);
@@ -295,13 +296,13 @@ function run(rules) {
   glass.find(client).state = "stored";
   glass.project(client);
   assert.throws(() => r.unpackWorld(r.packWorld(corrupt), names, late), /commission handoff/);
-  advance(11571);
+  advance(handoff);
   reload();
   const loan = kit(borrower).id;
   cmd(borrower, `store ${loan}`, false);
   cmd(borrower, "duty");
   cmd(borrower, "duty");
-  advance(11572);
+  advance(handoff + 1);
   reload();
   advance(12875);
   assert.equal(t.phase, "travel");
