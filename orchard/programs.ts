@@ -47,7 +47,7 @@ const sensors = {
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
-  style: ["destination", "friends", "level", "drill", "reaper"],
+  style: ["destination", "friends", "level", "drill", "reaper", "sweep"],
   make: ["held", "orders", "iron"],
   site: ["ticks", "saved", "wounds", "stock"],
   hurt: ["hp", "friends", "ticks"],
@@ -253,9 +253,9 @@ export function help(c: string) {
       sensors[c].join(", ") +
       (c === "site" ? " (city plus banked at that site)." : ".") +
       (c === "style"
-        ? " Drill=1 paired before swing 2 (visit 6+). Sword breaks guard. Reaper=1 solo (7+). Try Musket. Hunting " +
+        ? " Drill=1 paired (6+), use Sword. Reaper=1 solo (7+), try Musket. Hunting " +
           parryLevel +
-          " Sword + blade parries swing 3."
+          " Sword + blade parries swing 3. Sweep=Opal order (8+). Mix styles."
         : c === "hunt"
           ? " Snare at Hunting " +
             snareLevel +

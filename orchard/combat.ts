@@ -100,6 +100,10 @@ export function validate(
 type DrillSite = Target & { engine: string | null; hits: number; hp: number };
 type Windup = Pick<DrillSite, "engine" | "hits"> & { charge: number; rootUntil: number };
 
+export function canSweep(journeys: number, site: { springDrake?: boolean; hp: number }) {
+  return journeys >= 42 && !!site.springDrake && site.hp > 0;
+}
+
 export function canRush(journeys: number, site: Pick<Windup, "engine">) {
   return journeys >= 36 && site.engine === "reaper";
 }

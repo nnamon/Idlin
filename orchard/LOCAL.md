@@ -323,19 +323,19 @@ threshold on the second line. `!remove hunt 1` deletes the group rule.
 Use `!clear hunt` to restore the previous hunt plan or `!clear all` to
 remove all eight ordered programs. Existing single orders stay in place.
 
-| Decision | When it runs                                   | Read                                       | Choose                            |
-| -------- | ---------------------------------------------- | ------------------------------------------ | --------------------------------- |
-| job      | Next landing assignment                        | glass, fuel, parts                         | quay, scout, first, second, third |
-| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts                         | oil, iron, still, forge, lift     |
-| lift     | Opening the lift                               | glass, level                               | brace                             |
-| haul     | Picking up a numbered hunt drop                | ticks, glass, level                        | dash                              |
-| hunt     | First quarry falls                             | ticks, friends, load                       | stay, leave, snare                |
-| bench    | Eligible for a fitting                         | glass, held, fur                           | bank, fit                         |
-| make     | After bench and freight bookings at departure  | held, orders, iron                         | glass, weave                      |
-| style    | Combat trail assignment or Basin departure     | destination, friends, level, drill, reaper | sword, bow, musket, briar, match  |
-| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds, stock                | site ID                           |
-| cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level                  | recall                            |
-| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                         | return, resume                    |
+| Decision | When it runs                                   | Read                                              | Choose                            |
+| -------- | ---------------------------------------------- | ------------------------------------------------- | --------------------------------- |
+| job      | Next landing assignment                        | glass, fuel, parts                                | quay, scout, first, second, third |
+| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts                                | oil, iron, still, forge, lift     |
+| lift     | Opening the lift                               | glass, level                                      | brace                             |
+| haul     | Picking up a numbered hunt drop                | ticks, glass, level                               | dash                              |
+| hunt     | First quarry falls                             | ticks, friends, load                              | stay, leave, snare                |
+| bench    | Eligible for a fitting                         | glass, held, fur                                  | bank, fit                         |
+| make     | After bench and freight bookings at departure  | held, orders, iron                                | glass, weave                      |
+| style    | Combat trail assignment or Basin departure     | destination, friends, level, drill, reaper, sweep | sword, bow, musket, briar, match  |
+| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds, stock                       | site ID                           |
+| cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level                         | recall                            |
+| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                                | return, resume                    |
 
 Use `<`, `<=`, `==`, `!=`, `>=` or `>` and a whole number from 0 to 9999.
 Write the comparison without spaces. Each message can have up to 48
@@ -424,6 +424,11 @@ plan runs.
   when you leave alone for a live reaper. The row checks assignments
   at departure, even before the first swing. Relief arriving later
   slows the reaper without changing your weapon.
+  From visit eight, two Opal scouts can each set `!rule style musket if sweep==2`
+  and `!else style bow` to split styles. At departure, `sweep` is one plus
+  the number already assigned and still out, with simultaneous departures
+  ordered by crew number. Positions stay fixed for that trip. Outside a
+  live Opal fight or its approach the value is zero.
   The choice is made once per assignment or outing. Editing a rule waits
   for the next trip. A legal manual style order overrides the choice.
   `default` keeps your current style. Quay and waterworks jobs skip this decision.

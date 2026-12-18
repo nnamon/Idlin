@@ -498,13 +498,22 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const advance = (t, n) => {
     while (t.tick < n) api.stepVoyage(t);
   };
-  for (const pair of [true, false]) {
-    const t = api.unpackWorld(opalTrip, names);
+  for (const mode of ["paired", "manual", "rules"]) {
+    const pair = mode === "paired";
+    let t = api.unpackWorld(opalTrip, names);
     for (const [i, m] of t.crew.slice(0, 2).entries()) {
       assert(api.programs.edit(m, "else site opal"));
-      assert(api.programs.edit(m, pair || i === 0 ? "else style bow" : "else style musket"));
+      if (mode === "rules") assert(api.programs.edit(m, "rule style musket if sweep==2"));
+      assert(
+        api.programs.edit(m, mode !== "manual" || i === 0 ? "else style bow" : "else style musket"),
+      );
     }
+    if (mode === "rules") t = api.unpackWorld(api.packWorld(t), names);
     advance(t, 85322);
+    assert.deepEqual(
+      t.expedition.crew.slice(0, 2).map((m) => m.style),
+      ["Bow", pair ? "Bow" : "Musket"],
+    );
     const field = t.expedition,
       [first, second] = field.crew,
       site = first.site;

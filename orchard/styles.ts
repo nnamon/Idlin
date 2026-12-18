@@ -1,4 +1,4 @@
-import { canGuard, canRush } from "./combat.ts";
+import { canGuard, canRush, canSweep } from "./combat.ts";
 import * as loot from "./loot.ts";
 import { type Actor, applied, decide } from "./programs.ts";
 import { huntingLevel, parryLevel } from "./progression.ts";
@@ -8,7 +8,7 @@ type Owner = Actor & Kit & { basinStyle?: string };
 type Scout = Kit & {
   index: number;
   state: string;
-  site: Parameters<typeof canGuard>[1];
+  site: Parameters<typeof canGuard>[1] & { springDrake?: boolean };
   style: string;
 };
 const styles = { sword: "Sword", bow: "Bow", musket: "Musket", briar: "Briar" };
@@ -39,6 +39,7 @@ function select(
   current: string,
   drill = 0,
   reaper = 0,
+  sweep = 0,
 ) {
   if (!owner.plans?.some((plan) => plan.context === "style")) return;
   const piece = loot.weapon(kit);
@@ -48,7 +49,7 @@ function select(
     owner,
     "style",
     tick,
-    { destination, friends, level, drill, reaper },
+    { destination, friends, level, drill, reaper, sweep },
     (choice) => choice !== "match" || !!match,
   );
   const next = action === "match" ? match : styles[action as keyof typeof styles];
@@ -68,18 +69,24 @@ export function basin(
   crew: Scout[],
   leaving: Scout[],
 ) {
+  const departures = new Set(leaving);
   for (const scout of leaving) {
     const owner = town.crew[scout.index]!;
     if (!owner.plans?.some((plan) => plan.context === "style")) continue;
-    const friends = crew.filter(
+    const companions = crew.filter(
       (other) =>
         other !== scout &&
         other.site === scout.site &&
         !["home", "back", "fallen"].includes(other.state),
-    ).length;
+    );
+    const friends = companions.length;
+    // Count departures, never another scout's still-pending weapon decision.
+    const sweep = canSweep(town.journeys, scout.site)
+      ? 1 + companions.filter((other) => other.index < scout.index || !departures.has(other)).length
+      : 0;
     const drill = Number(friends > 0 && canGuard(town.journeys, scout.site));
     const reaper = Number(!friends && scout.site.hp > 0 && canRush(town.journeys, scout.site));
-    const style = select(owner, scout, town.tick, 0, friends, scout.style, drill, reaper);
+    const style = select(owner, scout, town.tick, 0, friends, scout.style, drill, reaper, sweep);
     if (style) scout.style = style;
   }
 }

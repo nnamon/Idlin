@@ -1,4 +1,4 @@
-import { basinStrike } from "./combat.ts";
+import { basinStrike, canSweep } from "./combat.ts";
 import * as jewels from "./jewels.ts";
 import * as loot from "./loot.ts";
 import { parries } from "./styles.ts";
@@ -133,8 +133,7 @@ function wound(world: Field, target: Scout, loseFieldKit: LoseKit) {
 // sweep before impact, even after the drake commits to its dive.
 export function sweepTarget(journeys: number, site: Site, crew: readonly Scout[]) {
   const target = site.target;
-  if (journeys < 42 || !site.springDrake || target?.state !== "fight" || target.site !== site)
-    return;
+  if (!canSweep(journeys, site) || target?.state !== "fight" || target.site !== site) return;
   return crew.find(
     (m) => m !== target && m.site === site && m.state === "fight" && m.style === target.style,
   );

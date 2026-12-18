@@ -185,7 +185,8 @@ function samples(load, court, jewel, make, glass) {
       trip.advance(84700);
       for (const who of ["LuckyLuka_", "OatmilkOtis"]) {
         trip.order("else site opal", who);
-        trip.order(paired || who === "LuckyLuka_" ? "else style bow" : "else style musket", who);
+        if (!paired) trip.order("rule style musket if sweep==2", who);
+        trip.order("else style bow", who);
       }
       trip.advance(85316);
       trip.restart();
@@ -837,6 +838,7 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (document.body.innerText.includes("sweep==2")) throw Error("Private sweep condition");
   if (
     stage === "sweep-warning" &&
     (!get("haul").textContent.includes("Sweep · Mix styles") ||

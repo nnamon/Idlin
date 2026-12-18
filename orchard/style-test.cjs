@@ -65,6 +65,42 @@ function check(rules) {
     rules.styles.trail(owner, 11, 1, 1);
     assert.equal(owner.basinStyle, "Bow");
   }
+  {
+    const advice = p.help("style");
+    assert.match(advice.help, /sweep=Opal/i);
+    assert((advice.help + " " + advice.example).length <= 280, advice.help + " " + advice.example);
+    const site = { springDrake: true, hp: 1 };
+    const crew = [0, 1].map((index) => ({ index, site, state: "out", style: "Sword" }));
+    const trip = { crew: [{}, {}], tick: 10, journeys: 42 };
+    for (const owner of trip.crew) {
+      assert(p.edit(owner, "rule style musket if sweep==2"));
+      assert(p.edit(owner, "rule style bow if sweep==1"));
+      assert(p.edit(owner, "else style briar"));
+    }
+    const pick = (...leaving) => {
+      rules.styles.basin(trip, crew, leaving);
+      return crew.map((m) => m.style);
+    };
+    const [a, b] = crew;
+    assert.deepEqual(pick(b, a), ["Bow", "Musket"]);
+    assert.deepEqual(pick(a, b), ["Bow", "Musket"]);
+    b.state = "fight";
+    assert.equal(pick(a)[0], "Musket");
+    for (const state of ["back", "fallen", "home"]) {
+      b.state = state;
+      assert.equal(pick(a)[0], "Bow");
+    }
+    trip.journeys = 41;
+    assert.equal(pick(a)[0], "Briar");
+    trip.journeys = 42;
+    site.hp = 0;
+    assert.equal(pick(a)[0], "Briar");
+    site.hp = 1;
+    site.springDrake = false;
+    assert.equal(pick(a)[0], "Briar");
+    rules.styles.trail(trip.crew[0], 11, 3, 2);
+    assert.equal(trip.crew[0].basinStyle, "Briar");
+  }
   const bad = {};
   for (const text of [
     "rule style blade if level>0",
