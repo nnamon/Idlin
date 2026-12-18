@@ -150,15 +150,15 @@ for (const [offer, request] of [
   const advance = (tick) => {
     while (town.tick < tick) stepTown(town);
   };
-  advance(4875);
+  advance(4869);
   assert.equal(town.reelBearing, undefined);
   const beforeUnload = town.parts;
-  advance(4876);
+  advance(4870);
   assert.equal(town.reelBearing, "stored");
   assert.equal(town.parts, beforeUnload + 1);
-  advance(5078);
+  advance(5072);
   const stock = town.parts;
-  advance(5079);
+  advance(5073);
   assert.equal(town.parts, stock + 1);
   assert.equal(town.governor, "stored");
   advance(5660);

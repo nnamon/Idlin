@@ -223,14 +223,14 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
     (records.town ?? records[0]).travel = 430;
     assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench travel/);
   }
-  through(7494);
+  through(7477);
   assert.equal(client.creditor, maker.name);
   const before = maker.stash;
-  through(7495);
+  through(7478);
   assert.equal(maker.stash, before + 1);
   assert.equal(client.creditor, null);
   assert.equal(maker.client, null);
-  assert.equal(full.award.at, 7495);
+  assert.equal(full.award.at, 7478);
 }
 check(native);
 check(native.createRuntime(bundle));

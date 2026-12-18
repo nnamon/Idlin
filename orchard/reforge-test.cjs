@@ -117,8 +117,8 @@ function check(rules) {
       assert.equal(owner().stagger, 6 + (drake ? -1 : 1) * Number(paid));
       t = r.unpackWorld(r.packWorld(t), names);
       while (owner().direction === 1 && t.tick < 7700) r.stepVoyage(t);
-      if (!drake) assert.equal(t.packs[0].flankers[1].cast, 7390);
-      assert.equal(t.tick, drake ? (paid ? 7534 : 7535) : paid ? 7662 : 7661);
+      if (!drake) assert(rules.frost.shattered(t.packs[0]));
+      assert.equal(t.tick, drake ? (paid ? 7538 : 7539) : paid ? 7645 : 7644);
       outcomes.push(r.packWorld(t));
     }
   return outcomes;

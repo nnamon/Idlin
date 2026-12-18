@@ -78,11 +78,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
     delete guard.spirits;
     guard.health += 12;
     const alone = r.unpackWorld(JSON.stringify(oldDrake), roster);
-    advance(alone, 7388);
+    advance(alone, 7372);
     assert.equal(alone.packs[2].spirits, undefined);
     const ranged = r.unpackWorld(savedDrake, roster);
     for (const m of ranged.crew) assert(r.programs.edit(m, "rule style musket if brood==1"));
-    advance(ranged, 7387);
+    advance(ranged, 7371);
     const protectedRun = r.unpackWorld(r.packWorld(ranged), roster);
     protectedRun.crew[7].loot = [
       {
@@ -90,8 +90,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
         item: { base: "charm", rarity: "magic", lines: [{ line: "fire_res", value: 20, tier: 1 }] },
       },
     ];
-    advance(protectedRun, 7388);
-    advance(ranged, 7388);
+    advance(protectedRun, 7372);
+    advance(ranged, 7372);
     const young = ranged.packs[2].spirits[1];
     assert.equal(young.aim, 7);
     assert.equal(young.cast, young.fall);
@@ -301,13 +301,13 @@ for (const rules of [require("./rules.ts"), bundle]) {
     advance(swords, 7386);
     assert.equal(swords.packs[0].flankers[0].cast, 7386);
     assert.equal(swords.crew[13].stun, 11);
-    advance(shot, 7382);
+    advance(shot, 7364);
     assert.equal(bots.shots[0].spirit, 0);
     const resumed = r.unpackWorld(r.packWorld(shot), roster);
     advance(shot, 7386);
     assert.deepEqual(
       bots.flankers.map((d) => d.fall),
-      [7383, 7384],
+      [7365, 7384],
     );
     assert.equal(shot.crew[13].stun, 0);
     assert(rules.frost.shattered(bots));
@@ -509,7 +509,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  const together = 7459;
+  const together = 7433;
   advance(t, together - 1);
   assert(rules.frost.shattered(t.packs[2]));
   for (const fired of [true, false]) {
@@ -529,20 +529,14 @@ for (const rules of [require("./rules.ts"), bundle]) {
     t.packs[2].contacts.filter((c) => c.at === together).map((c) => c.name),
     [
       "Demo02",
-      "Demo03",
-      "Demo17",
-      "Demo24",
-      "Demo46",
+      "Demo36",
       "Demo02",
-      "Demo03",
       "Demo08",
-      "Demo09",
-      "Demo14",
       "Demo17",
+      "Demo18",
       "Demo24",
-      "Demo45",
+      "Demo36",
       "Demo46",
-      "Demo54",
       "Demo55",
     ],
   );
@@ -550,13 +544,12 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const pack = t.packs[2];
   const hitAt = (name, at) => rules.combat.followedHit(pack, name, at);
   assert.equal(hitAt("Demo02", together).damage, 6);
-  assert.equal(hitAt("Demo03", together).damage, 3);
   assert.equal(hitAt("Demo08", together)?.at === together, false);
-  assert.equal(hitAt("Demo46", together).damage, 2);
-  assert.equal(hitAt("Demo46", together).finish, true);
-  assert.equal(hitAt("Demo46", together + 8).at, together);
-  assert.equal(hitAt("Demo46", together + 9), undefined);
-  assert.equal(hitAt("Demo46", together - 1)?.at === together, false);
+  assert.equal(hitAt("Demo36", together).damage, 2);
+  assert.equal(hitAt("Demo36", together).finish, true);
+  assert.equal(hitAt("Demo36", together + 8).at, together);
+  assert.equal(hitAt("Demo36", together + 9), undefined);
+  assert.equal(hitAt("Demo36", together - 1)?.at === together, false);
   // Take a snapshot while the projectile is still airborne. The crit was
   // rolled on release, and only landing it can make a contact.
   const roster = require("./crew.cjs").readCrew().names;

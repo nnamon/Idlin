@@ -44,11 +44,13 @@ function check(rules) {
     assert.equal(r.packWorld(t), save);
   };
   assert(p.edit(runner(), "else hunt stay"));
-  advance(7767);
+  advance(7751);
+  // Leave 120 ticks to bank the drop. Walking takes 136 and Dash takes 109.
+  t.open = 121;
   const start = r.packWorld(t);
   const spent = t.setGlass;
   assert.equal(runner().stash, 1);
-  advance(7892);
+  advance(7872);
   assert(runner().rescue.lostGear);
   assert.match(Object.keys(runner().rescue.lostGear).join(), /#10/);
   assert.equal(runner().losses, 1);
@@ -57,7 +59,7 @@ function check(rules) {
   assert(p.edit(runner(), "else haul dash"));
   for (let i = 0; i < 6; i++) rules.loot.drop(t, runner());
   assert.equal(rules.loot.load(runner().loot), 6);
-  advance(7768);
+  advance(7752);
   assert.equal(runner().stash, 1);
   assert.equal(t.setGlass, spent);
   assert.equal(p.inspect(runner(), "haul").last, undefined);
@@ -65,7 +67,7 @@ function check(rules) {
   t = r.unpackWorld(start, names);
   assert(p.edit(runner(), help.example.slice(1)));
   reload();
-  advance(7768);
+  advance(7752);
   assert.equal(runner().dash, 10);
   assert.equal(runner().stash, 0);
   assert.equal(t.setGlass, spent + 1);
@@ -81,7 +83,7 @@ function check(rules) {
   }
   // A late flood still takes the piece and ends the boost.
   t.open = 1;
-  advance(7769);
+  advance(7753);
   assert(runner().rescue.lostGear);
   assert.equal(runner().dash, undefined);
   reload();
@@ -90,15 +92,15 @@ function check(rules) {
   advance(7830);
   assert(p.edit(runner(), "clear haul"));
   reload();
-  advance(7876);
+  advance(7860);
   assert.equal(runner().dash, 10);
-  advance(7877);
+  advance(7861);
   assert.equal(runner().dash, undefined);
   assert.equal(runner().stash, 1);
   assert.equal(runner().loot.find((p) => p.id === 10).state, "stored");
   assert.equal(runner().loot.find((p) => p.id === 12).state, "worn");
   reload();
-  advance(7892);
+  advance(7872);
   assert(!runner().rescue);
   assert.equal(runner().losses, 0);
   while (uninterrupted.tick < t.tick) r.stepVoyage(uninterrupted);
@@ -110,5 +112,5 @@ const bundle = Function(
 )();
 assert.equal(check(require("./rules.ts")), check(bundle));
 console.log(
-  "Dash brought charm #10 home at 7877. Full bags, flood loss, payment and resume matched in both builds.",
+  "Dash brought charm #10 home at 7861. Full bags, flood loss, payment and resume matched in both builds.",
 );

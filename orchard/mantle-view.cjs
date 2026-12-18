@@ -482,15 +482,18 @@ function samples(load, court, jewel, make, glass) {
     const control = run(12, who);
     control.order("else hunt stay");
     control.shot(1, "learning", "skills", /Dash at 2/);
-    control.advance(7767);
-    const trip = run(12, who, control.save());
+    control.advance(7751);
+    const tide = control.state();
+    tide.open = 121;
+    const ordinary = run(12, who, r.packWorld(tide));
+    const trip = run(12, who, r.packWorld(tide));
     trip.order("rule haul dash if ticks<=137");
-    trip.shot(7768, "drop", "skills", /Dash ready[\s\S]*!rule haul dash if ticks<=150/);
+    trip.shot(7752, "drop", "skills", /Dash ready[\s\S]*!rule haul dash if ticks<=150/);
     trip.restart();
     trip.shot(7830, "running", 10, /#10/);
-    control.shot(7830, "ordinary", 10, /#10/);
-    control.shot(7892, "flood", null, /#10/);
-    trip.shot(7892, "safe", 10, /#10/);
+    ordinary.shot(7830, "ordinary", 10, /#10/);
+    ordinary.shot(7872, "flood", null, /#10/);
+    trip.shot(7872, "safe", 10, /#10/);
     return groups;
   }
   if (process.argv.includes("--brace")) {
@@ -549,13 +552,16 @@ function samples(load, court, jewel, make, glass) {
     const who = "xXxKittyKatxXx";
     const group = require("./crew.cjs").readCrew().names;
     const control = run(group, who);
-    control.shot(7478, "charged", "skills", /Snare ready/);
+    control.shot(7472, "charged", "skills", /Snare ready/);
     const trip = run(group, who);
-    trip.advance(7449);
+    trip.advance(7433);
     trip.order("rule hunt snare if ticks>=0");
-    trip.shot(7450, "locked", "skills", /Snare at 20/);
-    // One turn from opening, on the same tick as the shell break.
     const collision = trip.state();
+    trip.shot(7444, "locked", "skills", /Snare at 20/);
+    // One turn from opening, on the same tick as the shell break.
+    // Hold the drake party until the rail hunters land their blow.
+    for (const hunter of collision.crew) if (hunter.role === 7) hunter.stun = 11;
+    while (collision.tick < 7444) r.stepVoyage(collision);
     const gate = collision.packs[1];
     delete gate.raised;
     delete gate.donor;
@@ -568,15 +574,15 @@ function samples(load, court, jewel, make, glass) {
     Object.assign(collision.packs[2], { health: 1, charge: 18 });
     const sluice = run(group, who, r.packWorld(collision));
     sluice.order("else hunt snare", other.name);
-    sluice.shot(7451, "sluice", "skills", /Snare ready/);
+    sluice.shot(7445, "sluice", "skills", /Snare ready/);
     sluice.restart();
-    sluice.shot(7481, "last", "skills", /Snare ready/);
-    sluice.shot(7482, "expired", "skills", /Snare ready/);
+    sluice.shot(7475, "last", "skills", /Snare ready/);
+    sluice.shot(7476, "expired", "skills", /Snare ready/);
     trip.restart();
-    trip.shot(7451, "unlocked", "skills", /Snare ready/);
+    trip.shot(7445, "unlocked", "skills", /Snare ready/);
     trip.restart();
-    trip.shot(7478, "held", "skills", /Snare ready/);
-    trip.shot(7635, "snared-finish", ["Kill −4"]);
+    trip.shot(7472, "held", "skills", /Snare ready/);
+    trip.shot(7629, "snared-finish", ["Kill −4"]);
     return groups;
   }
   if (process.argv.includes("--rattle")) {

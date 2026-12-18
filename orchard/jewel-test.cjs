@@ -48,7 +48,7 @@ function run(rules) {
     [4, "wear " + scale],
   ])
     assert(r.issueOrder(ferry, nine[from], order));
-  while (ferry.tick < 9753) r.stepVoyage(ferry);
+  while (ferry.tick < 9763) r.stepVoyage(ferry);
   assert.equal(ferry.crew[4].find.kind, "veil");
   const secured = rules.glass.find(ferry.crew[4]).id;
   const sequence = ferry.nextLoot;
@@ -137,7 +137,7 @@ function run(rules) {
   for (const order of ["storeJewel", "jewel", "store " + clasp, "setAmber", "setOpal"])
     assert.equal(r.issueOrder(basin, scout.name, order), false, order);
   assert.equal(r.packWorld(r.unpackWorld(r.packWorld(basin), names)), r.packWorld(basin));
-  advance(7600);
+  advance(7569);
   assert.equal(get(other).find.kind, "drake");
   for (const change of [{ kind: "unknown" }, { rank: 3 }]) {
     const invalid = JSON.parse(r.packWorld(t));
@@ -146,7 +146,7 @@ function run(rules) {
   }
   assert.equal(piece(other), undefined);
   const serial = t.nextLoot;
-  advance(7601);
+  advance(7570);
   assert.equal(piece(other).id, serial);
   assert.equal(piece(other).state, "worn");
   reload();

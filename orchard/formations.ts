@@ -422,6 +422,19 @@ export function iceRelease(m: Walker, gap: number) {
   }
   return m.wave * Math.max(7, gap);
 }
+
+// Calder has three exits. Only hunters taking the same path queue together.
+export function yardWait(m: Walker, gap: number, crew: readonly Assignment[]) {
+  if (m.partySize) {
+    // More than a full file on one trail needs the return lane clear.
+    if (m.partySize > 30) return wait(m, gap);
+    return Math.min(wait(m, gap), 2 * m.wave);
+  }
+  // Smaller crews number departures across all three paths.
+  const ahead = crew.filter((other) => other.role === m.role && other.wave < m.wave).length;
+  return Math.min(m.wave * gap, ahead * gap + m.role - 5);
+}
+
 export function wait(m: Walker, gap: number) {
   if (!m.partySize) return m.wave * gap;
   if (m.partySize > 22) {

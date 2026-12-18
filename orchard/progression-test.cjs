@@ -213,13 +213,13 @@ function riskTrip(r) {
 assert.deepEqual(riskTrip(runtime), riskTrip(bundleRuntime));
 function machine(r) {
   const city = r.valley(names, true);
-  while (city.tick < 4799) r.stepTown(city);
+  while (city.tick < 4793) r.stepTown(city);
   const crew = city.crew.filter((m) => m.role === 5);
   assert.equal(crew.length, 2);
   const prior = crew.map((m) => m.xp.hunting ?? 0);
   assert.ok(prior.every((n) => n < 4500));
   r.stepTown(city);
-  assert.equal(city.packs[0].fall, 4800);
+  assert.equal(city.packs[0].fall, 4794);
   for (const [i, m] of crew.entries()) {
     assert.ok(m.xp.hunting - prior[i] >= 4500);
     assert.equal(rules.damage(m), 2);

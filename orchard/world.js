@@ -2275,6 +2275,7 @@ function advanceTown(town, arrivals) {
     }
     return;
   }
+  const yard = town.open && trails(town) === slagTrails;
   let freshHunt = false;
   const boarding = [];
   const speeds = town.crew.length > 20 ? new Map() : null;
@@ -2468,7 +2469,9 @@ function advanceTown(town, arrivals) {
             town.open >
               town.duration -
                 liftTicks(town) -
-                orchardRules.formations.wait(member, town.dispatchGap))
+                (yard
+                  ? orchardRules.formations.yardWait(member, town.dispatchGap, town.crew)
+                  : orchardRules.formations.wait(member, town.dispatchGap)))
         ) {
           member.action =
             town.open && town.open < dispatchCutoff ? "Back at the quay" : "Waiting for the lift";

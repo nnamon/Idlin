@@ -915,20 +915,14 @@ starts a separate fall of ore. The skip on the incline is stationary.
 Both yards use the existing roads and return one unit of oil or iron to
 the city per delivery. `dispatch.cjs` follows both loads to the stores.
 
-At Calder Works, `regionTrails(2)` returns `worksTrails`. The upper party
-follows the haul line. `haulYard` samples a curve through the bend so the
-sleepers and rails turn together. The crew closes ranks between the bridge
-and the bend to pass the discharge pipe. The lower party works the gate
-at (1749, 676). Its glass raises seven timber and iron spans over the brick
-piers. `paintAbbey` caches them separately. `showAbbey` lifts them from
-east to west over 42 ticks. Each span follows a segment of `abbeyWay`
-starting at point 1. Check the hunter's feet against the narrower deck.
-The rail bed has uneven sleepers. Its `stairStart` and `stairEnd`
-bound the narrow part of the trail. On that section `railFooting`
-samples `shorePoint` for each boot over a 26-unit cycle. The supporting
-foot stays on one point while the other steps into the bend. Cache
-the relative positions to a quarter of a drawing unit. The shoulders,
-cloth and boots use the same phase as the rest of the walk.
+At Calder Works, `regionTrails(2)` returns `slagTrails`. The rail party
+heads east, the gate crew south and the drake hunters west. The three
+files leave independently after the lift. `formations.yardWait` uses
+the existing wave order within each trail. Older saves on `worksTrails`
+keep the bridge schedule until the next landing.
+
+The gate opens a shorter rail return. Check `abbeyReturn` for the turn
+and `railFooting` for the narrower bed on the old route.
 `rail-walk.cjs` compares the two directions in `rail-walk.webp`
 (408×244, 66 frames at 30 fps) and measures the sole at game scale.
 The test allows 0.3 pixels of movement during a stance. It samples

@@ -301,6 +301,48 @@ function crowdedTrail(r, destination, size) {
   assert(out.size >= (destination === 1 ? 40 : 30));
 }
 
+function yardDispatch(r, names, last) {
+  const town = r.valley(names, true);
+  town.voyage = true;
+  while (town.tick < 9000 && town.journeys < 2) r.stepVoyage(town);
+  if (names.length === 100) {
+    // A single crowded path must still have room for loaded hunters coming back.
+    const rush = r.unpackWorld(r.packWorld(town), names);
+    for (const m of rush.crew) {
+      m.preference = 1;
+      m.destination = 2;
+    }
+    r.assignments(rush);
+    assert(rush.crew.filter((m) => m.role === 7).length > 30);
+    while (rush.tick < 10000 && rush.journeys === 2) r.stepVoyage(rush);
+    assert.equal(rush.journeys, 3);
+    assert.equal(rush.lost, town.lost);
+  }
+  while (town.tick < 9000 && !town.open) r.stepVoyage(town);
+  assert.equal(town.journeys, 2);
+  assert(town.open);
+  const scouts = town.crew.filter((m) => m.role >= 5);
+  const departed = new Set();
+  const routes = new Set();
+  let restored;
+  for (let elapsed = 1; elapsed <= last; elapsed++) {
+    r.stepVoyage(town);
+    if (restored) r.stepVoyage(restored);
+    for (const m of scouts) {
+      if (!m.progress) continue;
+      routes.add(m.role);
+      departed.add(m.name);
+    }
+    if (elapsed === 35) {
+      assert.equal(routes.size, 3);
+      assert(departed.size < scouts.length);
+      restored = r.unpackWorld(r.packWorld(town), names);
+    }
+  }
+  assert.equal(departed.size, scouts.length);
+  assert(r.packWorld(town) === r.packWorld(restored));
+}
+
 function fullDispatch(r) {
   const names = roster(100);
   const town = r.valley(names, true);
@@ -667,6 +709,8 @@ function dispatch(r) {
   assert(r.packWorld(r.unpackWorld(packed, names)) === packed);
 }
 for (const r of [native, browser]) {
+  yardDispatch(r, readCrew().names, 41);
+  yardDispatch(r, roster(100), 88);
   partyOrder(r);
   loadedReturn(r);
   dispatch(r);

@@ -2,7 +2,7 @@ const { names } = require("./crew.cjs").readCrew();
 module.exports = (run, r) => {
   const who = "pixel_pete";
   const trip = run(names, who);
-  trip.shot(31386, "blot-drop", 56, /The Blot.*Carried/is);
+  trip.shot(31363, "blot-drop", 56, /The Blot.*Carried/is);
   trip.shot(31982, "blot-bank", 56, /The Blot.*Stored/is);
   const control = trip.state();
   const blade = control.crew.find((m) => m.name === who).loot.find((p) => p.id === 56);

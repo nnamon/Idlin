@@ -385,7 +385,8 @@ take it with at most one glass and enough time left before the flood.
 When the drowned tower lights up, the fog lifts on the widow trail too.
 Those hunters regain full walking speed even without cleats.
 
-At Calder Works the city parks between the quarries. Trail 1 turns east
+At Calder Works the city parks between the quarries. When the lift opens,
+each trail sends its first hunter out within two ticks. Trail 1 turns east
 onto the rail line. Trail 2 loops south to the gate. Trail 3 bends west
 through the hot runoff to the drake. Spending glass at the gate opens
 a shorter route home for the rail party. Two hatchlings guard the drake.

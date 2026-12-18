@@ -39,19 +39,19 @@ function check(rules) {
     t = r.unpackWorld(save, names);
     assert.equal(r.packWorld(t), save);
   }
-  advance(7449);
+  advance(7443);
   const start = r.packWorld(t);
   let finish;
   for (const use of [false, true]) {
     t = r.unpackWorld(start, names);
     if (use) assert(p.edit(hunt(), "rule hunt snare if ticks>=0"));
-    advance(7450);
+    advance(7444);
     assert(rules.progression.huntingLevel(hunt()) < 20);
     reload();
-    advance(7451);
+    advance(7445);
     assert.equal(rules.progression.huntingLevel(hunt()), 20);
     assert.equal(hunt().load, use ? 0 : 1);
-    assert.equal(pack().rootUntil, use ? 7482 : undefined);
+    assert.equal(pack().rootUntil, use ? 7476 : undefined);
     if (use) {
       assert.equal(p.inspect(hunt(), "hunt").last.applied, "snare");
       assert.equal(pack().snare, hunt().index);
@@ -66,17 +66,17 @@ function check(rules) {
     while (!pack().spent && t.tick < 7700) {
       r.stepVoyage(t);
       if (pack().rush === t.tick) knocks++;
-      if (use && t.tick === 7481) {
+      if (use && t.tick === 7475) {
         assert.equal(pack().charge, 27);
         reload();
       }
-      if (use && t.tick === 7482) {
+      if (use && t.tick === 7476) {
         assert.equal(pack().charge, 26);
         reload();
       }
     }
     assert.equal(knocks, use ? 5 : 7);
-    assert.equal(pack().fall, use ? 7635 : 7659);
+    assert.equal(pack().fall, use ? 7629 : 7653);
     assert.equal(hunt().load, use ? 1 : 2);
     assert.equal(hunt().loot.at(-1).id, 20);
     advance(7960);
@@ -87,7 +87,7 @@ function check(rules) {
   t = r.unpackWorld(start, names);
   assert(p.edit(hunt(), "else hunt snare"));
   pack().rootUntil = 7501;
-  advance(7451);
+  advance(7445);
   assert.equal(pack().rootUntil, 7501);
   // Both hunters unlock on the same shell. Only the first spends glass.
   t = r.unpackWorld(start, names);
@@ -100,7 +100,7 @@ function check(rules) {
     assert(p.edit(hunter, "rule hunt snare if friends>0"));
     assert(p.edit(hunter, "else hunt stay"));
   }
-  advance(7451);
+  advance(7445);
   assert.deepEqual(
     pair.map((m) => p.inspect(m, "hunt").last.applied),
     ["snare", "stay"],
@@ -109,7 +109,7 @@ function check(rules) {
     pair.map((m) => m.load),
     [0, 1],
   );
-  assert.equal(pack().rootUntil, 7482);
+  assert.equal(pack().rootUntil, 7476);
   reload();
 
   const { aimedShot } = rules.progression;

@@ -35,9 +35,9 @@ function check(rules) {
       if (!frame) t = copy;
     }
   }
-  advance(31385);
+  advance(31362);
   assert.equal(t.nextRoll, 22);
-  advance(31386);
+  advance(31363);
   assert.equal(t.nextRoll, 24);
   assert.equal(blade().state, "carried");
   assert.equal(loot.describe(blade()).name, "The Blot");
