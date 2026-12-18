@@ -111,6 +111,9 @@ async function check() {
     await send("!lens");
     await wait("feed", "Only the streamer");
     await shot("refused");
+    await send("!help city");
+    await wait("feed", "!lens ready");
+    await shot("city");
     await send("!bag");
     await wait("feed", "#1 Plated padded coat");
     await send("!item 1");
@@ -142,7 +145,7 @@ async function check() {
     await wait("title", host.name);
     assert.doesNotMatch(
       await get("feed").innerText(),
-      /Only the streamer|Plated padded coat|lightning res/,
+      /Only the streamer|Plated padded coat|lightning res|!lens ready/,
     );
     await send("!lens");
     await wait("feed", "shield lens");

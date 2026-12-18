@@ -701,6 +701,11 @@ choose one permanent setting for the worn piece.
   against elites on a scale, one glass per elite on a keeper piece or
   another tick of road stagger reduction on a pearl.
 
+Send `!help city` for a private report on the order window and queued fittings.
+Each material shows stock over cost. The flywheel draws on the hold and
+the lens uses deliveries from this visit. Only the streamer can order.
+Repeat the command before the deadline to cancel.
+
 On a later Basin stop the fixture streamer can spend six tin, five
 quartz and four bog oak from previous trips on a permanent flywheel.
 Send the same order again to cancel before the last 72 seconds.

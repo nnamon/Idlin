@@ -3,15 +3,7 @@ const { wheelSlots, wardStart } = orchardRules.ward;
 function showWardCharge(world) {
   return world.tick >= wardStart && world.tick < 2620;
 }
-const lensCost = { Amber: 1, Silver: 2 };
-function lensAvailable(world) {
-  return (
-    world.tick < wardStart &&
-    Object.entries(lensCost).every(([name, count]) =>
-      world.sites.some((site) => site.name === name && site.banked >= count),
-    )
-  );
-}
+const { lensCost, lensAvailable } = orchardRules.ward;
 function wardStock(world) {
   return world.banked - world.siege.spent - world.siege.spoiled;
 }

@@ -267,6 +267,10 @@ function orderInput(crew, owner, output = {}) {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
+        if (message === "!help city") {
+          response = { accepted: true, hint: owner.cityHelp() };
+          return true;
+        }
         if (message === "!help" || message.startsWith("!help ")) {
           response =
             message === "!help hoist"
@@ -321,7 +325,8 @@ function orderInput(crew, owner, output = {}) {
         : owner.chat(sender, message);
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
-        if (!accepted)
+        if (city && streamer && owner.cityHelp) response.hint = owner.cityHelp(message, accepted);
+        else if (!accepted)
           response.hint =
             city && !streamer
               ? "Only the streamer can give that order."

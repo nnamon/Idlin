@@ -333,6 +333,81 @@ export function wheelAvailable(city: City) {
     )
   );
 }
+export const lensCost = { Amber: 1, Silver: 2 };
+type Basin = { tick: number; sites: { name: string; banked: number }[] };
+function delivered(field: Basin, name: string) {
+  return field.sites.find((site) => site.name === name)?.banked ?? 0;
+}
+export function lensAvailable(field: Basin) {
+  return (
+    field.tick < wardStart &&
+    Object.entries(lensCost).every(([name, n]) => delivered(field, name) >= n)
+  );
+}
+
+export function cityHelp(
+  city: City & { expedition?: Basin & { siege: { lens?: boolean } } },
+  order?: string,
+  accepted = false,
+) {
+  const field = city.expedition;
+  const open = field && field.tick < wardStart;
+  if (accepted && field && order) {
+    const lens = order === "!lens";
+    const name = lens ? "Shield lens" : nextWheel(city)?.name;
+    const queued = lens ? field.siege.lens : field.siege.ordered;
+    return queued ? name + " queued. Repeat " + order + " to cancel." : name + " cancelled.";
+  }
+  const timing = !field
+    ? "City orders open in the Basin."
+    : !open
+      ? "City orders closed for this visit."
+      : "Streamer orders · " +
+        Math.ceil((wardStart - field.tick) / 10) +
+        "s left. Repeat to cancel.";
+  const wheel = nextWheel(city);
+  const stock = (cost: Record<string, number>, get: (name: string) => number) =>
+    Object.entries(cost)
+      .map(([name, n]) => name + " " + get(name) + "/" + n)
+      .join(", ");
+  const lines = [timing];
+  if (order !== "!lens") {
+    if (!wheel) lines.push("Flywheel IV fitted · split clutch, 12 slots.");
+    else {
+      const effect =
+        wheel.tier === 4 ? "1 stroke per heavy" : wheelSlots({ flywheel: wheel.tier }) + " slots";
+      const status = field?.siege.ordered ? " queued" : wheelAvailable(city) ? " ready" : "";
+      lines.push(
+        "!flywheel" +
+          status +
+          (wheel.tier === true ? "" : " · " + wheel.name) +
+          " · " +
+          effect +
+          ". Hold · " +
+          stock(wheel.cost, (name) => city.stores?.[name] ?? 0) +
+          ".",
+      );
+    }
+  }
+  if (order !== "!flywheel") {
+    const status = field?.siege.lens
+      ? open
+        ? " queued"
+        : " fitted"
+      : field && lensAvailable(field)
+        ? " ready"
+        : "";
+    lines.push(
+      "!lens" +
+        status +
+        " · +4 shield. Deliveries · " +
+        stock(lensCost, (name) => (field ? delivered(field, name) : 0)) +
+        ".",
+    );
+  }
+  return lines.join("\n");
+}
+
 export function orderWheel(city: City) {
   if (!city.expedition || !wheelAvailable(city)) return false;
   const { siege } = city.expedition;

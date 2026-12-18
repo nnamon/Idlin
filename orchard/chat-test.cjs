@@ -198,6 +198,11 @@ async function check(folder) {
   const saved = fs.readFileSync(file, "utf8");
   const snapshot = owner.snapshot();
   const frame = owner.frame();
+  assert(message(pete, "city", "!help city"));
+  assert(!message(pete, "city", "!help city"));
+  await flush();
+  assert.equal(replies.at(-1)[0], pete);
+  assert.match(replies.at(-1)[1].hint, /Streamer orders.*!flywheel.*Tin 0\/6.*!lens ready.*Amber/s);
   assert(message(pete, "gear", "!bag"));
   assert(!message(pete, "gear", "!bag"));
   assert(message(pete, "coat", "!item 1"));
@@ -221,6 +226,8 @@ async function check(folder) {
     { type: "game", text: "The streamer toggled the shield lens." },
   ]);
   assert.match(replies.at(-2)[1].hint, /streamer/);
+  assert.match(replies.at(-1)[1].hint, /Shield lens queued.*!lens to cancel/);
+  assert.match(owner.cityHelp(), /!lens queued/);
   owner = open();
   dispatch = orderInput(crew, owner, { publicMessage: transport.publicMessage });
   assert(!message(host, "lens", "!lens"));

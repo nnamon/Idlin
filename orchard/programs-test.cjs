@@ -342,6 +342,7 @@ try {
   assert(first.send({ ...request, account: "local:4" }));
   assert.equal(reports.length, 4);
   assert.equal(reports[0][1].example, "!rule style match if level>=1");
+  assert.match(reports[1][1].help, /!help city/);
   assert.match(reports[1][1].help, /!help style/);
   assert.equal(reports[2][1].accepted, false);
   assert.equal(reports[3][0], "local:4");

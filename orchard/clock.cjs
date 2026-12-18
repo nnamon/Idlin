@@ -23,6 +23,7 @@ const founderLights = [
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
+  cityHelp,
   programs,
   clothDyes,
   inventory,
@@ -165,6 +166,7 @@ function localClock(
       publish();
       return detach;
     },
+    cityHelp: (order, accepted) => cityHelp(town, order, accepted),
     flywheel() {
       writable();
       if (!orderWheel(town)) return false;

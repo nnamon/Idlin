@@ -75,6 +75,18 @@ try {
     unpack(openVoyage(names, file).snapshot(), names, [], true).expedition.siege.ordered,
     true,
   );
+  const city = openVoyage(names, file);
+  assert.match(city.cityHelp(), /!flywheel queued/);
+  assert(city.flywheel());
+  assert.equal(city.cityHelp("!flywheel", true), "Flywheel cancelled.");
+  assert(city.flywheel());
+  const start = city.currentTick() - unpack(city.snapshot(), names, [], true).expedition.tick;
+  while (city.currentTick() < start + 1929) city.step();
+  assert.match(city.cityHelp(), /1s left.*!flywheel queued/s);
+  city.step();
+  assert(!city.flywheel());
+  assert.match(city.cityHelp(), /orders closed.*Flywheel II.*Tin \d+\/12/s);
+  city.stop();
   console.log("Owner input, restart, site orders and streamer lens passed");
 } finally {
   fs.rmSync(folder, { recursive: true, force: true });
