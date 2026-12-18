@@ -129,6 +129,17 @@ function wound(world: Field, target: Scout, loseFieldKit: LoseKit) {
   target.beat = 0;
 }
 
+// Only the primary target is locked. A second fighter can leave the
+// sweep before impact, even after the drake commits to its dive.
+export function sweepTarget(journeys: number, site: Site, crew: readonly Scout[]) {
+  const target = site.target;
+  if (journeys < 42 || !site.springDrake || target?.state !== "fight" || target.site !== site)
+    return;
+  return crew.find(
+    (m) => m !== target && m.site === site && m.state === "fight" && m.style === target.style,
+  );
+}
+
 // Resolve the whole enemy pass after projectile impacts and before anyone recovers.
 export function strikes(
   world: Field,
@@ -162,7 +173,9 @@ export function strikes(
       site.hits++;
       if (parried) continue;
       if (site.guard) site.landing = basinAim(target);
+      const second = sweepTarget(town?.journeys ?? 0, site, world.crew);
       wound(world, target, loseFieldKit);
+      if (second) wound(world, second, loseFieldKit);
     }
   }
 }

@@ -490,3 +490,116 @@ for (const rules of [require("./rules.ts"), bundle]) {
   }
 }
 console.log("Hunting 40 parried the third Lead swing and preserved the killing blow after reload");
+
+while (boarding.tick < 84700) native.stepVoyage(boarding);
+const opalTrip = native.packWorld(boarding);
+for (const rules of [require("./rules.ts"), bundle]) {
+  const api = native.createRuntime(rules);
+  const advance = (t, n) => {
+    while (t.tick < n) api.stepVoyage(t);
+  };
+  for (const pair of [true, false]) {
+    const t = api.unpackWorld(opalTrip, names);
+    for (const [i, m] of t.crew.slice(0, 2).entries()) {
+      assert(api.programs.edit(m, "else site opal"));
+      assert(api.programs.edit(m, pair || i === 0 ? "else style bow" : "else style musket"));
+    }
+    advance(t, 85322);
+    const field = t.expedition,
+      [first, second] = field.crew,
+      site = first.site;
+    const save = api.packWorld(t),
+      resumed = api.unpackWorld(save, names);
+    const sweep = rules.basinCombat.sweepTarget;
+    assert.equal(sweep(t.journeys, site, field.crew), pair ? second : undefined);
+    if (pair) {
+      assert.equal(site.charge, 5);
+      assert.equal(site.target, first);
+      assert.equal(sweep(36, site, field.crew), undefined);
+      site.springDrake = false;
+      assert.equal(sweep(42, site, field.crew), undefined);
+      site.springDrake = true;
+      first.state = "back";
+      assert.equal(sweep(42, site, field.crew), undefined);
+      first.state = "fight";
+      assert.equal(sweep(42, site, field.crew), second);
+      const spare = { ...second };
+      assert.equal(sweep(42, site, [first, spare, second]), spare);
+      const recalled = api.unpackWorld(save, names);
+      advance(recalled, 85326);
+      assert(api.fieldCommand(recalled.expedition, second.name, "recall", recalled));
+      api.stepVoyage(recalled);
+      assert.deepEqual(
+        recalled.expedition.crew.slice(0, 2).map((m) => m.wounds),
+        [1, 0],
+      );
+      const interrupted = api.unpackWorld(save, names);
+      advance(interrupted, 85326);
+      const f = interrupted.expedition;
+      f.shots.push({
+        shooter: second.name,
+        site: f.crew[0].site,
+        style: "Bow",
+        arrival: f.tick + 1,
+        damage: 100,
+      });
+      api.stepVoyage(interrupted);
+      assert.equal(f.crew[0].site.hp, 0);
+      assert.deepEqual(
+        f.crew.slice(0, 2).map((m) => m.wounds),
+        [0, 0],
+      );
+    }
+    for (const city of [t, resumed]) {
+      advance(city, 85327);
+      const [a, b] = city.expedition.crew;
+      assert.equal(a.site.hits, 1);
+      assert.deepEqual([a.wounds, b.wounds], pair ? [1, 1] : [0, 1]);
+      advance(city, 85425);
+      assert.deepEqual([a.wounds, b.wounds], pair ? [4, 4] : [1, 2]);
+      advance(city, 86399);
+      assert.deepEqual([a.saved, b.saved], pair ? [0, 0] : [15, 15]);
+    }
+    assert.equal(api.packWorld(resumed), api.packWorld(t));
+  }
+  const site = {
+    springDrake: true,
+    guard: "drake",
+    danger: "drake",
+    hp: 4,
+    road: { length: 100 },
+    hits: 0,
+    charge: 1,
+    rootUntil: 0,
+  };
+  const fighter = {
+    site,
+    state: "fight",
+    style: "Bow",
+    beat: 4,
+    wounds: 4,
+    casualties: 0,
+    bundle: 7,
+  };
+  const a = { ...fighter },
+    b = {
+      ...fighter,
+      loot: [{ id: 9, state: "worn", item: { rarity: "unique", unique: "hoist" } }],
+    },
+    c = { ...fighter };
+  site.target = a;
+  const field = { tick: 100, sites: [site], crew: [a, b, c], lost: 0 };
+  rules.basinCombat.strikes(
+    field,
+    { journeys: 42, crew: [] },
+    () => [0, 0],
+    (m) => {
+      assert.equal(m, a);
+      return { coat: 1 };
+    },
+  );
+  assert.deepEqual([a.state, a.casualties, a.bundle, field.lost], ["fallen", 1, 0, 7]);
+  assert.deepEqual([b.state, b.hoisted, b.wounds, b.recall], ["hurt", 9, 4, true]);
+  assert.equal(c.wounds, 4);
+}
+console.log("Opal sweep, recall, interruption, Hoist and split styles matched after reload");

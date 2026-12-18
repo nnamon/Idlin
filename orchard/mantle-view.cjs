@@ -179,6 +179,22 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--sweep")) {
+    for (const paired of [true, false]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "OatmilkOtis");
+      trip.advance(84700);
+      for (const who of ["LuckyLuka_", "OatmilkOtis"]) {
+        trip.order("else site opal", who);
+        trip.order(paired || who === "LuckyLuka_" ? "else style bow" : "else style musket", who);
+      }
+      trip.advance(85316);
+      trip.restart();
+      trip.shot(85317, paired ? "sweep-warning" : "split", 0);
+      trip.shot(85327, paired ? "swept" : "separate", 0);
+      trip.shot(85425, paired ? "retreat" : "harvest", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--parry")) {
     const names = require("./crew.cjs").readCrew().names;
     const who = "joshyboy88";
@@ -821,6 +837,12 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (
+    stage === "sweep-warning" &&
+    (!get("haul").textContent.includes("Sweep · Mix styles") ||
+      !get("danger").textContent.includes("Incoming"))
+  )
+    throw Error("Missing Opal warning");
   if (stage === "parry-ready" && !get("haul").textContent.includes("Parry ready"))
     throw Error("Missing parry");
   if (
@@ -883,6 +905,7 @@ async function run() {
       "stock",
       "starch",
       "hoist",
+      "sweep",
       "parry",
       "reaper",
       "drill",
@@ -1144,6 +1167,7 @@ async function run() {
               prefix === "flour" ||
               prefix === "lens" ||
               prefix === "opening" ||
+              prefix === "sweep" ||
               prefix === "parry" ||
               prefix === "reaper" ||
               prefix === "drill" ||

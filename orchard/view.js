@@ -211,6 +211,14 @@ function fieldTag(m, world) {
       return "Left behind";
   }
 }
+function swept(world, member) {
+  const site = member.site;
+  return (
+    site?.hp &&
+    site.charge > 0 &&
+    orchardRules.basinCombat.sweepTarget(town.journeys ?? 0, site, world.crew) === member
+  );
+}
 function fieldDetail(m, world) {
   if (m.state === "fallen")
     return (
@@ -219,6 +227,7 @@ function fieldDetail(m, world) {
       (Object.keys(m.lostKit ?? {}).length ? "  Gear lost" : "")
     );
   if (fleeingDrake(m)) return m.wounds === 4 ? "Fatal hit" : "Pursued";
+  if (swept(world, m)) return "Sweep · Mix styles";
   if (m.state === "fight" || m.state === "hurt") {
     if (
       m.state === "fight" &&
@@ -263,7 +272,12 @@ function dangerFor(world, member, field) {
     ? foe?.hp && (member.state === "fight" || inPursuit(foe, member))
     : member.fighting && !foe?.spent;
   const target = foe?.target;
-  if (exposed && target === member && foe.charge > 0 && world.tick >= (foe.rootUntil ?? 0))
+  if (
+    exposed &&
+    (target === member || (field && swept(world, member))) &&
+    foe.charge > 0 &&
+    world.tick >= (foe.rootUntil ?? 0)
+  )
     return foe.charge <= 10 ? "Incoming strike" : "Targeted";
   if (field && member.wounds && member.run > 0) return member.wounds + "/5 wounds";
   return "";

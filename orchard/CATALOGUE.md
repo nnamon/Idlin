@@ -368,6 +368,10 @@ the final five ticks of its charge. A killing blow can interrupt the dive.
 The save carries the existing target reference, charge and road position.
 The renderer uses the same aim for a runner and a standing fighter.
 
+From visit eight, `sweepTarget` checks the Opal fighters again at impact.
+A second fighter at the target’s range takes a wound and stagger from
+the same dive. The dive still counts once. Runners are outside the sweep.
+
 The drake starts a pursuit only if it can reach the runner at contact.
 In the `aim-view.cjs` escape sequence the sword scout leaves first.
 At 535 the warning moves to the archer. After both leave, the drake

@@ -833,6 +833,10 @@ At Copper, Slate and Lead, the reaper aims at the closest fighter when
 it starts a swing. Send `!sword` before setting out to stand in front.
 At Amber, River glass and Opal, the drake dives at the farthest fighter.
 Send `!musket` to draw its dive away from a companion at the deposit.
+From visit eight, the Opal drake sweeps a second fighter using the
+target’s style. The first matching companion in crew order sees
+**Sweep · Mix styles**. Mix Bow and Musket to keep apart, or send `!recall`
+before the dive lands. A pursuit against a runner cannot sweep.
 Equal distances rotate by hit count in crew order. A scout who has just
 been struck is staggered and cannot be picked for the next swing, so
 two scouts take the hits in turn after the first. With three or more
