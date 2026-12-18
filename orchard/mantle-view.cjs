@@ -486,10 +486,10 @@ function samples(load, court, jewel, make, glass) {
     trip.order("rule haul dash if ticks<=137");
     trip.shot(7768, "drop", "skills", /Dash ready[\s\S]*!rule haul dash if ticks<=150/);
     trip.restart();
-    trip.shot(7830, "running", 11, /#11/);
-    control.shot(7830, "ordinary", 11, /#11/);
-    control.shot(7892, "flood", null, /#11/);
-    trip.shot(7892, "safe", 11, /#11/);
+    trip.shot(7830, "running", 10, /#10/);
+    control.shot(7830, "ordinary", 10, /#10/);
+    control.shot(7892, "flood", null, /#10/);
+    trip.shot(7892, "safe", 10, /#10/);
     return groups;
   }
   if (process.argv.includes("--brace")) {
@@ -582,33 +582,37 @@ function samples(load, court, jewel, make, glass) {
   if (process.argv.includes("--rattle")) {
     const seed = run(28, "Demo7");
     seed.advance(19000);
+    seed.order("else job first", "Demo17");
+    seed.order("else hunt stay", "Demo17");
     seed.order("else job first");
     seed.order("else hunt stay");
-    seed.shot(20681, "rattle-drop", 123, /The Rattle.*carried/is);
+    seed.shot(20625, "rattle-drop", 123, /The Rattle.*carried/is);
     seed.advance(21274);
-    seed.order("discard 114", "Demo20");
+    seed.order("discard 112", "Demo20");
     seed.order("give 123 Demo20");
     seed.order("accept 123", "Demo20");
     seed.order("else job third");
     seed.order("else job third", "Demo20");
     seed.order("else hunt stay", "Demo20");
+    seed.order("else job third", "Demo26");
+    seed.order("else job first", "Demo24");
     for (const wear of [false, true]) {
       const trip = run(28, "Demo20", seed.save());
       if (wear) trip.order("wear 123");
-      trip.advance(22196);
+      trip.advance(22138);
       trip.restart();
       trip.shot(
-        22200,
+        22142,
         wear ? "rattle-target" : "rattle-stored",
         123,
         wear ? /worn.*Draw trail charges/is : /stored/i,
       );
       trip.shot(
-        22219,
+        22160,
         wear ? "rattle-rare" : "rattle-magic",
-        130,
+        134,
         wear ? /rare/i : /magic/i,
-        "Demo13",
+        "Demo26",
       );
     }
     return groups;

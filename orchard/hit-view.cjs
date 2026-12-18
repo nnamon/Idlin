@@ -16,8 +16,8 @@ function samples(run, r) {
   crowd.shot(5821, "none", [], null, null);
   crowd.shot(5838, "finish", ["Kill −3"], null, "Demo13");
   const same = run(crowd.group.names, "Demo02");
-  same.shot(7559, "together", ["−6"]);
-  same.shot(7559, "last", ["Kill −2"], null, "Demo55");
+  same.shot(7566, "together", ["−6"]);
+  same.shot(7566, "last", ["Kill −2"], null, "Demo46");
   const melee = run(names, "pixel_pete");
   melee.shot(747, "melee", ["−3"]);
   const probe = r.valley(names, true);

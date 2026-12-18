@@ -487,6 +487,10 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
   if (!journeys && hunters >= 2) packs[0].flankers = orchardRules.frost.herd(hunters);
+  if (circuit[journeys % circuit.length].id === "rimewater") {
+    packs[0].nova = true;
+    packs[0].flankers = orchardRules.frost.brood(0);
+  }
   if (circuit[journeys % circuit.length].id === "rimewater-shelf") {
     packs[2].leech = true;
     packs[2].flankers = orchardRules.frost.brood(0);
@@ -717,13 +721,18 @@ function hunt(town, pack, place) {
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
   const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
-  orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) =>
-    roadStagger(
+  orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) => {
+    if (pack.nova) {
+      if (huntStyle(target)) return 0;
+      target.chilled = town.tick;
+      return roadStagger(target, ticks, "cold");
+    }
+    return roadStagger(
       target,
       ticks,
       engine ? "lightning" : pack.flankers && !pack.leech ? "fire" : "cold",
-    ),
-  );
+    );
+  });
   if (!hunters.length) {
     pack.charge = 0;
     pack.target = null;
@@ -818,9 +827,9 @@ function hunt(town, pack, place) {
     if (escort && !escort.health) continue;
     if (impact) {
       impact.hit = true;
-      if (escort && style === "Briar" && pack.engine !== "sower")
-        escort.windup = Math.min(60, escort.windup + (impact.hold ?? 5));
-      else holdCharge(pack, style, town.tick, impact.hold);
+      if (escort && style === "Briar" && pack.engine !== "sower") {
+        if (escort.windup) escort.windup = Math.min(60, escort.windup + (impact.hold ?? 5));
+      } else holdCharge(pack, style, town.tick, impact.hold);
     }
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
@@ -852,7 +861,7 @@ function hunt(town, pack, place) {
         escort.health = 0;
         escort.fall = town.tick;
         if (pack.engine === "sower" && !impact) {
-          orchardRules.frost.ignite(escort, hunters, town.tick, (hunter) =>
+          orchardRules.frost.burst(escort, hunters, town.tick, (hunter) =>
             huntStyle(hunter) ? 0 : roadStagger(hunter, 18, "fire"),
           );
           town.notice = [member.name, "Powder burst · shoot the carts from range"];
@@ -860,15 +869,17 @@ function hunt(town, pack, place) {
         if (orchardRules.frost.shattered(pack))
           town.notice = [
             member.name,
-            pack.engine === "sower"
-              ? "Carts defused · extra rare roll on the core"
-              : engine
-                ? "Drones silenced · extra rare roll on the core"
-                : pack.leech
-                  ? "Leech denied · extra rare roll on the elder"
-                  : pack.flankers
-                    ? "Haste broken · extra rare roll on the elder"
-                    : "Frost ward broken · extra rare roll on the elder",
+            pack.nova
+              ? "Frost Nova stopped · extra rare roll on the elder"
+              : pack.engine === "sower"
+                ? "Carts defused · extra rare roll on the core"
+                : engine
+                  ? "Drones silenced · extra rare roll on the core"
+                  : pack.leech
+                    ? "Leech denied · extra rare roll on the elder"
+                    : pack.flankers
+                      ? "Haste broken · extra rare roll on the elder"
+                      : "Frost ward broken · extra rare roll on the elder",
           ];
       }
       continue;

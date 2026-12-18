@@ -54,7 +54,7 @@ assert.throws(() => copy(bad), /cordial|bottling/);
 advance(town, 5365);
 advance(control, 5365);
 assert.equal(town.oil, control.oil);
-advance(town, 5940);
+advance(town, 5957);
 assert.equal(find(town).drinking, "tinytoaster");
 assert.equal(find(town).cordial, null);
 const run = copy(town);

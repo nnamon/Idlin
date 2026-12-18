@@ -105,7 +105,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
         }
       }
     }
-    const repayment = bootsFirst ? 9799 : 10005;
+    const repayment = bootsFirst ? 9821 : 9899;
     advance(town, repayment - 1);
     assert.equal(client.creditor, maker.name);
     assert.equal(town.commission, null);
@@ -223,14 +223,14 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
     (records.town ?? records[0]).travel = 430;
     assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench travel/);
   }
-  through(7493);
+  through(7494);
   assert.equal(client.creditor, maker.name);
   const before = maker.stash;
-  through(7494);
+  through(7495);
   assert.equal(maker.stash, before + 1);
   assert.equal(client.creditor, null);
   assert.equal(maker.client, null);
-  assert.equal(full.award.at, 7494);
+  assert.equal(full.award.at, 7495);
 }
 check(native);
 check(native.createRuntime(bundle));

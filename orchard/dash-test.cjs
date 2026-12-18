@@ -50,7 +50,7 @@ function check(rules) {
   assert.equal(runner().stash, 1);
   advance(7892);
   assert(runner().rescue.lostGear);
-  assert.match(Object.keys(runner().rescue.lostGear).join(), /#11/);
+  assert.match(Object.keys(runner().rescue.lostGear).join(), /#10/);
   assert.equal(runner().losses, 1);
 
   t = r.unpackWorld(start, names);
@@ -66,7 +66,7 @@ function check(rules) {
   assert(p.edit(runner(), help.example.slice(1)));
   reload();
   advance(7768);
-  assert.equal(runner().dash, 11);
+  assert.equal(runner().dash, 10);
   assert.equal(runner().stash, 0);
   assert.equal(t.setGlass, spent + 1);
   assert.equal(p.inspect(runner(), "haul").last.applied, "dash");
@@ -77,7 +77,7 @@ function check(rules) {
     if (frame) assert.doesNotMatch(record, /ticks<=150|"plans"/);
     runner().dash = 1;
     assert.throws(() => r.unpackWorld(r.packWorld(t, frame), names, [], frame), /Invalid dash/);
-    runner().dash = 11;
+    runner().dash = 10;
   }
   // A late flood still takes the piece and ends the boost.
   t.open = 1;
@@ -91,12 +91,12 @@ function check(rules) {
   assert(p.edit(runner(), "clear haul"));
   reload();
   advance(7876);
-  assert.equal(runner().dash, 11);
+  assert.equal(runner().dash, 10);
   advance(7877);
   assert.equal(runner().dash, undefined);
   assert.equal(runner().stash, 1);
-  assert.equal(runner().loot.find((p) => p.id === 11).state, "stored");
-  assert.equal(runner().loot.find((p) => p.id === 13).state, "worn");
+  assert.equal(runner().loot.find((p) => p.id === 10).state, "stored");
+  assert.equal(runner().loot.find((p) => p.id === 12).state, "worn");
   reload();
   advance(7892);
   assert(!runner().rescue);
@@ -110,5 +110,5 @@ const bundle = Function(
 )();
 assert.equal(check(require("./rules.ts")), check(bundle));
 console.log(
-  "Dash brought charm #11 home at 7877. Full bags, flood loss, payment and resume matched in both builds.",
+  "Dash brought charm #10 home at 7877. Full bags, flood loss, payment and resume matched in both builds.",
 );

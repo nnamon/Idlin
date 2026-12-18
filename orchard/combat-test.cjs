@@ -16,6 +16,78 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const roster = require("./crew.cjs").readCrew().names;
     const melee = r.valley(roster, true);
     melee.voyage = true;
+    advance(melee, 5200);
+    const saved = r.packWorld(melee);
+    const ridge = melee.ahead[0];
+    assert.equal(ridge.health + ridge.flankers.reduce((n, h) => n + h.health, 0), 16);
+    const old = JSON.parse(saved);
+    const prior = old.town.ahead[0];
+    delete prior.nova;
+    delete prior.flankers;
+    prior.health = 16;
+    const legacy = r.unpackWorld(JSON.stringify(old), roster);
+    advance(legacy, 5833);
+    assert.equal(legacy.packs[0].flankers, undefined);
+    const bad = JSON.parse(saved);
+    bad.town.ahead[2].nova = true;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid Frost Nova/);
+    advance(melee, 5832);
+    const resume = r.unpackWorld(r.packWorld(melee), roster);
+    const coat = r.unpackWorld(r.packWorld(melee), roster);
+    coat.crew[8].loot = [
+      {
+        state: "worn",
+        item: { base: "charm", rarity: "magic", lines: [{ line: "cold_res", value: 20, tier: 1 }] },
+      },
+    ];
+    advance(coat, 5833);
+    advance(melee, 5833);
+    assert.equal(melee.crew[8].stun, 15);
+    assert.equal(coat.crew[8].stun, 13);
+    advance(melee, 5854);
+    assert.deepEqual(
+      melee.packs[0].flankers.map((h) => h.cast),
+      [5833, 5854],
+    );
+    for (const i of [5, 8]) assert.equal(melee.crew[i].chilled, 5854);
+    advance(melee, 5890);
+    advance(resume, 5890);
+    assert.equal(r.packWorld(melee), r.packWorld(resume));
+    assert(!rules.frost.shattered(melee.packs[0]));
+    for (const style of ["musket", "briar"]) {
+      const armed = r.unpackWorld(saved, roster);
+      for (const i of [5, 8])
+        assert(r.programs.edit(armed.crew[i], "rule style " + style + " if destination==1"));
+      advance(armed, 5832);
+      const pack = armed.packs[0];
+      if (style === "musket") {
+        assert(rules.frost.shattered(pack));
+        assert.match(armed.notice[1], /extra rare roll/);
+        advance(armed, 5903);
+        // Roll seven separates an interrupted pair from one that got a burst off.
+        for (const member of armed.crew.slice(0, 2)) rules.loot.drop(armed, member);
+        assert.equal(armed.nextRoll, 7);
+        const late = r.unpackWorld(r.packWorld(armed), roster);
+        Object.assign(late.packs[0].flankers[0], { cast: 5801, aim: -1, windup: 0 });
+        advance(late, 5904);
+        advance(armed, 5904);
+        const rare = (t) => t.packs[0].contacts.filter((c) => c.rare).length;
+        assert.equal(rare(armed), 2);
+        assert.equal(rare(late), 1);
+        assert.equal(armed.nextRoll, late.nextRoll);
+      } else {
+        assert.equal(pack.flankers[0].cast, 5832);
+        assert.equal(armed.crew[8].stun, 0);
+        advance(armed, 5839);
+        assert.equal(pack.flankers[0].windup, 0);
+        assert.equal(r.packWorld(r.unpackWorld(r.packWorld(armed), roster)), r.packWorld(armed));
+      }
+    }
+  }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
+    const melee = r.valley(roster, true);
+    melee.voyage = true;
     advance(melee, 9800);
     const ranged = r.unpackWorld(r.packWorld(melee), roster);
     const mixed = r.unpackWorld(r.packWorld(melee), roster);
@@ -178,7 +250,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const first = city.packs[0];
     assert.equal(first.flankers, undefined);
     assert.equal(r.newPacks(0, 0, 1)[0].flankers, undefined);
-    assert.equal(r.newPacks(1, 1, 2)[0].flankers, undefined);
+    assert.equal(r.newPacks(1, 1, 2)[0].nova, true);
     assert.equal(r.newPacks(0, 0, 23)[0].flankers[0].max, 24);
     const capacity = first.health;
     advance(city, 1296);
@@ -269,7 +341,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  const together = 7559;
+  const together = 7566;
   advance(t, together);
   assert.deepEqual(
     t.packs[2].contacts.filter((c) => c.at === together).map((c) => c.name),
@@ -278,7 +350,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
       "Demo03",
       "Demo17",
       "Demo24",
-      "Demo55",
+      "Demo46",
       "Demo02",
       "Demo03",
       "Demo08",
@@ -298,11 +370,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
   assert.equal(hitAt("Demo02", together).damage, 6);
   assert.equal(hitAt("Demo03", together).damage, 3);
   assert.equal(hitAt("Demo08", together)?.at === together, false);
-  assert.equal(hitAt("Demo55", together).damage, 2);
-  assert.equal(hitAt("Demo55", together).finish, true);
-  assert.equal(hitAt("Demo55", together + 8).at, together);
-  assert.equal(hitAt("Demo55", together + 9), undefined);
-  assert.equal(hitAt("Demo55", together - 1)?.at === together, false);
+  assert.equal(hitAt("Demo46", together).damage, 2);
+  assert.equal(hitAt("Demo46", together).finish, true);
+  assert.equal(hitAt("Demo46", together + 8).at, together);
+  assert.equal(hitAt("Demo46", together + 9), undefined);
+  assert.equal(hitAt("Demo46", together - 1)?.at === together, false);
   // Take a snapshot while the projectile is still airborne. The crit was
   // rolled on release, and only landing it can make a contact.
   const roster = require("./crew.cjs").readCrew().names;

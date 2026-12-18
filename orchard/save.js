@@ -542,11 +542,13 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       const site =
         slot === 0 && (stop.engine === "reaper" || stop.engine === "sower")
           ? stop.engine
-          : slot === 0 && !ahead && stop.id === "orchard"
-            ? "orchard"
-            : slot === 2 && stop.id === "rimewater-shelf"
-              ? "shelf"
-              : undefined;
+          : slot === 0 && stop.id === "rimewater"
+            ? "ridge"
+            : slot === 0 && !ahead && stop.id === "orchard"
+              ? "orchard"
+              : slot === 2 && stop.id === "rimewater-shelf"
+                ? "shelf"
+                : undefined;
       orchardRules.frost.validate(pack, world.tick, world.crew.length, site);
     }
   }

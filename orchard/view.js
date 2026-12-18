@@ -592,6 +592,42 @@ function gateWater(
 function snowStance(level) {
   return smoothUnit((level - winterTrails[2].points.at(-1)[1]) / 10);
 }
+function ridgeNova(x, y, hart, clock) {
+  const age = clock - (hart.cast ?? -100);
+  const warning = hart.windup && hart.health ? smoothUnit((20 - hart.windup) / 19) : 0;
+  if (!warning && age >= 10) return;
+  const wave = smoothUnit(age / 7);
+  pen.save();
+  pen.translate(x, y);
+  pen.globalAlpha *= warning || 1 - smoothUnit((age - 4) / 6);
+  const ice = pen.createRadialGradient(-16, -34, 1, -16, -34, 32);
+  ice.addColorStop(0, "#dcffff");
+  ice.addColorStop(0.38, "#30d7ffb8");
+  ice.addColorStop(1, "#145cc600");
+  pen.fillStyle = ice;
+  pen.fillRect(-48, -66, 64, 64);
+  pen.scale(1, 0.46);
+  const radius = warning ? 50 - 32 * warning : 18 + 164 * wave;
+  const ring = pen.createRadialGradient(0, 0, 0, 0, 0, radius);
+  ring.addColorStop(0, "#b5faff00");
+  ring.addColorStop(0.65, "#1777bb45");
+  ring.addColorStop(0.88, "#1689c9c2");
+  ring.addColorStop(0.94, "#e5ffff");
+  ring.addColorStop(1, "#94fcff00");
+  pen.fillStyle = ring;
+  pen.fillRect(-radius, -radius, 2 * radius, 2 * radius);
+  for (let i = 0; i < 18; i++) {
+    pen.rotate(Math.PI / 9);
+    const edge = radius * (0.72 + 0.1 * Math.sin(i * 32));
+    pen.fillStyle = i % 3 ? "#eaffff" : "#43c7ff";
+    pen.beginPath();
+    pen.moveTo(edge, -2);
+    pen.lineTo(radius + 6 + (i % 5), 0);
+    pen.lineTo(edge, 2);
+    pen.fill();
+  }
+  pen.restore();
+}
 function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
   if (index === 1 || left >= 0)
     return drawClearing(pack, index, left, base, clock, winter, targets, 1);
@@ -852,7 +888,7 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const hit = clock - (hart.hit ?? -100);
     const wind = hart.windup ? 10 - hart.windup + beat - (hart.fall ?? town.tick) : -1;
     const push = rush < 8 ? 10 + rush : wind;
-    const step = smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
+    const step = pack.nova ? 0 : smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
     const victim = town.crew[hart.aim];
     const start = left + (lynx ? (i ? 132 : 30) : i ? 196 : 112);
     const level = base + (lynx ? (i ? 37 : 61) : i ? 4 : 38);
@@ -864,6 +900,7 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;
     }
+    if (pack.nova) ridgeNova(x, y, hart, clock);
     if (pack.leech && age < 0) {
       const feed = clock - (hart.fed ?? -100);
       const glow = pen.createRadialGradient(x, y - 12, 1, x, y - 12, 41);
@@ -2292,7 +2329,7 @@ function roadCombat(clock, targets) {
       base +
         ((pack.leech || (pack.engine && pack.flankers)) && !pack.rank
           ? 68
-          : orchardRules.frost.haste(pack)
+          : (pack.nova && !pack.rank) || orchardRules.frost.haste(pack)
             ? 42
             : 0),
       packCapacity(pack, index, town.journeys),

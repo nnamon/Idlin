@@ -366,7 +366,7 @@ function shelf(r) {
         }
     }
     if (resumed) r.stepVoyage(resumed);
-    if (town.tick !== 5850) continue;
+    if (town.tick !== 5887) continue;
     const walker = party.find((m) => m.sidestep && m.progress !== m.prior);
     assert(walker);
     for (const frame of [false, true]) {

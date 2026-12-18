@@ -323,7 +323,11 @@ roll when the elder falls.
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
 the Sun Steps and Rimewater again. At Rimewater the city stops below a
 frozen ridge. The northern party climbs to the herd, the middle party
-hunts lynx and the southern trail loops past the mill. On the second
+hunts lynx and the southern trail loops past the mill. Two harts on the
+ridge each cast Frost Nova once. Watch for a shrinking blue ring. The
+burst staggers sword users. Cold resistance shortens the stagger, ranged
+weapons avoid it and Briar delays the cast. Kill both harts before either
+casts for an extra rare roll on the elder. On the second
 visit a dredger has reached
 the ice. Breaking its shell takes out part of the shelf. Hunters using the
 shortcut slow down and walk around the open water. `index.html?route=lock` repeats just the original two landings for

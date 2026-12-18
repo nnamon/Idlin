@@ -117,7 +117,7 @@ for (const [offer, request] of [
   }
   while (town.tick < 9624) stepTown(town);
   assert.equal(client.action, offer && request ? "Hunting" : "Crossing");
-  while (town.tick < 9800) stepTown(town);
+  while (town.tick < 9821) stepTown(town);
   assert.equal(maker.stash, 3);
   assert.equal(client.stash, 0);
   assert(!client.creditor && !maker.client);
@@ -902,7 +902,7 @@ for (const press of [false, true]) {
   while (town.tick < 3390) stepTown(town);
   assert.equal(hunter.rosin, press ? grower.name : false);
   assert.equal(town.balm.length, 0);
-  while (town.tick < 3516) stepTown(town);
+  while (town.tick < 3522) stepTown(town);
   assert.equal(hunter.stash, press ? 3 : 1);
   assert.equal(hunter.losses, press ? 0 : 2);
   assert(!hunter.rosin);

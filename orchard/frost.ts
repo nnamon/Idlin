@@ -11,6 +11,7 @@ type Spirit = {
   fed?: number;
 };
 type Pack = {
+  nova?: boolean;
   leech?: boolean;
   guard?: string;
   engine?: string;
@@ -37,7 +38,7 @@ export function sharedHealth(pack: Pack) {
 }
 
 export function haste(pack: Pack) {
-  return !pack.engine && !pack.leech && !!pack.flankers?.some((hart) => hart.health);
+  return !pack.engine && !pack.nova && !pack.leech && !!pack.flankers?.some((hart) => hart.health);
 }
 
 export function choose(pack: Pack, index: number) {
@@ -48,13 +49,13 @@ export function choose(pack: Pack, index: number) {
   if (pair[1 - first]!.health) return 1 - first;
 }
 
-export function ignite<T extends Hunter>(
-  cart: Spirit,
+export function burst<T extends Hunter>(
+  source: Spirit,
   hunters: T[],
   tick: number,
   exposure: (hunter: T) => number,
 ) {
-  cart.cast = tick;
+  source.cast = tick;
   for (const hunter of hunters) {
     const stun = exposure(hunter);
     if (stun <= 0) continue;
@@ -72,7 +73,7 @@ export function advance<T extends Hunter>(
   const pair = pack.spirits ?? pack.flankers;
   if (!pair || pack.rank || pack.engine === "sower") return;
   for (const [i, spirit] of pair.entries()) {
-    if (!spirit.health) continue;
+    if (!spirit.health || (pack.nova && spirit.cast !== undefined)) continue;
     if (
       pack.flankers &&
       spirit.aim >= 0 &&
@@ -85,15 +86,23 @@ export function advance<T extends Hunter>(
     if (!target) {
       spirit.aim = hunters[i % Math.max(1, hunters.length)]?.index ?? -1;
       spirit.windup = hunters.length
-        ? pack.engine
-          ? 22 + i * 11
-          : pack.flankers
-            ? 14 + i * 7
-            : 23 + i * 11
+        ? pack.nova
+          ? 20 + i * 21
+          : pack.engine
+            ? 22 + i * 11
+            : pack.flankers
+              ? 14 + i * 7
+              : 23 + i * 11
         : 0;
       continue;
     }
     if (--spirit.windup > 0) continue;
+    if (pack.nova) {
+      burst(spirit, hunters, tick, (h) => stagger(h, 16));
+      spirit.aim = -1;
+      spirit.windup = 0;
+      continue;
+    }
     spirit.cast = tick;
     spirit.windup = pack.engine ? 36 : pack.flankers ? 24 : 34;
     if ((pack.spirits || pack.leech) && target.grip) continue;
@@ -111,7 +120,7 @@ export function advance<T extends Hunter>(
 
 export function shattered(pack: Pack) {
   if (pack.flankers) {
-    if (pack.engine)
+    if (pack.engine || pack.nova)
       return pack.flankers.every((drone) => !drone.health && drone.cast === undefined);
     if (pack.leech) return pack.flankers.every((cat) => !cat.health && cat.fed === undefined);
     const [a, b] = pack.flankers;
@@ -124,10 +133,12 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "orchard" | "shelf" | "reaper" | "sower",
+  site?: "ridge" | "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
+  if (pack.nova !== undefined && (site !== "ridge" || pack.nova !== true || !pack.flankers))
+    throw Error("Invalid Frost Nova pack");
   if (pack.leech !== undefined && (site !== "shelf" || pack.leech !== true || !pack.flankers))
     throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
@@ -135,7 +146,7 @@ export function validate(
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
       (herd
-        ? (!machine && (pack.engine || (site !== "orchard" && !pack.leech))) ||
+        ? (!machine && (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech))) ||
           pack.spirits !== undefined ||
           pack.guard
         : pack.guard !== "veil") ||
@@ -147,10 +158,11 @@ export function validate(
       if (
         !s ||
         (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || machine) && s.max !== 6) ||
+        ((pack.leech || pack.nova || machine) && s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
+        (pack.nova && s.cast !== undefined && s.aim !== -1) ||
         (site === "sower" && (s.aim !== -1 || (s.cast !== undefined && s.cast !== s.fall))) ||
         !valid(s.windup, 60) ||
         !(s.aim === -1 || valid(s.aim, seats - 1)) ||

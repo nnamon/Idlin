@@ -325,7 +325,7 @@ function starch(rules) {
     const mid = r.packWorld(t);
     advance(24190);
     assert.equal(owner().action, stiff ? "return:lynx" : "Facing the silver lynx");
-    assert.equal(owner().xp.hunting, stiff ? 488 : 476);
+    assert.equal(owner().xp.hunting, stiff ? 500 : 488);
     const result = r.packWorld(t);
     t = r.unpackWorld(mid, names);
     advance(24190);
