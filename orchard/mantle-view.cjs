@@ -125,9 +125,9 @@ function samples(load, court, jewel, make, glass) {
     trip.order("bind 48 keep 1");
     trip.shot(32401, "bound", 48, /Bindweed.*18 ticks/s);
     trip.order("wear 48");
-    trip.advance(34629);
+    trip.advance(34650);
     trip.restart();
-    trip.shot(34649, "held-briar", 48, /Bindweed/);
+    trip.shot(34670, "held-briar", 48, /Bindweed/);
     return groups;
   }
   if (process.argv.includes("--winding")) {

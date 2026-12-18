@@ -149,15 +149,15 @@ for (const [offer, request] of [
   const advance = (tick) => {
     while (town.tick < tick) stepTown(town);
   };
-  advance(4966);
+  advance(4875);
   assert.equal(town.reelBearing, undefined);
   const beforeUnload = town.parts;
-  advance(4967);
+  advance(4876);
   assert.equal(town.reelBearing, "stored");
   assert.equal(town.parts, beforeUnload + 1);
-  advance(5163);
+  advance(5078);
   const stock = town.parts;
-  advance(5164);
+  advance(5079);
   assert.equal(town.parts, stock + 1);
   assert.equal(town.governor, "stored");
   advance(5660);
@@ -968,9 +968,9 @@ for (const stocked of [false, true]) {
         const waypoint = (
           works
             ? [
-                [1418, 467],
-                [1517, 640],
-                [1548, 468],
+                [1058, 467],
+                [1115, 820],
+                [558, 918],
               ]
             : [
                 [1355, 432],
@@ -1039,7 +1039,7 @@ for (const stocked of [false, true]) {
   assert.deepEqual(deposits, broken);
   assert.deepEqual(passages, new Set([5, 6, 7, -5, -6, -7]));
   assert.deepEqual(merePassages, new Set([5, 6, 7, -5, -6, -7]));
-  // The default pair takes the bridge home. Keep the sluice glass
+  // The default pair takes the rail cut home. Keep the sluice glass
   // to exercise the loaded return beside the outfall too.
   const works = valley(viewers, true);
   while (works.tick < 4550) stepTown(works);
@@ -1049,7 +1049,7 @@ for (const stocked of [false, true]) {
     stepTown(works);
     for (const m of works.crew) {
       if (m.role !== 5 || !m.load || m.direction !== -1 || m.road.refuge) continue;
-      const point = [1418, 467];
+      const point = [1058, 467];
       if (distance(position(m.road, m.progress), point) < 6) {
         assert.ok(distance(shorePoint(m, m.progress), point) < 20);
         worksPassages.add(-5);

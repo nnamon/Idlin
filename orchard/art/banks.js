@@ -797,7 +797,7 @@ function paintBanks(winter = false, reach = 0) {
     });
   }
   function meadow(outline, tones) {
-    if (reach === 2) tones = ["#606e56", "#a58a56", "#445955", "#b69052"];
+    if (reach === 2) tones = ["#62544a", "#ae8159", "#544847", "#998068"];
     if (reach === 4) tones = ["#aaa177", "#ddd1a3", "#63755e", "#bf8967"];
     if (winter) tones = ["#a3b4c9", "#ced8df", "#edeee8", "#a1b6ca", "#efebe3"];
     brush.save();
@@ -952,7 +952,7 @@ function paintBanks(winter = false, reach = 0) {
   }
   meadow(
     reach === 2
-      ? "M-60 177Q416 151 904 237L966 291Q995 322 956 359L928 427L982 506L1041 557L1035 653L967 698L965 743L1031 789Q1089 847 966 938L862 981Q783 996 697 974L531 1114H-60Z"
+      ? "M-60 162Q481 190 896 204Q1565 147 1980 193V1140H-60Z"
       : reach === 3
         ? "M-60 206Q378 156 939 231L905 339Q1013 436 963 471L1040 558L1036 652Q963 687 978 772C958 819 854 791 838 841Q831 880 714 909C612 932 698 1021 485 1008L214 1130H-60Z"
         : reach === 4
@@ -960,18 +960,17 @@ function paintBanks(winter = false, reach = 0) {
           : "M-60 204Q330 150 886 232Q980 270 911 326Q817 369 978 453Q924 502 1051 554L1030 650Q936 727 1029 778Q1174 831 1060 897Q802 946 921 1160H-60Z",
     ["#758348", "#acac67", "#445f42", "#989652"],
   );
-  meadow(
-    reach === 2
-      ? "M1960 163Q1511 114 1251 209L1199 271L1273 316L1368 338L1362 431L1330 503L1308 567L1312 667L1392 712L1527 737L1501 820Q1438 848 1360 838L1304 906Q1279 962 1177 1011L1110 1120H1960Z"
-      : reach === 3
+  if (reach !== 2)
+    meadow(
+      reach === 3
         ? "M1960 174Q1698 186 1630 235C1586 277 1462 215 1426 282Q1411 304 1333 315Q1269 324 1317 373L1484 356Q1545 363 1465 433L1330 551L1310 662Q1392 668 1444 731C1485 784 1629 797 1748 778Q1805 770 1815 816Q1825 888 1960 895Z"
         : reach === 4
           ? "M1960 150Q1410 131 1283 242C1268 304 1126 272 1166 348Q1190 381 1264 382Q1338 401 1324 465L1297 541L1313 661Q1400 723 1486 753C1585 785 1634 829 1590 900Q1546 951 1642 1003L1741 1121H1960Z"
           : winter
             ? "M1960 150Q1170 120 1263 280Q1380 370 1254 465L1327 551L1310 666Q1470 692 1350 808L1212 1130H1960Z"
             : "M1950 186Q1168 156 1133 253Q1125 294 1337 320Q1458 355 1310 432Q1227 497 1327 551L1310 666Q1341 718 1486 753Q1617 817 1438 896L1315 1130H1960Z",
-    ["#6e814c", "#acaa65", "#4c6b46", "#b4ae69"],
-  );
+      ["#6e814c", "#acaa65", "#4c6b46", "#b4ae69"],
+    );
   if (winter) {
     brush.fillStyle = wash(0, 230, "#657b94", "#f6d5c2", "#c0d1e0");
     brush.fillRect(0, 0, 1920, 206);
@@ -1130,10 +1129,16 @@ function paintBanks(winter = false, reach = 0) {
       );
     }
   }
-  lane("M671 462Q887 463 871 542Q886 605 1027 609", 47);
-  if (!winter) {
-    lane("M876 543Q522 596 332 728Q217 795 145 743", 39);
-    lane("M488 645Q713 658 805 856", 32);
+  if (reach === 2) {
+    lane("M1121 455Q1321 480 1316 532L1435 602", 47);
+    lane("M1316 532Q920 553 664 649Q329 718 205 748", 40);
+    lane("M664 649Q845 694 782 849", 32);
+  } else {
+    lane("M671 462Q887 463 871 542Q886 605 1027 609", 47);
+    if (!winter) {
+      lane("M876 543Q522 596 332 728Q217 795 145 743", 39);
+      lane("M488 645Q713 658 805 856", 32);
+    }
   }
   if (winter) {
     function crag(left, foot, wide, height) {
@@ -1332,8 +1337,8 @@ function paintBanks(winter = false, reach = 0) {
       lane("M1395 518L1550 509Q1665 459 1740 468", 31);
     }
   } else if (reach === 2) {
-    for (const [index, trail] of worksTrails.entries()) {
-      const points = trail.points.slice(1);
+    for (const [index, trail] of slagTrails.entries()) {
+      const points = trail.points.map(([x, y]) => [x + calderBerth, y]);
       let curve = `M${points[0]}`;
       for (let step = 1; step < points.length - 1; step++) {
         const [left, level] = points[step],
@@ -1374,7 +1379,7 @@ function paintBanks(winter = false, reach = 0) {
       ivy(222, -168, 86, 42);
     });
   if (!winter && !reach) abbeyGarden();
-  if (!winter) {
+  if (!winter && reach !== 2) {
     const brook =
       "M1721 662Q1729 707 1687 712Q1630 717 1611 740Q1578 762 1480 755L1498 858Q1531 811 1588 800Q1615 793 1628 775Q1651 752 1724 748Q1807 733 1781 657Z";
     path(brook, water);
@@ -1846,7 +1851,7 @@ function paintBanks(winter = false, reach = 0) {
     patch(0, 8, 2.5, 2.5, "#f4d791");
     brush = bankBrush;
   }
-  if (reach !== 3) paintCrossing();
+  if (reach !== 3 && reach !== 2) paintCrossing();
 
   seed = winter ? 1902651573 : 531056645;
   const landBrush = brush,

@@ -12,6 +12,7 @@ const {
   sunFlights,
   farTrails,
   worksTrails,
+  slagTrails,
   mereTrails,
   liftTrails,
   shelf,
@@ -21,6 +22,7 @@ const layout = createDeck();
 const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
+const { calderBerth } = orchardRules.routes;
 const valveDistance = 250;
 const valveTicks = 18;
 const coolingTicks = 9;
@@ -84,7 +86,7 @@ function footingNote(town, member) {
 }
 function regionTrails(region) {
   return {
-    works: worksTrails,
+    works: slagTrails,
     mere: mereTrails,
     steps: sunTrails,
     winter: winterTrails,
@@ -93,6 +95,15 @@ function regionTrails(region) {
 }
 function trails(town) {
   const paths = regionTrails(regionIndex(town));
+  if (
+    paths === slagTrails &&
+    town.crew.some(
+      (m) =>
+        m.role >= 5 &&
+        worksTrails.some((p) => (m.returnRoad ?? m.road)?.points.includes(p.points.at(-1))),
+    )
+  )
+    return worksTrails;
   // Keep an old crew and its guard together through the current landing.
   if (
     paths === mereTrails &&
@@ -334,7 +345,7 @@ function assignments(town) {
         loot.packSpare(member, town.tick);
         orchardRules.styles.trail(member, town.tick, role - 4, party.length);
       }
-      member.road = trails(town)[role - 5];
+      member.road = regionTrails(regionIndex(town))[role - 5];
       member.expeditions++;
       if (ordered.length > 20) member.partySize = party.length;
       member.wave = member.partySize ? place : rank;
@@ -438,7 +449,11 @@ const abbeyWay = [
   [1410, 399],
 ];
 function shortcutName(town) {
-  return stopAt(town).id === "calder" ? "lift bridge" : "abbey road";
+  return trails(town) === slagTrails
+    ? "rail gate"
+    : stopAt(town).id === "calder"
+      ? "lift bridge"
+      : "abbey road";
 }
 function springAge(town) {
   const gate = town.packs[1];
@@ -461,8 +476,18 @@ function abbeyReturn(town, member) {
   const exit = shorePoint(member, 0),
     hunt = trailPoint(member, member.progress);
   const spacing = stopAt(town).id === "calder" ? 0.17 : 0.4;
-  const stones = abbeyWay.map(([left, base]) => [left, base + member.lane * spacing]);
-  if (member.partySize) stones[0] = [exit[0], 490];
+  const cut = trails(town) === slagTrails;
+  const way = cut
+    ? [
+        [1012, 529],
+        [1021, 469],
+        [1023, 394],
+        [1032, 347],
+        [1080, 321],
+      ]
+    : abbeyWay;
+  const stones = way.map(([left, base]) => [left, base + member.lane * spacing]);
+  if (member.partySize && !cut) stones[0] = [exit[0], 490];
   const path = route([exit, ...stones, hunt]);
   // A new lift can open before the last carrier gets home.
   path.gate = gate;
@@ -1749,7 +1774,10 @@ function trailPoint(member, travel) {
   const [left, base] = position(member.road, travel);
   if (member.road.refuge) return [left, base];
   const trail = member.road.trail ?? member.road;
-  if (mereTrails.some((path) => trail.points.includes(path.points[0])))
+  if (
+    mereTrails.some((path) => trail.points.includes(path.points[0])) ||
+    slagTrails.some((path) => trail.points.includes(path.points[0]))
+  )
     return orchardRules.formations.openGround(member, travel);
   if (member.partySize)
     return orchardRules.formations.point(member, travel, left, base, trail === farTrails[2]);
@@ -1864,14 +1892,17 @@ function launch(town) {
         749 + (index % 2) * 9,
       ];
     const points = [start];
-    for (let stop = member.road.stops.length - 1; stop >= 0; stop--) {
-      const along = member.road.stops[stop];
-      if (along < member.progress && position(member.road, along)[0] > 1360)
-        points.push(shorePoint(member, along));
-    }
-    if (start[0] > 1340) points.push([1358, 636]);
-    const swept = start[0] < 1300;
-    if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
+    const yard = trails(town) === slagTrails;
+    if (!yard)
+      for (let stop = member.road.stops.length - 1; stop >= 0; stop--) {
+        const along = member.road.stops[stop];
+        if (along < member.progress && position(member.road, along)[0] > 1360)
+          points.push(shorePoint(member, along));
+      }
+    if (!yard && start[0] > 1340) points.push([1358, 636]);
+    const swept = !yard && start[0] < 1300;
+    if (yard) points.push([1060, 795]);
+    else if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
     else points.push([1324, 701], [1302, 748]);
     points.push(target);
     if (member.drinking) member.drinking = null;
@@ -2338,7 +2369,10 @@ function advanceTown(town, arrivals) {
     }
     if (road.refuge && member.prior > road.refuge && member.progress <= road.refuge) {
       member.action = `Crossing the ${shortcutName(town)}`;
-      town.notice = [name, `Reached the arch with ${member.load} glass`];
+      town.notice = [
+        name,
+        `Reached the ${trails(town) === slagTrails ? "rail gate" : "arch"} with ${member.load} glass`,
+      ];
     }
     member.walk += Math.abs(member.progress - member.prior);
     const shift =

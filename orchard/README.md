@@ -348,7 +348,12 @@ take it with at most one glass and enough time left before the flood.
 When the drowned tower lights up, the fog lifts on the widow trail too.
 Those hunters regain full walking speed even without cleats.
 
-At Calder Works select an outbound hunter on the upper rail line and
+At Calder Works the city parks between the quarries. Trail 1 turns east
+onto the rail line. Trail 2 loops south to the gate. Trail 3 bends west
+through the hot runoff to the drake. Spending glass at the gate opens
+a shorter route home for the rail party.
+
+Select an outbound hunter on the upper rail line and
 press X to shut the discharge on the way past. The hunter stops for
 1.8 seconds. Nine ticks later the runoff stops slowing the far party.
 Press X again before reaching the pipe to cancel.

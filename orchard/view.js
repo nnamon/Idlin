@@ -439,6 +439,15 @@ function hullWater(clock, center, water) {
 function lighter(clock, front) {
   const center = ferryPosition(clock - town.tick),
     water = 755 + Math.sin(clock * 0.19) * 1.3;
+  if (town.ferry && trails(town) === slagTrails) {
+    const x = center + calderBerth;
+    if (!front) {
+      for (const y of [749, 767]) strut(pen, 1470, y, 1810, y, 6);
+      for (const side of [-1, 1]) bearing(pen, x + side * 61, 757, 13, center / 13, 5);
+      strut(pen, x - 85, 747, x + 85, 747, 13, "oak");
+    } else strut(pen, x - 85, 760, x + 85, 760, 8, "oak");
+    return;
+  }
   if (!front && town.ferry?.weighted) {
     const base = 664 + (64 * (1260 - center)) / 174;
     line(959, 746, 959, 649, "#352b29", 8);
@@ -493,13 +502,22 @@ function lighter(clock, front) {
   }
   pen.restore();
 }
-function gateWater(gate, clock) {
+function gateWater(gate, clock, yard = trails(town) === slagTrails) {
   const turns = gate.previous + (gate.turns - gate.previous) * (clock - town.tick) || 0;
   const lift = Math.min(1, turns / 69),
     flow = gate.donor
       ? smoothUnit((clock - 1 - gate.raised) / 12) *
         (gate.sinking ? 1 - smoothUnit((clock - gate.sinking) / 20) : 1)
       : smoothUnit((turns - 69) / 145);
+  if (yard) {
+    const level = 675 - lift * 51;
+    for (const x of [1728, 1770]) strut(pen, x, 595, x, level, 3);
+    for (let i = 0; i < 5; i++) strut(pen, 1718, level - i * 6, 1780, level - i * 6, 7, "oak");
+    bearing(pen, 1749, 594, 15, turns * 0.045, 6);
+    strut(pen, 1671, 673, 1671, 623, 8);
+    bearing(pen, 1671, 623, 18, turns * 0.16, 5);
+    return;
+  }
   const level = 683 - lift * 49 - flow * 21;
   for (const across of [1728, 1770]) line(across, 604, across, level, "#dab577", 1.5);
   for (let slat = 0; slat < 6; slat++) {
@@ -573,8 +591,10 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
   const growth = 1 + loot.huntTier(age) / 40;
   if (pack.guard) {
     const drake = pack.guard === "drake";
+    const west = drake && (pack === town.ahead?.[index] || trails(town) === slagTrails);
+    if (west) pack = { ...pack, west: true };
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
-    drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets, growth);
+    drawGuard(pen, pack, left + (west ? -69 : drake ? 69 : 58), base, clock, aim, targets, growth);
     if (pack.spirits) frostHost(pack, left, base, clock, targets);
     return;
   }
@@ -1172,13 +1192,14 @@ function railPoint(member, travel) {
   if (member.role !== 5 || valve?.by !== member.name || member.direction < 0 || member.returnRoad)
     return point;
   const stop = member.road.length - valveDistance;
+  const shift = trails(town) === slagTrails ? calderBerth - 90 : 0;
   const weight = smoothUnit(1 - Math.abs(travel - stop) / 40);
   if (!weight) return point;
   const [x, y] = shorePoint(member, stop);
   const size = atlas.scale[costumes.get(member.name)] * 0.756;
   const base = (429 + 35 * size) / (1 - 0.017 * size);
   const unit = size * (0.7 + 0.00034 * base);
-  return [point[0] + weight * (1434 - 16 * unit - x), point[1] + weight * (base - y)];
+  return [point[0] + weight * (1434 - shift - 16 * unit - x), point[1] + weight * (base - y)];
 }
 function railFooting(member, travel, stride, unit) {
   const [x, y] = railPoint(member, travel);
@@ -2119,11 +2140,12 @@ function roadCombat(clock, targets) {
     const engaged = !pack.spent && town.crew.some((m) => m.role === index + 5 && m.fighting);
     if (!engaged && !pack.contacts) continue;
     const [left, base] = road.points.at(-1);
-    const [x, y] = targets[index]?.[pack.rank] ?? [left + 72, base - 30];
+    const center = left + (road === slagTrails[2] ? -69 : 72);
+    const [x, y] = targets[index]?.[pack.rank] ?? [center, base - 30];
     combatMark(
       pack,
       clock,
-      pack.spent ? left + 72 : x,
+      pack.spent ? center : x,
       y,
       base,
       packCapacity(pack, index, town.journeys),
@@ -2272,6 +2294,15 @@ function draw() {
       }
       depth += (stair.depth - depth) * stair.weight;
     }
+    if (
+      camera.berth &&
+      member.role < 2 &&
+      !member.transfer &&
+      !member.work &&
+      !member.rescue &&
+      town.phase !== "travel"
+    )
+      left -= camera.berth * smoothUnit(travel / member.road.length);
     const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
     visible.push({ member, left, base, size, travel, guard, stair });
@@ -2282,7 +2313,10 @@ function draw() {
         pack = town.packs[index];
       if (pack) {
         if (index !== 1) targets[index] = [];
+        pen.save();
+        if (index !== 1) pen.translate(camera.berth, 0);
         clearing(pack, index, left, base, clock, town.journeys % 2, targets[index]);
+        pen.restore();
       } else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
     }
   glassShops(camera, fraction);
@@ -2291,7 +2325,7 @@ function draw() {
   mewsCourt(camera);
   if (town.post?.build != null) mewsCourt(camera, fieldPost, town.tick - town.post.build);
   for (const { member, travel } of visible) {
-    if (!member.returnRoad) continue;
+    if (!member.returnRoad || member.road.refuge) continue;
     const covered = member.road.length - travel;
     for (
       let step = Math.max(3, Math.ceil((covered - 140) / 26));
@@ -2596,9 +2630,15 @@ function draw() {
     }
     pen.restore();
   }
-  if (town.phase !== "travel") huntFlights(clock, targets);
+  if (town.phase !== "travel") {
+    pen.save();
+    pen.translate(camera.berth, 0);
+    huntFlights(clock, targets);
+    pen.restore();
+  }
   if (pending) winterBoar(pending, clock);
-  if (town.phase !== "travel" && (terrainIndex(0) !== 3 || town.ferry)) lighter(clock, true);
+  if (town.phase !== "travel" && ((terrainIndex(0) !== 3 && terrainIndex(0) !== 2) || town.ferry))
+    lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
   const foreground =
     camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;
@@ -2629,7 +2669,12 @@ function draw() {
   pen.restore();
   courtColours(camera, clock);
   courtHawk(camera, fraction);
-  if (town.phase !== "travel") roadCombat(clock, targets);
+  if (town.phase !== "travel") {
+    pen.save();
+    pen.translate(camera.berth, 0);
+    roadCombat(clock, targets);
+    pen.restore();
+  }
   drawWarnings(town);
   const pin = get("pin");
   pin.hidden = !selected;

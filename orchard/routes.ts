@@ -37,6 +37,8 @@ export function position(path: Route, travel: number): Point {
   return [x * weight + fromX * (1 - weight), y * weight + fromY * (1 - weight)];
 }
 
+export const calderBerth = 450;
+
 // Landmark registration belongs to one world script and its save reader.
 export function createRoutes() {
   const fixedPaths = new Map<string, Route>();
@@ -223,6 +225,45 @@ export function createRoutes() {
   ];
   worksTrails[0]!.stairStart = worksTrails[0]!.stops[2]!;
   worksTrails[0]!.stairEnd = worksTrails[0]!.stops[5]!;
+  // Design the yard in landscape coordinates. Travel and deck transfers share a local origin.
+  const slagRoute = (points: Point[]) => route(points.map(([x, y]) => [x - calderBerth, y]));
+  const slagTrails = [
+    slagRoute([
+      [1435, 602],
+      [1515, 622],
+      [1621, 631],
+      [1672, 586],
+      [1612, 525],
+      [1501, 545],
+      [1508, 467],
+      [1470, 414],
+      [1472, 348],
+      [1520, 322],
+      [1590, 340],
+    ]),
+    slagRoute([
+      [1435, 602],
+      [1390, 682],
+      [1355, 741],
+      [1322, 832],
+      [1420, 867],
+      [1565, 820],
+      [1607, 726],
+      [1651, 672],
+    ]),
+    slagRoute([
+      [1435, 602],
+      [1320, 669],
+      [1158, 714],
+      [1055, 803],
+      [1008, 918],
+      [927, 976],
+      [824, 982],
+      [760, 967],
+    ]),
+  ];
+  slagTrails[0]!.stairStart = slagTrails[0]!.stops[5]!;
+  slagTrails[0]!.stairEnd = slagTrails[0]!.stops[8]!;
   // Existing voyages can still be halfway across the original lift.
   const liftTrails = [
     route([
@@ -299,6 +340,9 @@ export function createRoutes() {
   return {
     fixedPaths,
     regionalPaths: new Map<string, Route>([
+      ["calder/rail", slagTrails[0]!],
+      ["calder/gate", slagTrails[1]!],
+      ["calder/pit", slagTrails[2]!],
       ["calder/north", worksTrails[0]!],
       ["calder/south", worksTrails[1]!],
       ["calder/east", worksTrails[2]!],
@@ -321,6 +365,7 @@ export function createRoutes() {
     sunFlights,
     farTrails,
     worksTrails,
+    slagTrails,
     mereTrails,
     liftTrails,
     shelf,

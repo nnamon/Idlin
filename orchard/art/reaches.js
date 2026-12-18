@@ -921,6 +921,42 @@ function paintReach(region, tools) {
       scatter(-38, 1, 14, 4, blooms, 17, 1.8);
     });
   }
+  // Benches cut into the rock catch the light along their upper edge.
+  function quarry(left, base, width, height, courses) {
+    local(left, base, 1, () => {
+      const earth = ["#241f24", "#45312c", "#693e30", "#704b37", "#553932"];
+      const ore = ["#bd6d41", "#ac714d", "#736258", "#d3975f", "#8d4931"];
+      mist(0, 0, width * 1.36, height * 1.48, "#211e25c9");
+      for (let row = 0; row < courses; row++) {
+        const radius = width * (1 - row * 0.19);
+        const depth = height * (1 - row * 0.17);
+        const floor = row * 6;
+        mist(0, floor, radius, depth, "#201d21dc");
+        for (let i = 0; i < radius * 5; i++) {
+          const theta = (i * 2 * PI) / (radius * 5);
+          const cut = 1 + 0.05 * sin(5 * theta + row) + 0.03 * cos(11 * theta);
+          const x = radius * cos(theta) * cut;
+          const y = floor + depth * sin(theta) * cut;
+          const face = 12 + rand(19) + 9 * cos(7 * theta);
+          const shade = sin(theta) < 0 ? pick(earth) : pick(["#302b29", "#43322e", "#342d2e"]);
+          patch(x, y + face * 0.4, face, 3 + rand(6), shade, 1.36 + rand(0.46));
+          patch(x, y - 2, 3 + rand(10), 1 + rand(4), pick(ore), -0.14 + rand(0.24));
+          if (rand() < 0.14) patch(x - 3, y - 5, rand(8), 1, "#ffcf9287", -0.18);
+        }
+      }
+      for (let i = 0; i < width * 8; i++) {
+        const x = rand(2) - 1;
+        const y = depthAt(x);
+        patch(width * x, y + rand(16), 2 + rand(9), 1 + rand(4), pick(earth), -0.18);
+        if (rand() < 0.1) patch(width * x, y + rand(15), rand(6), 1, pick(ore), -0.21);
+      }
+      function depthAt(x) {
+        return height * Math.sqrt(1 - x * x) * (0.94 + 0.06 * sin(15 * x));
+      }
+      mist(0, 20, width * 0.87, height * 0.92, "#827469bb");
+      mist(-width * 0.22, -height * 0.18, width * 0.58, height * 0.78, "#cec2b87a");
+    });
+  }
   function haulYard() {
     const shale = ["#393836", "#636053", "#856954", "#b09a78", "#61584c"];
     const brake = ["#263630", "#545a33", "#8a793e", "#b9a65d"];
@@ -962,11 +998,11 @@ function paintReach(region, tools) {
         spray(3, -2, 15, 6, brake, 60, 4);
       });
     }
-    const track = worksTrails[0].points.slice(2);
+    const track = slagTrails[0].points.slice(5).map(([x, y]) => [x + calderBerth, y]);
     const center = document.createElementNS("http://www.w3.org/2000/svg", "path");
     center.setAttribute(
       "d",
-      `M${track[0]}L${track[1]}Q${track[2]} ${track[3]}Q1475 378 ${track[4]}L${track[5]}C1764 395 1814 410 1950 351`,
+      `M${track[0]}L${track[1]}Q${track[2]} ${track[3]}Q1490 323 ${track[4]}L${track[5]}C1740 351 1820 362 1950 305`,
     );
     const length = center.getTotalLength();
     const samples = [];
@@ -1052,46 +1088,14 @@ function paintReach(region, tools) {
         stroke(-8, -height - 2, 8, -height - 2, "#392923", 3);
       });
     }
-    lift(1410, 368, 77, 85);
+    lift(1480, 346, 77, 85);
     lift(1749, 676, 92, 91);
-    for (const [left, base, width, height] of [
-      [990, 451, 18, 11],
-      [1067, 424, 32, 18],
-      [1207, 413, 19, 7],
-      [1294, 421, 33, 19],
-    ]) {
-      mist(left, base + 9, 49, 16, "#172c35cb");
-      for (let mark = 0; mark < 124; mark++)
-        patch(
-          left + rand(width) - 5,
-          base + rand(46),
-          rand(9),
-          1,
-          pick(["#3b282959", "#bad0bc66", "#77473558"]),
-        );
-      pier(left, base, height, width);
-      for (const shift of [-8, width + 7]) {
-        const top = base - rand(13) - height;
-        stroke(left + shift, base + 2, left + shift - 1, top, "#26302c", 5);
-        stroke(left + shift - 1, base - 4, left + shift - 2, top, "#ae7250", 1.5);
-        patch(left + shift - 1, top, 3, 1.5, "#ceb080");
-      }
-      for (let mark = 0; mark < 58; mark++)
-        patch(
-          left + rand(width + 35) - 14,
-          base + rand(8) - 3,
-          rand(11),
-          rand(1.3),
-          pick(["#2d4a47a1", "#c0cabcaa", "#68847bbf"]),
-        );
-      spray(left + 8, base - height, 15, 4, brake, 32, 3);
-    }
-    tools.masonry(1364, 733, 1507, 24, 28);
-    tools.masonry(712, 996, 866, 5, 41);
+    tools.masonry(1435, 705, 1549, 24, 28);
+    tools.masonry(712, 1045, 866, 5, 41);
     for (const [left, base] of [
-      [747, 957],
-      [842, 959],
-      [1379, 701],
+      [747, 1044],
+      [842, 1048],
+      [1452, 693],
       [1483, 719],
     ]) {
       patch(left + 4, base, 14, 4, "#241f2199");
@@ -1101,6 +1105,13 @@ function paintReach(region, tools) {
     }
   }
   if (works) {
+    quarry(67, 413, 332, 147, 4);
+    quarry(1387, 1121, 411, 180, 4);
+    quarry(1902, 575, 129, 90, 3);
+    pump(287, 422, 1.24);
+    furnace(143, 501, 1.15);
+    mist(180, 470, 220, 94, "#84746b66");
+    field(351, 515, 91, 54, ["#47342b", "#825538", "#a86738", "#c68e50"]);
     for (const [left, base, size] of [
       [165, 206, 1.15],
       [290, 202, 0.93],
@@ -1138,7 +1149,7 @@ function paintReach(region, tools) {
       });
     }
     field(1631, 261, 352, 49, ["#3f4638", "#7a663b", "#ac803f", "#e9c37d"]);
-    field(568, 846, 187, 81, ["#4b4e35", "#907038", "#b98c4e", "#efd796"]);
+    field(519, 826, 136, 54, ["#4b4e35", "#907038", "#b98c4e", "#efd796"]);
     windingHall();
     for (let offset = 0; offset < 3; offset++) {
       const level = 876 + offset * 29;
@@ -1714,7 +1725,7 @@ function paintReach(region, tools) {
     }
     for (let index = 0; index < 75; index++) {
       const left = rand(1890);
-      if (left > 860 && left < 1260) continue;
+      if ((works && left < 406) || (left > 860 && left < 1260)) continue;
       const base = 258 + 30 * sin(left * 0.02) + rand(27);
       spray(
         left,
@@ -1729,15 +1740,15 @@ function paintReach(region, tools) {
     }
     if (works) {
       haulYard();
-      outfall();
+      local(90, 0, 1, outfall);
     }
     for (const [left, base, size] of [
       [-10, 787, 170],
       [95, 1053, 204],
-      [works ? 683 : 384, 1110, 165],
+      [works ? 472 : 384, 1110, 165],
       [1909, 904, 151],
       [1838, 1084, 201],
-      [works ? 634 : 540, 927, 81],
+      [works ? 247 : 540, 927, 81],
     ])
       tree(left, base, size);
   }

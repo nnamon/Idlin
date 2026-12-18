@@ -767,7 +767,7 @@ function dischargeValve(clock, valve) {
   const age = valve?.started == null ? -1 : clock - valve.started - 1;
   const turn = valveTurn(age);
   pen.save();
-  pen.translate(1434, 429);
+  pen.translate(1524, 429);
   const bronze = wash(0, -7, 0, 6, "#382723", "#c99c67", "#875139", "#39262a");
   path("M0 -4L21 -7L23 5L0 4Z", "#201e21", 2);
   path("M0 -4L21 -7L23 5L0 4Z", bronze);
@@ -830,7 +830,8 @@ function bankWeather(region, clock, packs = town.packs) {
   }
   const hazard = circuit[region]?.hazard;
   if (!hazard) return;
-  const road = farTrails[region];
+  const road =
+    region === 2 ? (packs === town.packs ? trails(town) : slagTrails)[2] : farTrails[region];
   const heat = region === 2 ? dischargeValve(clock, packs[2].valve) : 1;
   if (region === 3) {
     const age = clock - (packs[1].started ?? Infinity);
@@ -850,9 +851,9 @@ function bankWeather(region, clock, packs = town.packs) {
       const flow = (phase - 0.5) * 18;
       pen.globalAlpha = Math.sin(phase * Math.PI);
       rod(
-        1534 + offset + flow,
+        1624 + offset + flow,
         493 + offset * 0.32 + flow * 0.42,
-        1538 + offset + flow,
+        1628 + offset + flow,
         493 + offset * 0.32 + flow * 0.42,
         1,
         "#f4e4bea3",
@@ -860,7 +861,7 @@ function bankWeather(region, clock, packs = town.packs) {
       pen.globalAlpha = 1;
     }
     const drift = 8;
-    const across = left + offset + phase * drift,
+    const across = left + (road === slagTrails[2] ? calderBerth : 0) + offset + phase * drift,
       level = base - phase * 43;
     const mist = pen.createRadialGradient(across, level, 0, across, level, drift + 9);
     mist.addColorStop(0, "#ffe8ca75");

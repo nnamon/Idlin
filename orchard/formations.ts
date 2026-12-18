@@ -92,7 +92,11 @@ export function openGround(m: Walker, travel: number): [number, number] {
   const [c, d] = position(road, Math.min(road.length, at + 34));
   const span = Math.hypot(c - a, d - b) || 1;
   const lane = m.partySize ? ((m.wave % 2) - 0.5) * 22 : m.lane;
-  const side = (lane + (m.direction < 0 ? 10 : 0)) * (1 - fan) + m.lane * fan;
+  const width =
+    road.stairStart === undefined
+      ? 1
+      : 0.54 + 0.46 * Math.min(1, Math.max(0, road.stairStart - at, at - road.stairEnd!) / 60);
+  const side = width * ((lane + (m.direction < 0 ? 10 : 0)) * (1 - fan) + m.lane * fan);
   const [start, level] = road.points[0]!;
   const [qx, qy] =
     m.quaySlot !== undefined
