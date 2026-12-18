@@ -40,6 +40,7 @@ const choices = {
   hurt: ["return", "resume"],
 };
 type Context = keyof typeof choices;
+const styleChecks = ["destination", "friends", "level", "drill", "reaper", "sweep"] as const;
 const sensors = {
   pack: ["level", "bag", "room"],
   haul: ["ticks", "glass", "level"],
@@ -49,7 +50,7 @@ const sensors = {
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
-  style: ["destination", "friends", "level", "drill", "reaper", "sweep"],
+  style: [...styleChecks, "nova", "carts", "drones", "ward", "leech", "haste"],
   make: ["held", "orders", "iron"],
   site: ["ticks", "saved", "wounds", "stock"],
   hurt: ["hp", "friends", "ticks"],
@@ -204,6 +205,12 @@ function example(c: Context) {
 }
 
 export function help(c: string) {
+  if (c === "packs")
+    return {
+      accepted: true,
+      help: "Style checks your trail at departure. Use ==1 for nova, carts, drones, ward, leech or haste. All are 0 in the Basin. Shoot carts from range. Briar delays a nova. Stop both casts for an extra rare roll.",
+      example: "!rule style musket if nova==1",
+    };
   if (c === "stock")
     return {
       accepted: true,
@@ -252,12 +259,12 @@ export function help(c: string) {
       "Choose " +
       choices[c].join(", ") +
       " or default. Check " +
-      sensors[c].join(", ") +
+      (c === "style" ? styleChecks : sensors[c]).join(", ") +
       (c === "site" ? " (city plus banked at that site)." : ".") +
       (c === "style"
-        ? " Drill=1 paired (6+), use Sword. Reaper=1 solo (7+), try Musket. Hunting " +
+        ? " !help packs. Drill=1 paired (6+) Sword. Reaper=1 solo (7+) Musket. Hunting " +
           parryLevel +
-          " Sword + blade parries swing 3. Sweep=Opal order (8+). Mix styles."
+          " Sword + blade parries swing 3. Sweep=Opal order (8+)."
         : c === "hunt"
           ? " Snare at Hunting " +
             snareLevel +

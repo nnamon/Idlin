@@ -41,6 +41,18 @@ export function haste(pack: Pack) {
   return !pack.engine && !pack.nova && !pack.leech && !!pack.flankers?.some((hart) => hart.health);
 }
 
+// Style rules run at assignment. Old checkpoints can have a leader without its escorts.
+export function hazard(pack?: Pack) {
+  if (!pack || pack.rank) return;
+  if (pack.spirits?.some((s) => s.health)) return "ward";
+  if (!pack.flankers?.some((s) => s.health)) return;
+  if (pack.engine === "reaper") return "drones";
+  if (pack.engine === "sower") return "carts";
+  if (pack.leech) return "leech";
+  if (pack.nova) return "nova";
+  if (haste(pack)) return "haste";
+}
+
 export function choose(pack: Pack, index: number) {
   const pair = pack.spirits ?? pack.flankers;
   if (!pair) return;

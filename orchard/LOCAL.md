@@ -423,6 +423,12 @@ plan runs.
   `friends` counts other hunters on that trail or other scouts assigned
   to the same Basin site, excluding those heading home, home or fallen.
   For example, `!rule style briar if friends==0` picks Briar when alone.
+  Use `!help packs` for trail hazards. At assignment, `nova` (Frost Nova harts),
+  `carts` (powder carts), `drones` (shock drones), `ward` (frost spirits),
+  `leech` (healing lynx) and `haste` (charging herd) read 1 if that group
+  is alive on your trail. They read 0 in the Basin. For example, put
+  `!rule style musket if nova==1` above `!rule style bow if carts==1`
+  and use `!else style match` to follow your weapon elsewhere.
   From Basin visit six, `!rule style sword if drill==1` sends a Sword
   escort when at least one companion is assigned to the same live seed
   drill before its second swing. It checks the site at departure. Solo

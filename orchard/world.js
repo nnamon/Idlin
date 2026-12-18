@@ -405,7 +405,7 @@ function assignments(town) {
         row = place % 4;
       if (role === 5 || role === 7) {
         loot.packSpare(member, town.tick);
-        orchardRules.styles.trail(member, town.tick, role - 4, party.length);
+        orchardRules.styles.trail(member, town.tick, role - 4, party.length, town.packs[role - 5]);
       }
       member.road = regionTrails(regionIndex(town))[role - 5];
       member.expeditions++;

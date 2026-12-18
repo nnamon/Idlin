@@ -101,6 +101,64 @@ function check(rules) {
     rules.styles.trail(trip.crew[0], 11, 3, 2);
     assert.equal(trip.crew[0].basinStyle, "Briar");
   }
+  {
+    const advice = p.help("packs");
+    assert.match(p.help("style").help, /!help packs/);
+    assert((advice.help + " " + advice.example).length <= 280);
+    const groups = [
+      ["haste", r.newPacks(0, 0, 2)[0]],
+      ["nova", r.newPacks(1)[0]],
+      ["drones", r.newPacks(2)[0]],
+      ["ward", r.newPacks(3)[2]],
+      ["carts", r.newPacks(4)[0]],
+      ["leech", r.newPacks(5)[2]],
+    ];
+    for (const [key, pack] of groups) {
+      assert(advice.help.includes(key));
+      const owner = {};
+      assert(p.edit(owner, "rule style musket if " + key + "==1"));
+      assert(p.edit(owner, "else style bow"));
+      for (const [other, foe] of groups) {
+        rules.styles.trail(owner, 11, 1, 2, foe);
+        assert.equal(owner.basinStyle, key === other ? "Musket" : "Bow");
+      }
+      const spent = structuredClone(pack);
+      for (const m of spent.flankers ?? spent.spirits) m.health = 0;
+      rules.styles.trail(owner, 12, 1, 2, spent);
+      assert.equal(owner.basinStyle, "Bow");
+      const scout = { site: { engine: "reaper", hp: 10 }, state: "out", style: "Sword", index: 0 };
+      rules.styles.basin({ crew: [owner], tick: 13, journeys: 36 }, [scout], [scout]);
+      assert.equal(scout.style, "Bow");
+    }
+    const trip = r.valley(names, true);
+    trip.voyage = true;
+    for (const member of trip.crew) {
+      assert(p.edit(member, advice.example.slice(1)));
+      assert(p.edit(member, "rule style bow if destination==1"));
+      assert(p.edit(member, "else style sword"));
+    }
+    while (trip.tick < 5200) r.stepVoyage(trip);
+    const bytes = r.packWorld(trip);
+    const old = JSON.parse(bytes);
+    const ridge = old.town.ahead[0];
+    delete ridge.flankers;
+    delete ridge.nova;
+    ridge.health += 12;
+    const prior = r.unpackWorld(JSON.stringify(old), names);
+    const restored = r.unpackWorld(bytes, names);
+    for (const t of [trip, restored, prior]) {
+      while (t.tick < 5832) r.stepVoyage(t);
+      const hunters = t.crew.filter((m) => m.role === 5);
+      assert(hunters.length > 0);
+      for (const hunter of hunters) {
+        assert.equal(hunter.basinStyle, t === prior ? "Bow" : "Musket");
+        assert.equal(p.inspect(hunter, "style").last.rule, t === prior ? 2 : 1);
+      }
+      assert.doesNotMatch(r.packWorld(t, true), /nova==|"plans"|"applied"/);
+    }
+    assert.equal(r.packWorld(restored), r.packWorld(trip));
+    assert(rules.frost.shattered(trip.packs[0]));
+  }
   const bad = {};
   for (const text of [
     "rule style blade if level>0",

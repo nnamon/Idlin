@@ -492,10 +492,26 @@ try {
   reports.length = 0;
   assert.equal(fs.readFileSync(file, "utf8"), bytes);
   assert.equal(first.owner.snapshot(), frame);
+  assert(first.send({ ...msg, id: "pack-help", account: "local:7", text: "!help packs" }));
+  const [[reader, advice]] = reports.splice(0);
+  assert.equal(reader, "local:7");
+  assert.match(advice.help, /nova.*carts/);
+  assert(first.send({ ...msg, id: "pack-rule", account: reader, text: advice.example }));
+  assert.equal(reports.shift()[0], reader);
+  assert.doesNotMatch(first.owner.snapshot(), /nova==1/);
   first.owner.stop();
   citizens[3].name = "Elder";
   citizens[5].name = "Beech";
   const second = open();
+  for (const account of ["local:7", "local:8"])
+    assert(second.send({ ...msg, id: "pack-read", account, text: "!rules style" }));
+  assert.deepEqual(
+    reports.splice(0).map(([id, plan]) => [id, plan.rows]),
+    [
+      ["local:7", ["musket if nova==1"]],
+      ["local:8", []],
+    ],
+  );
   assert.ok(second.send({ ...msg, id: "maker", account: "local:5", text: "!rules make" }));
   assert.ok(second.send({ ...msg, id: "peer", account: "local:6", text: "!rules make" }));
   assert.deepEqual(
