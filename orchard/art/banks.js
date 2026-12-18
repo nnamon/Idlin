@@ -3675,12 +3675,12 @@ function paintBanks(winter = false, reach = 0) {
           drift(side * 80, 1, 27);
         }
         drift(0, -111, 73);
-        for (let tie = 0; tie < 13; tie++)
-          stroke(-19 + tie * 6, -14 + tie * 1.6, -27 + tie * 6, -4 + tie * 1.6, "#302934", 4);
-        for (const rail of [-14, -6]) {
-          stroke(-23, rail, 56, rail + 21, "#18161c", 3);
-          stroke(-23, rail - 1, 56, rail + 20, "#af9577", 1);
+        for (let tie = 0; tie < 13; tie++) {
+          const x = -19 + tie * 6,
+            y = -14 + tie * 1.6;
+          strut(brush, x + 1, y - 2, x - 9, y + 12, tie % 3 ? 5 : 6, "oak");
         }
+        for (const rail of [-14, -6]) strut(brush, -24, rail, 57, rail + 21.5, 4);
       });
       for (let cluster = 0; cluster < 14; cluster++)
         drift(240 + rand(375), 954 + rand(48), 20 + rand(47));

@@ -452,30 +452,60 @@ function drawWinterWorks(fraction, active, region) {
   pen.globalAlpha = 1;
   pen.save();
   pen.translate(165 + 48 * reach, 656 + 12.76 * reach);
-  ellipse(1, 2, 25, 5, "#0c0c19aa");
-  for (const wheel of [-12, 12]) {
-    const level = wheel * 0.266 - 4;
-    ellipse(wheel, level, 5, 5, "#171521");
-    ellipse(wheel, level, 3.6, 3.6, "#9a7653");
-    const angle = reach * 9.94,
-      across = Math.cos(angle) * 3,
-      rise = Math.sin(angle) * 3;
-    line(wheel - across, level - rise, wheel + across, level + rise, "#392124", 1.8);
-  }
   pen.transform(1, 0.266, 0, 1, 0, 0);
-  if (loaded)
-    for (let index = 0; index < 19; index++) {
-      const across = index * 2 - 18,
-        base = -19 - Math.sin(index * 13) * 3 - Math.sin(index * 0.17) * 4;
-      ellipse(across, base, 5, 5, "#301e23");
-      ellipse(across, base - 2, 3, 2, index % 3 ? "#a35437" : "#753a30");
+  ellipse(0, 1, 24, 3, "#191a29a1");
+  pen.save();
+  pen.transform(1, -0.266, 0, 1, 0, 0);
+  for (const x of [-13, 13]) bearing(pen, x, x * 0.266 - 5, 6, reach * 8.28, 6);
+  pen.restore();
+  const hopper = casting("ridge hopper", (ink, dab, noise) => {
+    const pull = rake(ink, noise);
+    // The far lip catches the mine lamps. The near rim faces the snow.
+    dab("M-58 -18L-38 -32L55 -31L45 12L32 20L-44 19Z", "#392f30");
+    pull(-45, -32, 59, -32, 6, "#c49662");
+    pull(-51, -17, -33, -31, 6, "#947658");
+    for (let i = 0; i < 10; i++) {
+      const x = i * 10 - 49;
+      pull(x, -18, x * 0.84, 19, 12, ["#815039", "#604337", "#754731", "#946342"][i % 4]);
+      pull(x - 4, -15, x * 0.84 - 4, 13, 2, "#c28a51");
     }
-  for (let plank = 0; plank < 3; plank++) {
-    const level = -20 + plank * 5;
-    line(-21 + plank, level, 21 - plank, level, "#3f2623", 6);
-    line(-21 + plank, level - 1, 21 - plank, level - 1, "#975a36", 3);
+    for (let i = 0; i < 5; i++)
+      pull(46 + i * 2, -17 - i * 3, 36 + i * 2, 18 - i * 2, 5, i % 2 ? "#624c42" : "#4b3836");
+    pull(-54, 18, 52, 18, 10, "#302f37");
+    pull(-56, 14, 50, 14, 4, "#8c7e6e");
+    for (const x of [-44, -6, 36]) {
+      pull(x, -21, x * 0.85, 18, 8, "#34353a");
+      pull(x - 2, -20, x * 0.85 - 2, 10, 3, "#827e72");
+      pull(x - 3, 8, x + 1, 8, 4, "#d7ac72");
+    }
+    pull(-59, -17, 51, -18, 9, "#454144");
+    pull(-59, -21, 51, -22, 4, "#a1b2b2");
+    pull(45, -20, 59, -33, 6, "#d1be96");
+    pull(-49, -21, -22, -22, 3, "#f1e7c9");
+  });
+  pen.drawImage(hopper, -27, -41, 54, 54);
+  if (loaded) {
+    const ore = casting("ridge ore", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      for (let row = 0; row < 3; row++) {
+        for (let i = -row - 1; i <= row + 1; i++) {
+          const x = i * 13 + noise() * 5,
+            y = row * 10 - 15 + noise() * 6;
+          pull(x - 9, y + 5, x + 6, y - 3, 19, "#382c30");
+          pull(
+            x - 9,
+            y + 3,
+            x + 2,
+            y - 6,
+            10,
+            ["#93503c", "#bd7041", "#764438"][(i + 4 + row) % 3],
+          );
+          pull(x - 6, y - 4, x + 3, y - 7, 4, "#e7a765");
+        }
+      }
+    });
+    pen.drawImage(ore, -26, -58, 52, 52);
   }
-  for (const brace of [-15, 15]) line(brace, -22, brace, -8, "#241d26", 3);
   pen.restore();
 }
 function pressAge(member, fraction) {
