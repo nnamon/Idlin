@@ -31,6 +31,7 @@ function paintSalvage(ink, part) {
 }
 
 function castPart(ink, { engine, stage }, running = null) {
+  if (engine === "dredger" && !stage) return windingDrum(ink, running);
   const { path, rod, disc, wash } = ironwork(ink);
   const soot = "#211d29",
     rim = "#e0c89b",
@@ -109,32 +110,6 @@ function castPart(ink, { engine, stage }, running = null) {
     flange(0, -14, 4, 2.4, copper);
     flange(0, 7, 4.5, 1.7, copper);
     if (carried) rod(-1, -10, -1, 4, 1.1, rim);
-  } else if (engine === "dredger" && !stage) {
-    const turn = running ?? 0;
-    if (running === null) ink.rotate(-0.5);
-    flange(10, 0, 6, 13.5, iron);
-    plate(
-      "M-10 -10H11Q17 -1 11 10H-10Z",
-      wash(0, -10, 0, 10, "#e0c293", "#77675c", "#483936", "#211e27"),
-    );
-    for (let strand = -8; strand < 12; strand += 2.4) {
-      path(`M${strand} -10q7 8 1 20`, "#3c3133", 1.4);
-      path(`M${strand} -9q5 4 3 10`, "#dbc3a3", 0.9);
-      if (running !== null) {
-        const phase = turn + strand * 0.11;
-        if (Math.cos(phase) > 0) disc(strand + 2, Math.sin(phase) * 9, 1, 0.8, "#efd3a6");
-      }
-    }
-    flange(-9, 0, 6.8, 13.5, iron);
-    flange(-10, 0, 4.3, 9.7, moss);
-    for (const level of [-7, 7])
-      disc(-10 + Math.sin(turn) * level * 0.43, Math.cos(turn) * level, 0.8, 1.1, "#dbb787");
-    flange(-12, 0, 4, 5.5, bronze);
-    disc(-13, 0, 2, 3.4, soot);
-    if (running === null) {
-      path("M9 -7C10 3 0 8 0 14Q-1 17 -6 15", "#261f25", 3.3);
-      path("M9 -7C10 3 0 8 0 14Q-1 17 -6 15", "#c5a478", 1.4);
-    }
   } else if (engine === "dredger") {
     flange(0, 11, 13, 5, iron);
     plate("M-11 -9Q-4 2 -11 10Q0 15 11 10Q4 2 11 -9Z", bronze);

@@ -226,3 +226,148 @@ function gangwayBoard(ctx, left, right, top, height, index) {
     height * 1.59,
   );
 }
+
+// The flanges turn under a fixed light. The cable follows the pitch of
+// the winding as it disappears around the far side of the drum.
+function windingDrum(ctx, turn) {
+  const coils = casting("hemp coils", (ink, dab, noise) => {
+    const pull = rake(ink, noise);
+    ink.scale(3, 3);
+    dab("M-11 -10L10 -10Q17 0 11 10L-11 10Z", "#352831");
+    for (let x = -11; x <= 10; x += 2.5) {
+      for (let i = 0; i < 10; i++) {
+        const a = ((i - 5) * Math.PI) / 10;
+        const b = a + 0.36;
+        const left = x + 3.4 * Math.cos(a) + 0.7 * a;
+        const end = x + 3.4 * Math.cos(b) + 0.7 * b;
+        const y = 10 * Math.sin(a);
+        const base = 10 * Math.sin(b);
+        pull(
+          left,
+          y,
+          end,
+          base,
+          2.65,
+          [
+            "#957152",
+            "#bd9162",
+            "#dab887",
+            "#c59e72",
+            "#a67e56",
+            "#927051",
+            "#795842",
+            "#533a33",
+            "#463334",
+            "#382836",
+          ][i],
+        );
+        pull(left - 0.8, y, end - 0.65, base, 0.68, "#3a2730a6");
+        if (i < 6)
+          pull(
+            left - 0.4,
+            y + 0.5,
+            left + 1.2,
+            y - 0.3,
+            0.52,
+            noise() < 0.5 ? "#ffde9e" : "#775040",
+          );
+      }
+    }
+  });
+  ctx.save();
+  if (turn === null) ctx.rotate(-0.5);
+  for (const cheek of [10, -10]) {
+    ctx.save();
+    ctx.translate(cheek, 0);
+    ctx.scale(0.51, 1);
+    bearing(ctx, 0, 0, 14, turn ?? 0);
+    ctx.restore();
+    if (cheek < 0) continue;
+    ctx.drawImage(coils, -64 / 3, -64 / 3, 128 / 3, 128 / 3);
+    if (turn === null) continue;
+    const fray = casting("rope splice", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      pull(-50, 10, 46, 2, 55, "#41292c");
+      pull(-53, -10, 37, -8, 34, "#cca276");
+      pull(-39, 0, 55, -27, 14, "#efd59e");
+    });
+    for (let strand = 0; strand < 8; strand++) {
+      const angle = turn + strand * 0.16;
+      const front = Math.cos(angle);
+      if (front <= 0) continue;
+      const y = Math.sin(angle) * 9;
+      const x = -9 + strand * 2.5 + 3.4 * front;
+      ctx.drawImage(fray, x - 1.4, y - 2 * front, 2.8, 4 * front);
+    }
+  }
+  if (turn === null) {
+    winchLine(ctx, 11, -6, 8, 10, -3, 15);
+  }
+  ctx.restore();
+}
+
+function winchHousing(ctx, front) {
+  const tile = casting(front ? "winch strap" : "winch bed", (ink, dab, noise) => {
+    ink.scale(1.8, 1.8);
+    const pull = rake(ink, noise);
+    if (front) {
+      dab("M-18 14L-12 0L-9 -2L-6 1L-3 14Z", "#3b3031");
+      pull(-15, 14, -10, 0, 5, "#66716a");
+      pull(-13, 13, -9, 2, 3, "#375556");
+      pull(-16, 12, -12, 2, 1.5, "#c6aa7c");
+      pull(-9, 6, -6, 14, 3, "#8e5032");
+      pull(-3, 12, 10, 12, 5, "#74402c");
+      pull(-2, 9, 8, 9, 2, "#d39c5a");
+      bearing(ink, -10, 1, 3.2);
+    } else {
+      pull(-20, 17, 33, 16, 6, "#211724a6");
+      strut(ink, -18, 14, 21, 14, 6, "oak");
+      dab("M-15 12L-12 -4L-6 -6L9 -5L15 2L17 12Z", "#2f2b34");
+      pull(-12, -1, 11, -1, 8, "#566767");
+      pull(-10, -4, 10, -4, 3, "#9f9e83");
+      pull(-8, -5, 0, -5, 1.3, "#e7c997");
+      pull(8, -4, 13, 11, 4, "#435854");
+      strut(ink, 3, 11, 28, -4, 5);
+      pull(15, 3, 26, -4, 1.4, "#dcad69");
+    }
+  });
+  ctx.drawImage(tile, -64 / 1.8, -64 / 1.8, 128 / 1.8, 128 / 1.8);
+}
+
+function winchLine(ctx, x, y, cx, cy, end, base) {
+  const rope = casting("hemp", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    pull(-63, 0, 63, 0, 3.1, "#332831");
+    pull(-61, -0.25, 61, -0.25, 1.9, "#906445");
+    for (let i = -51; i < 52; i += 3) {
+      pull(i, 0.7, i + 1.6, -1.3, 1.4, noise() < 0.4 ? "#a88359" : "#dfbc82");
+    }
+  });
+  // Lay the same fibres along the changing slack curve without stretching the braid.
+  const span = Math.hypot(end - x, base - y) / 12;
+  let a = x,
+    b = y;
+  for (let i = 1; i <= 12; i++) {
+    const t = i / 12,
+      u = 1 - t;
+    const px = u * u * x + 2 * u * t * cx + t * t * end;
+    const py = u * u * y + 2 * u * t * cy + t * t * base;
+    ctx.save();
+    ctx.translate(a, b);
+    ctx.rotate(Math.atan2(py - b, px - a));
+    ctx.drawImage(
+      rope,
+      32 + 2 * ((i - 1) % 4) * span,
+      124,
+      2 * span,
+      8,
+      0,
+      -2,
+      Math.hypot(px - a, py - b) + 0.35,
+      4,
+    );
+    ctx.restore();
+    a = px;
+    b = py;
+  }
+}

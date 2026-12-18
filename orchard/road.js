@@ -93,21 +93,11 @@ function bridgeWinch(fraction) {
   const turn = 2 * Math.PI * test + (68 * lift) / 7.6;
   pen.save();
   pen.translate(944, 306);
-  const { path, rod, disc, wash } = ironwork(pen);
-  const bronze = wash(-8, -12, 7, 18, "#deb479", "#a96436", "#674039", "#281e28");
-  const frame = wash(0, -3, 0, 19, "#a1b9ab", "#385356", "#1b2d34");
-  disc(6, 17, 28, 4, "#22182791");
-  path("M-17 14L-7 8H23L17 16H-17Z", "#201924");
-  path("M-17 14L-9 9H24L16 14Z", bronze);
-  path("M-13 11L-11 -4L-6 -6H9L13 -3L17 12Z", frame);
-  path("M-12 4L-9 -5H10L15 4", "#c6ad82", 1.3);
-  rod(4, 11, 27, -2, 5, "#2c2527");
-  rod(4, 10, 27, -3, 2, bronze);
+  winchHousing(pen, false);
   if (fitted) {
     // The short arm feeds the line over the edge of the quay.
     const slack = 1 - lift;
-    path("M4 -7Q17 -13 28 -8", "#2a2027", 3);
-    path("M4 -8Q17 -14 28 -9", "#cfac7e", 1);
+    winchLine(pen, 4, -7, 17, -14, 28, -8);
     if (town.phase !== "travel") {
       const keeper = town.crew.find((m) => m.role === 4);
       const priming = keeper?.load && keeper.direction > 0 && keeper.progress > 0;
@@ -119,11 +109,16 @@ function bridgeWinch(fraction) {
       if (reach > 0) {
         const x = 33 + 51 * reach,
           y = -3 + 204 * reach;
-        const cable = `M33 -3Q${(x + 33) / 2 - 11 * reach * slack} ${(y - 3) / 2 + 8 * slack * reach} ${x} ${y}`;
-        path(cable, "#1b2028", 2.5);
-        path(cable, "#b69362", 0.9);
-        disc(x, y, 3.3, 3.3, "#473330");
-        disc(x - 0.7, y - 0.8, 2, 1.9, "#cd9c5d");
+        winchLine(
+          pen,
+          33,
+          -3,
+          (x + 33) / 2 - 11 * reach * slack,
+          (y - 3) / 2 + 8 * slack * reach,
+          x,
+          y,
+        );
+        bearing(pen, x, y, 3.5, turn);
       }
     }
   }
@@ -134,19 +129,12 @@ function bridgeWinch(fraction) {
     castPart(pen, salvageParts.get("Winch drum"), turn);
     pen.restore();
   }
-  path("M-17 14L-12 1Q-10 -4 -6 0L-3 13Z", "#251f25", 1.7);
-  path("M-17 14L-12 1Q-10 -4 -6 0L-3 13Z", frame);
-  path("M-16 13L-11 1L-8 -1", "#a6b7a6", 0.9);
-  disc(-9, 1, 3.5, 3.5, "#261e22");
-  disc(-9, 1, 2.5, 2.5, bronze);
+  winchHousing(pen, true);
   // The two blows meet the top of the retaining strap at pose 28 of 48.
   const beat = rivetingBeat(stage);
   const sunk = Number(beat >= 28 / 48) + Number(beat >= 1 + 28 / 48);
-  path("M-3 14L-1 8H7L10 14Z", "#2e2527", 2);
-  path("M-3 14L-1 8H7L10 14Z", bronze);
-  rod(3, 5 + sunk, 3, 10, 2.8, "#39282a");
-  disc(3, 5 + sunk, 2.4, 1.45, "#4c3125");
-  disc(2.8, 4.6 + sunk, 1.95, 1, "#e3bb7a");
+  strut(pen, 3, 5 + sunk, 3, 10, 3);
+  bearing(pen, 3, 5 + sunk, 2.3);
   pen.restore();
 }
 function quayLift(fraction) {

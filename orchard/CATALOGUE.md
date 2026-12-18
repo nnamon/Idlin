@@ -1189,7 +1189,9 @@ pose in both figure caches. Draw the drum between the sleeves in
 takes over at stage 95. `rivetingBeat` drives the hammer and the retaining
 strap. After the second blow, stage 125 records `installed` and `drumTick`.
 `castPart` takes the drum angle in radians when seated. Omit the angle
-for the loose part with its trailing rope.
+for the loose part with its trailing rope. The cached coils and winch housing
+in `art/foundry.js` share the light on the quay. The fitting capture tracks
+the socket as the city moves.
 
 `liftTicks` controls the lever, scout dispatch and moving bridge. The
 installed drum shortens the lift from 30 to 20 ticks. Flood timing stays

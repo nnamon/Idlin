@@ -25,8 +25,6 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         start: 10418,
         count: 120,
         rate: 20,
-        x: 1488,
-        y: 417,
         width: 298,
         height: 136,
         scale: 1,
@@ -61,13 +59,25 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             file === "drum"
               ? [0, 16, 24, 31, 32, 51, 80, 92, 114]
               : [0, 10, 17, 23, 29, 35, 43, 50, 71];
+          // Keep the moving socket framed through departure and braking.
+          const drawWinch = bridgeWinch;
+          let socket;
+          if (file === "drum")
+            bridgeWinch = (fraction) => {
+              socket = pen.getTransform().transformPoint({ x: 944, y: 306 });
+              drawWinch(fraction);
+            };
           let previous = 0;
           for (let i = 0; i < count; i++) {
             while (town.tick < start + Math.floor((i * 10) / rate)) stepTown(town);
             elapsed = ((i * 1000) / rate) % 100;
+            socket = null;
             draw();
             if (visible.length !== 15) throw Error("Missing citizen");
             if (file === "drum") {
+              if (!socket) throw Error("Winch missing from transit");
+              x = Math.round(socket.x / ratio - width * 0.62);
+              y = Math.round(socket.y / ratio - height * 0.46);
               const expected =
                 town.tick < 10434 ? "carried" : town.tick < 10464 ? "seated" : "fitted";
               const cargo = inventoryGroups(selected)[0][1];
@@ -113,6 +123,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 height,
               );
           }
+          bridgeWinch = drawWinch;
           return { film: strip.toDataURL("image/webp", 0.98), sheet: sheet.toDataURL() };
         },
         shot,
