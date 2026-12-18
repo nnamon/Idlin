@@ -37,6 +37,11 @@ export function position(path: Route, travel: number): Point {
   return [x * weight + fromX * (1 - weight), y * weight + fromY * (1 - weight)];
 }
 
+export const mereBerth = 804;
+export const mereStations: Point[] = [
+  [164, 73],
+  [166, 270],
+];
 export const stepsBerth: Point = [345, 354];
 export const calderBerth = 450;
 
@@ -371,7 +376,50 @@ export function createRoutes() {
     const length = liftTrails[i]!.length;
     trail.stops[trail.stops.length - 1] = trail.length = length;
   }
-  farTrails[3] = mereTrails[2]!;
+  // On the smooth ice a party covers more ground in the same bell window.
+  // Keep the final approach at normal speed for the guard and the fog.
+  function skate(index: number, points: Point[], length = mereTrails[index]!.length) {
+    const path = route(points.map(([x, y]) => [x - mereBerth, y]));
+
+    const coast = path.length - 180;
+    path.stops = path.stops.map((at) =>
+      at < coast ? (at * (length - 180)) / coast : length - (path.length - at),
+    );
+    path.length = length;
+    path.ice = true;
+    return path;
+  }
+  const lakeTrails = [
+    skate(0, [
+      [1789, 602],
+      [1484, 565],
+      [1165, 552],
+      [886, 555],
+      [770, 432],
+      [637, 354],
+      [488, 341],
+    ]),
+    skate(1, [
+      [1789, 602],
+      [1511, 610],
+      [1195, 627],
+      [960, 650],
+      [777, 636],
+      [578, 608],
+      [381, 632],
+    ]),
+    skate(2, [
+      [1789, 602],
+      [1590, 683],
+      [1370, 714],
+      [1157, 719],
+      [967, 735],
+      [858, 888],
+      [679, 935],
+      [532, 918],
+    ]),
+  ];
+  farTrails[3] = lakeTrails[2]!;
   const shelf = namedRoute("winter/shelf", [
     [985, 602],
     [948, 531],
@@ -384,7 +432,20 @@ export function createRoutes() {
     [1440, 361],
     [1494, 336],
   ]);
+  const lakeShelf = skate(
+    0,
+    [
+      [1789, 602],
+      [1513, 550],
+      [1082, 534],
+      [836, 483],
+      [637, 354],
+      [488, 341],
+    ],
+    shelf.length,
+  );
   return {
+    lakeShelf,
     fixedPaths,
     regionalPaths: new Map<string, Route>([
       ["calder/rail", slagTrails[0]!],
@@ -394,6 +455,10 @@ export function createRoutes() {
       ["calder/south", worksTrails[1]!],
       ["calder/east", worksTrails[2]!],
       ["mere/north", liftTrails[0]!],
+      ["mere/ice/shelf", lakeShelf],
+      ["mere/ice/stag", lakeTrails[0]!],
+      ["mere/ice/bell", lakeTrails[1]!],
+      ["mere/ice/widow", lakeTrails[2]!],
       ["mere/lake/north", mereTrails[0]!],
       ["mere/south", liftTrails[1]!],
       ["mere/lake/south", mereTrails[1]!],
@@ -419,6 +484,7 @@ export function createRoutes() {
     worksTrails,
     slagTrails,
     mereTrails,
+    lakeTrails,
     liftTrails,
     shelf,
   };

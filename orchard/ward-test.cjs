@@ -749,13 +749,14 @@ for (let tick = 1; tick <= 161; tick++) {
   const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
   const town = native.valley(names, true);
   town.voyage = true;
-  let loaded, beforePickup;
+  let loaded, beforePickup, start;
   for (let visits = 0; visits < 9; ) {
     native.stepVoyage(town);
-    if (town.tick === 96017) beforePickup = native.packWorld(town);
-    if (town.tick === 97245) loaded = native.packWorld(town);
+    if (visits === 8 && town.expedition?.tick === 822) beforePickup = native.packWorld(town);
+    if (visits === 8 && town.expedition?.tick === 2050) loaded = native.packWorld(town);
     if (town.expedition?.tick !== 1) continue;
     visits++;
+    if (visits === 8) start = town.tick - 1;
     if (visits >= 2 && visits <= 4) assert(native.orderWheel(town));
   }
   const advance = (api, t, tick) => {
@@ -778,7 +779,7 @@ for (let tick = 1; tick <= 161; tick++) {
     assert.deepEqual(api.programs.inspect(reloaded.crew[40], "cargo").last, {
       rule: 1,
       action: "recall",
-      at: 97205,
+      at: start + 2010,
       applied: "recall",
     });
     assert(!api.packWorld(reloaded, true).includes("ticks<=700"));
@@ -816,7 +817,7 @@ for (let tick = 1; tick <= 161; tick++) {
       api.stepVoyage(reroute);
       assert.equal(runner.run, prior - api.basinPace * 0.85);
       while (scout.bundle && run.expedition.tick < 2650) api.stepVoyage(run);
-      assert.equal(run.tick, qualified ? 97738 : 97825);
+      assert.equal(run.expedition.tick, qualified ? 2543 : 2630);
       assert.equal(scout.saved, saved + 15);
       for (const t of [run, resume]) advance(api, t, 2650);
       assert.equal(api.packWorld(run), api.packWorld(resume));

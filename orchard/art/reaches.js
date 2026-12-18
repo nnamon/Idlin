@@ -1140,8 +1140,8 @@ function paintReach(region, tools) {
     field(315, 975, 151, 46, ["#20332e", "#485335", "#77663a", "#b4874d"]);
     recoveryYard();
   } else if (mere) {
-    mist(1120, 83, 159, 120, "#d8f8ff81");
-    path("M1118 53A32 32 0 1 0 1143 102A31 31 0 0 1 1118 53", "#f3f9ee");
+    mist(442, 83, 159, 120, "#d8f8ff81");
+    path("M440 53A32 32 0 1 0 465 102A31 31 0 0 1 440 53", "#f3f9ee");
     for (const [left, top, wide] of [
       [1261, 109, 18],
       [1320, 81, 34],
@@ -1154,7 +1154,7 @@ function paintReach(region, tools) {
       [1722, 96, 10],
       [1854, 49, 46],
     ]) {
-      local(left, top, 1, () => {
+      local(left - 905, top, 1, () => {
         path(
           `M0 105V0l${wide * 0.7} -8L${wide} -3V105Z`,
           wash(-8, 106, "#202639", "#667990", "#afbbce"),
@@ -1263,12 +1263,12 @@ function paintReach(region, tools) {
           pick(["#a6cfda91", "#0d2234be", "#829db5aa"]),
         );
     }
-    drownedBell(1453, 995);
+    drownedBell(328, 978);
     for (const [left, base, spread, rise] of [
-      [1319, 331, 62, 29],
-      [1543, 279, 107, 35],
-      [1633, 596, 110, 62],
-      [1817, 647, 92, 76],
+      [295, 305, 62, 29],
+      [643, 291, 107, 35],
+      [112, 516, 110, 62],
+      [75, 717, 92, 76],
       [1835, 870, 89, 64],
       [660, 1014, 71, 74],
       [563, 1080, 155, 76],
@@ -1406,6 +1406,8 @@ function paintReach(region, tools) {
           scatter(0, 1, 26, 6, frost, 69, 5, -0.1);
         });
       }
+      brush.save();
+      brush.translate(...mereStations[1]);
       mist(171, 662, 157, 60, "#102032f2");
       stonework(
         "M67 664V572L87 555L114 557L121 538L173 524L206 544L230 540V651L160 668Z",
@@ -1475,6 +1477,9 @@ function paintReach(region, tools) {
       }
       path("M139 613L165 586M219 612L190 586", "#38272b", 6);
       rim(130, 585, 97, 2);
+      brush.restore();
+      brush.save();
+      brush.translate(...mereStations[0]);
       mist(410, 912, 212, 70, "#0d172bf2");
       stonework(
         "M267 883L271 821L315 812L321 788L354 796V748L382 734L395 752L406 733L415 709L436 720L447 736L459 729L471 756L488 769L488 891L389 910Z",
@@ -1601,8 +1606,9 @@ function paintReach(region, tools) {
       path("M461 857Q474 854 473 868V885L523 880V888", "#211b26", 5);
       path("M461 856Q474 853 473 867V884L523 879V887", "#bb8960", 2);
       scatter(374, 905, 43, 8, frost, 90, 5);
+      brush.restore();
     }
-    vestry();
+    local(mereBerth, 0, 1, vestry);
     function branch(left, top, angle, length, width) {
       const end = left + sin(angle) * length,
         tip = top - cos(angle) * length;
@@ -1635,7 +1641,7 @@ function paintReach(region, tools) {
       [1620, 293, 42],
       [1834, 322, 75],
       [1910, 706, 51],
-      [1643, 994, 57],
+      [1840, 1014, 57],
       [97, 974, 81],
     ]) {
       mist(left, top, 106, 24, "#262133dd");

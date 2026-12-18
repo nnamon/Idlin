@@ -32,7 +32,13 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
     assert(Math.abs(trail.length - measured) < 0.5);
     assert.deepEqual(routes.position(trail, trail.length), trail.points.at(-1));
   }
-  assert.equal(paths.farTrails[3], widow);
+  assert.equal(paths.farTrails[3], paths.lakeTrails[2]);
+  for (const [i, path] of paths.lakeTrails.entries()) {
+    assert.equal(path.length, paths.mereTrails[i].length);
+    assert(path.points.at(-1)[0] + routes.mereBerth < 600);
+    assert(path.points.every(([x], j) => !j || x < path.points[j - 1][0]));
+    assert.deepEqual(routes.position(path, path.length), path.points.at(-1));
+  }
   assert.equal(paths.regionalPaths.get("mere/lake/east"), widow);
   assert.notEqual(paths.regionalPaths.get("mere/east"), widow);
   const [x, y] = herd.points[0];

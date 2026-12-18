@@ -437,6 +437,12 @@ function hullWater(clock, center, water) {
   pen.restore();
 }
 function lighter(clock, front) {
+  if (town.ferry && trails(town) === lakeTrails) {
+    const x = mereBerth + 510 + 1260 - ferryPosition(clock - town.tick);
+    if (!front) for (const side of [-1, 1]) bearing(pen, x + side * 62, 757, 13, x / 13, 5);
+    strut(pen, x - 85, front ? 761 : 747, x + 85, front ? 761 : 747, 10, "oak");
+    return;
+  }
   const center = ferryPosition(clock - town.tick),
     water = 755 + Math.sin(clock * 0.19) * 1.3;
   if (town.ferry && trails(town) === hillTrails) {
@@ -587,6 +593,17 @@ function snowStance(level) {
   return smoothUnit((level - winterTrails[2].points.at(-1)[1]) / 10);
 }
 function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
+  if (index === 1 || left >= 0)
+    return drawClearing(pack, index, left, base, clock, winter, targets, 1);
+  pen.save();
+  pen.scale(-1, 1);
+  drawClearing(pack, index, -left, base, clock, winter, targets, -1);
+  pen.restore();
+  targets?.forEach((point) => {
+    point[0] = -point[0];
+  });
+}
+function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
   if (index === 1) {
     if (winter) snowMill(pack, clock);
     else gateWater(pack, clock);
@@ -607,8 +624,11 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
     const west = drake && (pack === town.ahead?.[index] || trails(town) === slagTrails);
     if (west) pack = { ...pack, west: true };
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
+    if (aim && facing < 0) aim[0] *= -1;
+    if (pack.landing && facing < 0)
+      pack = { ...pack, landing: [-pack.landing[0], pack.landing[1]] };
     drawGuard(pen, pack, left + (west ? -69 : drake ? 69 : 58), base, clock, aim, targets, growth);
-    if (pack.spirits) frostHost(pack, left, base, clock, targets);
+    if (pack.spirits) frostHost(pack, left, base, clock, targets, facing);
     return;
   }
   if (pack.engine) {
@@ -714,7 +734,7 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
   if (lynx && pack.landing && pack.rush != null) {
     const near = snowStance(pack.landing[1]);
     powder(
-      pack.landing[0] + 14 - 15 * near,
+      facing * pack.landing[0] + 14 - 15 * near,
       pack.landing[1] + 10 * near,
       clock - pack.rush - 0.7,
       13,
@@ -793,7 +813,7 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
         charge >= 10 ? pack.landing : pack.target && shorePoint(pack.target, pack.target.progress);
       if (aim) {
         const near = snowStance(aim[1]);
-        const landing = aim[0] - 15 * near + (rank ? 67 : 54);
+        const landing = facing * aim[0] - 15 * near + (rank ? 67 : 54);
         across += (landing - across) * surge;
         level += (aim[1] + 10 * near - level) * surge;
       }
@@ -1366,7 +1386,13 @@ function paintBristles() {
 }
 const bristles = paintBristles();
 function winterBoar(beast, clock) {
-  if (beast.otter) return mereOtter(beast, clock);
+  if (beast.otter) {
+    pen.save();
+    if (trails(town) === lakeTrails) pen.translate(mereBerth, 0);
+    mereOtter(beast, clock);
+    pen.restore();
+    return;
+  }
   const age = clock - (beast.fall ?? Infinity);
   if (age > 20) return;
   const impact = clock - beast.rush,
@@ -2160,7 +2186,7 @@ function roadCombat(clock, targets) {
     const engaged = !pack.spent && town.crew.some((m) => m.role === index + 5 && m.fighting);
     if (!engaged && !pack.contacts) continue;
     const [left, base] = road.points.at(-1);
-    const center = left + (road === slagTrails[2] ? -69 : 72);
+    const center = left + (road === slagTrails[2] ? -69 : left < 0 ? -72 : 72);
     const [x, y] = targets[index]?.[pack.rank] ?? [center, base - 30];
     combatMark(
       pack,
@@ -2267,7 +2293,8 @@ function draw() {
     if (member.rescue) {
       const { path, previous, at } = member.rescue;
       [left, base] = position(path, previous + (at - previous) * fraction);
-      if (!town.ferry.returning) left += ferryPosition(fraction) - 1260;
+      if (!town.ferry.returning)
+        left += (trails(town) === lakeTrails ? -1 : 1) * (ferryPosition(fraction) - 1260);
     }
     if (member.work) {
       const work = member.work;
@@ -2293,10 +2320,11 @@ function draw() {
       guard = Math.max(approach, followThrough);
       if (huntStyle(member)) guard = 0;
       if (member.role === 5 && !member.partySize)
-        left -= guard * Math.min(16, Math.max(0, member.lane));
+        left -=
+          (camera.berth === mereBerth ? -1 : 1) * guard * Math.min(16, Math.max(0, member.lane));
       else if (!member.partySize && town.journeys % 2) {
         const near = guard * snowStance(base);
-        left -= 15 * near;
+        left -= (camera.berth === mereBerth ? -1 : 1) * 15 * near;
         base += 10 * near;
       }
     }
@@ -2306,6 +2334,19 @@ function draw() {
         : scout
           ? stairPosition(member, travel)
           : null;
+    if (
+      camera.berth === mereBerth &&
+      member.role < 2 &&
+      !member.work &&
+      !member.transfer &&
+      !member.rescue &&
+      town.phase !== "travel"
+    ) {
+      const [dx, dy] = mereStations[member.role];
+      const amount = smoothUnit(travel / member.road.length);
+      left += dx * amount;
+      base += dy * amount;
+    }
     let depth = 0.7 + (base + (scout ? camera.rise : 0)) * 0.00034;
     if (stair) {
       if (!member.partySize || stair.flight.deck) {
@@ -2316,6 +2357,7 @@ function draw() {
     }
     if (
       camera.berth &&
+      camera.berth !== mereBerth &&
       member.role < 2 &&
       !member.transfer &&
       !member.work &&
@@ -2367,8 +2409,8 @@ function draw() {
       const [left, base] = shorePoint(member, member.road.length - step * 26);
       const level = base + (step % 2 ? 3 : -3);
       pen.globalAlpha = 0.68 * (1 - smoothUnit((covered - step * 26) / 140));
-      ellipse(left, level, 4.6, 1.7, "#324963");
-      ellipse(left - 1, level + 1, 4, 0.8, "#f2ffff");
+      ellipse(left + camera.berth, level, 4.6, 1.7, "#324963");
+      ellipse(left + camera.berth - 1, level + 1, 4, 0.8, "#f2ffff");
     }
     pen.globalAlpha = 1;
   }
@@ -2421,7 +2463,8 @@ function draw() {
     }
     const contact = clock - (member.contact ?? -100),
       finish = scout && !member.fighting && !member.rescue && contact < 5;
-    pen.scale(finish ? 1 : face, 1);
+    const strikeFace = camera.berth === mereBerth ? -1 : 1;
+    pen.scale(finish ? strikeFace : face, 1);
     const outfit = costumes.get(member.name),
       scale = atlas.scale[outfit] * 0.7;
     const style = scout && role !== 6 && !work && !trip ? huntStyle(member) : "";

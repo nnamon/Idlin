@@ -55,6 +55,7 @@ function passCountry(miles, west, east, fraction) {
   bankWeather(terrain, clock, packs);
   if (winter) snowMill(packs[1], clock, true, terrain);
   else gateWater(packs[1], clock, paths === slagTrails, paths === hillTrails);
+  if (paths === lakeTrails) pen.translate(mereBerth, 0);
   if (paths === hillTrails) pen.translate(...stepsBerth);
   if (paths === slagTrails) pen.translate(calderBerth, 0);
   for (const index of [0, 2])
@@ -335,6 +336,8 @@ function mereWorks(fraction, active) {
       if (member.role === 0) flow = Math.max(flow, draw);
     }
   pen.save();
+  pen.save();
+  pen.translate(...mereStations[0]);
   for (const [left, level] of [
     [382, 826],
     [412, 808],
@@ -355,6 +358,8 @@ function mereWorks(fraction, active) {
     disc(523, 897, 4, 1, "#e8b46c");
     pen.globalAlpha = 1;
   }
+  pen.restore();
+  pen.translate(...mereStations[1]);
   const haul = smoothUnit(reach / 0.48),
     swing = smoothUnit((reach - 0.43) / 0.4);
   const across = 170 + swing * 41,
@@ -408,7 +413,13 @@ function mereWorks(fraction, active) {
   pen.restore();
 }
 function winterWorks(fraction, active, region) {
-  if (region === 3) return mereWorks(fraction, active);
+  if (region === 3) {
+    pen.save();
+    pen.translate(mereBerth, 0);
+    mereWorks(fraction, active);
+    pen.restore();
+    return;
+  }
   let reach = 0,
     heat = 0,
     loaded = false;
@@ -954,7 +965,14 @@ function roadView(fraction) {
   const { focus, zoom, offset, west, east } = countryCamera(miles);
   const paths = miles < 1960 ? trails(town) : regionTrails(regionIndex(town, 1));
   const berth =
-    (paths === hillTrails ? stepsBerth[0] : paths === slagTrails ? calderBerth : 0) * (1 - focus);
+    (paths === lakeTrails
+      ? mereBerth
+      : paths === hillTrails
+        ? stepsBerth[0]
+        : paths === slagTrails
+          ? calderBerth
+          : 0) *
+    (1 - focus);
   const rise = paths === hillTrails ? stepsBerth[1] * (1 - focus) : 0;
   const top = 539 * (1 - 1 / zoom);
   const project = (across, level) => [

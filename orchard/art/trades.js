@@ -600,7 +600,7 @@ function drownedVigil(age, clock) {
   if (age <= 2) return;
   const { path, disc, rod, wash } = ironwork(pen);
   pen.save();
-  pen.translate(1453, 995);
+  pen.translate(328, 978);
   const opacity = pen.globalAlpha;
   for (const [left, size, delay] of [
     [26, 0.82, 2],
@@ -836,7 +836,12 @@ function bankWeather(region, clock, packs = town.packs) {
   if (region === 3) {
     const age = clock - (packs[1].started ?? Infinity);
     drownedVigil(age, clock);
-    return freezingFog(packs === town.packs ? trails(town)[2] : road, hazard, clock, age);
+    pen.save();
+    const current = packs === town.packs ? trails(town)[2] : road;
+    if (current === lakeTrails[2]) pen.translate(mereBerth, 0);
+    freezingFog(current, hazard, clock, age);
+    pen.restore();
+    return;
   }
   const { disc, rod } = ironwork(pen);
   pen.save();

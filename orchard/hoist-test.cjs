@@ -252,15 +252,15 @@ function bind(rules) {
     },
   });
   const plain = reload();
-  while (plain.tick < 34670) basic.stepVoyage(plain);
-  advance(t, 34650);
-  assert(t.packs[0].shots.some((s) => s.arrival === 34651 && s.hold === 18));
+  while (plain.tick < 34657) basic.stepVoyage(plain);
+  advance(t, 34637);
+  assert(t.packs[0].shots.some((s) => s.arrival === 34638 && s.hold === 18));
   const resume = reload();
-  for (const city of [t, resume]) advance(city, 34670);
+  for (const city of [t, resume]) advance(city, 34657);
   assert.equal(r.packWorld(t), r.packWorld(resume));
-  assert.equal(plain.packs[0].rush, 34670);
-  assert.equal(plain.crew.find((m) => m.name === who).knock, 34670);
-  assert.notEqual(owner().knock, 34670);
+  assert.equal(plain.packs[0].rush, 34657);
+  assert.equal(plain.crew.find((m) => m.name === who).knock, 34657);
+  assert.notEqual(owner().knock, 34657);
   assert.equal(t.packs[0].charge, 18);
   return r.packWorld(t);
 }

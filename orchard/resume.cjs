@@ -130,22 +130,25 @@ for (const rank of [1, 2]) {
   assert.throws(() => unpackWorld(packWorld(saved), names), /Invalid citizen appearance/);
 }
 // The lever operator has no trail yet when the four-seat lift opens.
-{
+for (const [journey, tick, berth, current, previous] of [
+  [3, 9470, "lakeBerth", [-272, 918], [1290, 935]],
+  [4, 11633, "hillBerth", [1340, -17], [1732, 491]],
+]) {
   const roster = Array.from({ length: 4 }, (_, i) => "Demo" + (i + 1));
   const town = valley(roster, true);
   town.voyage = true;
   const { stepVoyage } = require("./runtime.cjs");
-  while (town.tick < 11633) stepVoyage(town);
-  assert.equal(town.journeys, 4);
+  while (town.tick < tick) stepVoyage(town);
+  assert.equal(town.journeys, journey);
   assert.equal(town.phase, "landing");
   const saved = unpackWorld(packWorld(town), roster);
   const legacy = structuredClone(town);
-  delete legacy.hillBerth;
+  delete legacy[berth];
   const older = unpackWorld(packWorld(legacy), roster);
-  for (const run of [town, saved, older]) while (run.tick < 12053) stepVoyage(run);
+  for (const run of [town, saved, older]) while (run.tick < tick + 420) stepVoyage(run);
   assert.equal(packWorld(saved), packWorld(town));
-  assert.deepEqual(saved.crew.find((m) => m.role === 7).road.points.at(-1), [1340, -17]);
-  assert.deepEqual(older.crew.find((m) => m.role === 7).road.points.at(-1), [1732, 491]);
+  assert.deepEqual(saved.crew.find((m) => m.role === 7).road.points.at(-1), current);
+  assert.deepEqual(older.crew.find((m) => m.role === 7).road.points.at(-1), previous);
 }
 for (const raise of [false, true]) {
   const steps = valley(names, true);

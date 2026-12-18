@@ -125,9 +125,9 @@ function samples(load, court, jewel, make, glass) {
     trip.order("bind 48 keep 1");
     trip.shot(32401, "bound", 48, /Bindweed.*18 ticks/s);
     trip.order("wear 48");
-    trip.advance(34650);
+    trip.advance(34637);
     trip.restart();
-    trip.shot(34670, "held-briar", 48, /Bindweed/);
+    trip.shot(34657, "held-briar", 48, /Bindweed/);
     return groups;
   }
   if (process.argv.includes("--winding")) {
@@ -333,38 +333,38 @@ function samples(load, court, jewel, make, glass) {
   if (process.argv.includes("--recall") || process.argv.includes("--cargo")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
-    for (const at of [15351, 28658, 41938]) {
+    for (const at of [15351, 28658, 41934]) {
       trip.advance(at);
       trip.flywheel();
     }
-    trip.shot(95193, "recall-skill", "skills", /!recall full pace/);
+    trip.shot(95109, "recall-skill", "skills", /!recall full pace/);
     if (process.argv.includes("--cargo")) {
       trip.order("rule cargo recall if ticks<=700");
-      trip.shot(96019, "recall-ready", 0);
-      trip.advance(97205);
+      trip.shot(95935, "recall-ready", 0);
+      trip.advance(97121);
     } else {
-      trip.shot(97245, "recall-ready", 0);
+      trip.shot(97161, "recall-ready", 0);
       trip.order("recall");
     }
     trip.restart();
-    trip.shot(97395, "recall-fast", 0);
-    trip.shot(97807, "recall-shield", 0);
+    trip.shot(97311, "recall-fast", 0);
+    trip.shot(97723, "recall-shield", 0);
     return groups;
   }
   if (process.argv.includes("--flank")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
-    for (const at of [15351, 28658, 41938]) {
+    for (const at of [15351, 28658, 41934]) {
       trip.advance(at);
       trip.flywheel();
     }
-    trip.shot(108600 + 1750, "flank-warning", 0);
+    trip.shot(108492 + 1750, "flank-warning", 0);
     const control = run(names, "Demo41", trip.save());
-    control.shot(108600 + 2650, "flank-control", 0);
+    control.shot(108492 + 2650, "flank-control", 0);
     trip.order("recall");
-    trip.shot(108600 + 2145, "flank-hit", 0);
+    trip.shot(108492 + 2145, "flank-hit", 0);
     trip.restart();
-    trip.shot(108600 + 2650, "flank-end", 0);
+    trip.shot(108492 + 2650, "flank-end", 0);
     return groups;
   }
   if (process.argv.includes("--opening")) {

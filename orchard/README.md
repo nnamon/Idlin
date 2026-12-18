@@ -320,10 +320,9 @@ timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
 At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.
 
-On Pale Mere the hunters split at the quay. Trail 1 follows the northern
-shelf to the herd. Trail 2 reaches the bell above the rescue inlet. Ringing
-it clears the fog on trail 3, which turns southwest and follows the spit
-to the Widow. Two spirits shield her. Break both before either casts and
+At Pale Mere the city stops on the eastern shore. Hunters cross the ice west
+to the herd in the north and the Widow in the south. The middle party rings
+the bell to lift the fog from the Widow’s trail. Two spirits shield her. Break both before either casts and
 the elder grants an extra rare roll, the same bonus as the Rattle. Cleats
 block the spirits’ chill. Briar delays the spirit it hits. An older save
 on the lift routes finishes that landing on its original paths.

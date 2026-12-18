@@ -1134,7 +1134,7 @@ function paintBanks(winter = false, reach = 0) {
     lane("M1121 455Q1321 480 1316 532L1435 602", 47);
     lane("M1316 532Q920 553 664 649Q329 718 205 748", 40);
     lane("M664 649Q845 694 782 849", 32);
-  } else {
+  } else if (reach !== 3) {
     lane("M671 462Q887 463 871 542Q886 605 1027 609", 47);
     if (!winter) {
       lane("M876 543Q522 596 332 728Q217 795 145 743", 39);
@@ -1224,72 +1224,73 @@ function paintBanks(winter = false, reach = 0) {
         [1803, 986, 204, 174],
       ])
         crag(...rock);
-    crag(48, 666, 256, 189);
-    crag(255, 618, 149, 131);
-    mist(1570, 199, 800, 188, "#c2d4e1a9");
-    const sheet =
-      reach === 3
-        ? "M1321 570C1356 506 1312 444 1360 388L1407 312Q1482 289 1579 306L1601 348L1536 373Q1443 366 1436 413Q1416 461 1443 518L1401 571L1365 608Z"
-        : "M1319 564Q1338 474 1329 405L1378 319L1398 270L1462 273L1471 298L1589 307L1606 354L1542 382L1482 382L1462 443L1431 498L1387 535L1348 595Z";
-    path(sheet, wash(270, 593, "#22546b", "#72aabc", "#3d728d", "#91c1d2"));
-    brush.save();
-    brush.clip(new Path2D(sheet));
-    for (let mark = 0; mark < 2100; mark++)
-      patch(
-        1320 + rand(300),
-        270 + rand(332),
-        rand(36),
-        rand(1.7),
-        pick(["#1a3b5444", "#d0fafa37", "#f3f8ed55", "#356f9161"]),
-        rand(0.13) - 0.13,
-      );
-    for (let crack = 0; crack < 42; crack++) {
-      let across = 1320 + rand(260),
-        level = 290 + rand(290);
-      for (let step = 0; step < 7; step++) {
-        const next = across + rand(43) - 29,
-          base = level + rand(22) - 6;
-        stroke(across, level, next, base, "#11364d82", 2.4);
-        stroke(across, level - 1, next, base - 1, "#dcfffebe", 0.93);
-        across = next;
-        level = base;
-      }
-    }
-    brush.restore();
-    const shore = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    shore.setAttribute("d", sheet);
-    const length = shore.getTotalLength();
-    for (let along = 0; along < length; along += 2) {
-      const point = shore.getPointAtLength(along);
-      scatter(point.x, point.y, 14, 7, ["#79a7b8", "#a4c4d5", "#e3eee7", "#c3d7de"], 17, 6);
-      patch(point.x, point.y, rand(18), rand(2), "#f4f8fa99", -0.14);
-    }
-    if (reach !== 3)
-      for (let shard = 0; shard < 126; shard++) {
-        const across = 1372 + rand(95),
-          top = 170 + Math.abs(across - 1422) * 0.29 + rand(15),
-          bottom = 296 - rand(54),
-          wide = rand(8) + 1;
-        path(
-          `M${across} ${top}l${wide} -2L${across - 7} ${bottom}L${across - 13} ${bottom - 19}Z`,
-          wash(top, bottom, "#dce8ef", "#69a3b9", "#216581", "#95d9dc"),
+    if (reach !== 3) {
+      crag(48, 666, 256, 189);
+      crag(255, 618, 149, 131);
+      mist(1570, 199, 800, 188, "#c2d4e1a9");
+      const sheet =
+        reach === 3
+          ? "M1321 570C1356 506 1312 444 1360 388L1407 312Q1482 289 1579 306L1601 348L1536 373Q1443 366 1436 413Q1416 461 1443 518L1401 571L1365 608Z"
+          : "M1319 564Q1338 474 1329 405L1378 319L1398 270L1462 273L1471 298L1589 307L1606 354L1542 382L1482 382L1462 443L1431 498L1387 535L1348 595Z";
+      path(sheet, wash(270, 593, "#22546b", "#72aabc", "#3d728d", "#91c1d2"));
+      brush.save();
+      brush.clip(new Path2D(sheet));
+      for (let mark = 0; mark < 2100; mark++)
+        patch(
+          1320 + rand(300),
+          270 + rand(332),
+          rand(36),
+          rand(1.7),
+          pick(["#1a3b5444", "#d0fafa37", "#f3f8ed55", "#356f9161"]),
+          rand(0.13) - 0.13,
         );
-        stroke(across, top, across - 9, bottom - 9, "#d8ffffbd", 1);
-        scatter(across - 7, 290, 16, 8, ["#a6cbd5", "#e7f3f5", "#7da7c1"], 8, 5);
+      for (let crack = 0; crack < 42; crack++) {
+        let across = 1320 + rand(260),
+          level = 290 + rand(290);
+        for (let step = 0; step < 7; step++) {
+          const next = across + rand(43) - 29,
+            base = level + rand(22) - 6;
+          stroke(across, level, next, base, "#11364d82", 2.4);
+          stroke(across, level - 1, next, base - 1, "#dcfffebe", 0.93);
+          across = next;
+          level = base;
+        }
       }
+      brush.restore();
+      const shore = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      shore.setAttribute("d", sheet);
+      const length = shore.getTotalLength();
+      for (let along = 0; along < length; along += 2) {
+        const point = shore.getPointAtLength(along);
+        scatter(point.x, point.y, 14, 7, ["#79a7b8", "#a4c4d5", "#e3eee7", "#c3d7de"], 17, 6);
+        patch(point.x, point.y, rand(18), rand(2), "#f4f8fa99", -0.14);
+      }
+      if (reach !== 3)
+        for (let shard = 0; shard < 126; shard++) {
+          const across = 1372 + rand(95),
+            top = 170 + Math.abs(across - 1422) * 0.29 + rand(15),
+            bottom = 296 - rand(54),
+            wide = rand(8) + 1;
+          path(
+            `M${across} ${top}l${wide} -2L${across - 7} ${bottom}L${across - 13} ${bottom - 19}Z`,
+            wash(top, bottom, "#dce8ef", "#69a3b9", "#216581", "#95d9dc"),
+          );
+          stroke(across, top, across - 9, bottom - 9, "#d8ffffbd", 1);
+          scatter(across - 7, 290, 16, 8, ["#a6cbd5", "#e7f3f5", "#7da7c1"], 8, 5);
+        }
+    }
     if (reach === 3) {
-      // The tide has cut an inlet behind the southern spit.
-      // Leave open water below the southern edge for the rescue boat.
+      // Wind has scoured the lake clean between the northern graves and the belfry.
       const lake =
-        "M839 486Q1010 437 1038 345L1357 285L1536 298L1565 373L1454 428L1395 485L1357 538L1220 581L1124 547L1132 568L1280 578L1436 661L1583 659L1740 748L1692 834L1499 870L1345 818L1266 713L1044 695Q979 757 1060 802L1135 861L1276 855Q1429 838 1420 956L1393 1026L1187 1052L968 1042L894 906L814 727Z";
+        "M-30 410Q130 263 348 300C537 255 697 308 794 370L916 478Q1157 467 1397 519L1890 531L1960 957Q1714 890 1580 1014L1370 1040Q1150 962 990 948L982 962Q810 1067 542 1021L247 984Q42 954 -30 759Z";
       const sheetEdge = document.createElementNS("http://www.w3.org/2000/svg", "path");
       sheetEdge.setAttribute("d", lake);
       brush.save();
       brush.clip(new Path2D(lake));
       brush.fillStyle = wash(273, 867, "#d5e6eb", "#9fbdca", "#759cb3", "#b6ced7", "#8298b0");
-      brush.fillRect(800, 260, 1120, 820);
-      for (let i = 0; i < 4200; i++) {
-        const x = 860 + rand(1090),
+      brush.fillRect(0, 250, 1920, 830);
+      for (let i = 0; i < 8400; i++) {
+        const x = rand(1920),
           y = 290 + rand(773);
         patch(
           x,
@@ -1300,13 +1301,33 @@ function paintBanks(winter = false, reach = 0) {
           -0.12 + rand(0.17),
         );
       }
-      for (const trail of mereTrails) {
+      for (let seam = 0; seam < 62; seam++) {
+        let x = rand(1930),
+          y = 270 + rand(790);
+        const slope = rand(1.5) - 0.75;
+        for (let j = 0; j < 12; j++) {
+          const next = x + rand(35),
+            level = y + (next - x) * slope + rand(12) - 6;
+          stroke(x, y, next, level, "#23476055", 1.6);
+          stroke(x, y + 1.6, next, level + 1.6, "#d5ecfa9c", 1);
+          if (j % 4 === 0) scatter(x, y, 13, 4, ["#d1edf5ac", "#6f8eae8c"], 18, 3);
+          x = next;
+          y = level;
+        }
+      }
+      for (const trail of lakeTrails) {
         const [x, y] = trail.points.at(-1);
-        mist(x + 37, y, 197, 96, "#f1f6f0cc");
-        lane("M" + trail.points.join("L"), 38);
-        for (let mark = 12; mark < trail.length; mark += 8) {
-          const [left, base] = position(trail, mark);
-          patch(left + rand(18) - 9, base + rand(20) - 10, 4 + rand(6), 1.3, "#e6ffff9c", -0.26);
+        mist(x + mereBerth - 42, y, 186, 104, "#f1f6f0bb");
+        for (let mark = 10; mark < trail.length; mark += 5) {
+          const [u, v] = position(trail, mark);
+          patch(
+            u + mereBerth + rand(12) - 6,
+            v + rand(13) - 7,
+            3 + rand(4),
+            1.1,
+            "#e6ffff63",
+            -0.15,
+          );
         }
       }
       brush.restore();
@@ -1315,7 +1336,7 @@ function paintBanks(winter = false, reach = 0) {
         const point = sheetEdge.getPointAtLength(step);
         const x = point.x + 5 * sin(step * 0.041) + 3 * sin(step * 0.12),
           y = point.y + 6 * sin(step * 0.034) + 3 * sin(step * 0.19);
-        if (x < 950 && y < 815) {
+        if (y < 750 || x > 1130) {
           scatter(x, y, 52, 22, ["#94a7bd72", "#cbd3da88", "#95aabb93", "#7e939f80"], 85, 13);
           continue;
         }
@@ -1323,13 +1344,18 @@ function paintBanks(winter = false, reach = 0) {
         scatter(x, y - 2, 13, 6, ["#dde5e7", "#acccda", "#e0eeee"], 15, 5);
       }
       for (const [left, base, rise] of [
-        [1486, 535, 102],
-        [1524, 519, 82],
-        [1580, 530, 140],
-        [1412, 604, 54],
-        [1440, 615, 35],
-        [1499, 608, 65],
-        [1332, 837, 44],
+        [65, 409, 178],
+        [134, 413, 140],
+        [102, 458, 181],
+        [175, 439, 117],
+        [725, 286, 115],
+        [795, 329, 135],
+        [848, 363, 108],
+        [906, 383, 95],
+        [84, 876, 165],
+        [160, 933, 155],
+        [216, 952, 118],
+        [1163, 1040, 145],
       ])
         tree(left, base, rise, true);
     } else {
@@ -3505,6 +3531,8 @@ function paintBanks(winter = false, reach = 0) {
         -0.2,
       );
     }
+    brush.save();
+    if (reach === 3) brush.translate(mereBerth + 164, 269);
     for (const [left, base, radius] of [
       [373, 757, 296],
       [500, 789, 149],
@@ -3541,8 +3569,11 @@ function paintBanks(winter = false, reach = 0) {
         });
       }
     }
-    sledRoad("M866 536C495 530 531 683 213 666");
-    sledRoad("M866 528C740 622 846 840 503 909");
+    if (reach !== 3) {
+      sledRoad("M866 536C495 530 531 683 213 666");
+      sledRoad("M866 528C740 622 846 840 503 909");
+    }
+    brush.restore();
     function lamp(left, base) {
       mist(left, base, 56, 52, "#ed7e23a0");
       mist(left, base, 18, 22, "#ffd187da");
@@ -3762,7 +3793,7 @@ function paintBanks(winter = false, reach = 0) {
     for (let index = 0; index < 110; index++)
       tree(rand(1990), 1100 + rand(145), 55 + rand(90), index % 9 === 0);
   else if (!reach) nearGarden();
-  if (reach === 3) paintShelf(brush, 1);
+
   if (reach)
     paintReach(reach, {
       brush,

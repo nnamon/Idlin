@@ -448,7 +448,7 @@ function paintWidow(ink, pose, elder) {
   ink.restore();
 }
 
-function frostHost(pack, left, base, clock, targets) {
+function frostHost(pack, left, base, clock, targets, facing = 1) {
   const glow = (x, y, radius, alpha) => {
     const light = pen.createRadialGradient(x, y, 0, x, y, radius);
     light.addColorStop(0, "#ecffff");
@@ -485,7 +485,8 @@ function frostHost(pack, left, base, clock, targets) {
     }
     const target = town.crew[spirit.aim];
     if (target?.fighting && ((spirit.health && rise) || cast < 6)) {
-      const [tx, ty] = shorePoint(target, target.progress);
+      const [px, ty] = shorePoint(target, target.progress);
+      const tx = facing * px;
       glow(tx, ty, 25, rise * 0.75);
       for (let n = 0; n < 8; n++) {
         const t = (n / 8 + clock * 0.075) % 1;

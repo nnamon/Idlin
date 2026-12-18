@@ -269,8 +269,8 @@ for (const ring of [false, true]) {
   const hunter = town.crew.find((member) => member.role === 5 && member.load && !member.grip);
   assert.equal(!!hunter.returnRoad, ring);
   const [left, base] = shorePoint(hunter, hunter.progress);
-  if (ring) assert(left < 1300 && base < 415);
-  else assert(left > 1380 && base > 425);
+  if (ring) assert(left > 0 && base > 440);
+  else assert(left < -100 && base < 360);
   while (town.tick < 6740) {
     stepTown(town);
     for (const member of party)
@@ -706,11 +706,17 @@ for (const early of [true, false]) {
     for (const member of hunters) {
       const [left, base] = shorePoint(member, member.progress),
         [last, level] = feet.get(member);
-      assert(Math.hypot(left - last, base - level) < 10, `jump ${member.name} ${town.tick}`);
+      // The run across the lake covers more ground per tick. Check each
+      // interpolated half-step, including the change onto the return shelf.
+      const middle = shorePoint(member, (member.prior + member.progress) / 2);
+      assert(
+        distance([last, level], middle) < 10 && distance(middle, [left, base]) < 10,
+        `jump ${member.name} ${town.tick}`,
+      );
       feet.set(member, [left, base]);
       if (member.fighting) {
         assert.equal(herd.brake, 0);
-        assert.equal(member.road.points.at(-1)[0], 1494 + herd.range);
+        assert.equal(member.road.points.at(-1)[0], -316 - herd.range);
       }
     }
   }
@@ -974,9 +980,9 @@ for (const stocked of [false, true]) {
                 [558, 918],
               ]
             : [
-                [1355, 432],
-                [1470, 776],
-                [1146, 998],
+                [-167, 354],
+                [-226, 608],
+                [-125, 935],
               ]
         )[member.role - 5];
         if (distance(position(member.road, member.progress), waypoint) < 6) {

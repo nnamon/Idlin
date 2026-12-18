@@ -491,9 +491,9 @@ function carvedVotive(index, height) {
 function mereLights(age, clock) {
   const { path, rod, disc } = ironwork(pen);
   for (const [index, [left, base, height]] of [
-    [1433, 324, 19],
-    [1276, 360, 27],
-    [1090, 369, 7],
+    [569, 317, 19],
+    [725, 422, 27],
+    [828, 458, 7],
   ].entries()) {
     const light = smoothUnit((age - 4 - index * 3.75) / 2.5);
     pen.save();
@@ -640,7 +640,8 @@ function snowMill(mill, clock, travel = false, terrain = terrainIndex()) {
       }
   }
   pen.save();
-  pen.translate(1695, 739);
+  const west = terrain === 3 && (travel || trails(town) === lakeTrails);
+  pen.translate(west ? 285 : 1695, west ? 627 : 739);
   if (terrain === 3) {
     belfryPlate ??= mereBelfry();
     pen.drawImage(belfryPlate, -120, -205, 300, 280);
@@ -694,6 +695,16 @@ function snowMill(mill, clock, travel = false, terrain = terrainIndex()) {
     }
   }
   pen.restore();
+  if (west) {
+    for (const lane of [-14, 14]) {
+      const worker = !travel && town.crew.find((m) => m.role === 6 && m.lane === lane);
+      const wheel = 366,
+        base = 632 + lane;
+      strut(pen, wheel, base, wheel, base - 34, 6, "oak");
+      bearing(pen, wheel, base - 33, 11, ((worker?.turns || 0) * Math.PI) / 9, 5);
+    }
+    return;
+  }
   for (const lane of [-14, 14]) {
     const member = travel
       ? null

@@ -16,6 +16,8 @@ const {
   worksTrails,
   slagTrails,
   mereTrails,
+  lakeTrails,
+  lakeShelf,
   liftTrails,
   shelf,
 } = createRoutes();
@@ -24,7 +26,7 @@ const layout = createDeck();
 const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
-const { calderBerth, stepsBerth } = orchardRules.routes;
+const { calderBerth, mereBerth, mereStations, stepsBerth } = orchardRules.routes;
 const valveDistance = 250;
 const valveTicks = 18;
 const coolingTicks = 9;
@@ -89,7 +91,7 @@ function footingNote(town, member) {
 function regionTrails(region) {
   return {
     works: slagTrails,
-    mere: mereTrails,
+    mere: lakeTrails,
     steps: hillTrails,
     winter: winterTrails,
     orchard: roads.slice(5),
@@ -118,18 +120,41 @@ function trails(town) {
     return worksTrails;
   // Keep an old crew and its guard together through the current landing.
   if (
-    paths === mereTrails &&
+    paths === lakeTrails &&
     town.crew.some(
-      (m) => m.role >= 5 && liftTrails.some((p) => m.road?.points.includes(p.points[0])),
+      (m) =>
+        m.role >= 5 &&
+        liftTrails.some((p) => (m.returnRoad ?? m.road)?.points.includes(p.points[0])),
     )
   )
     return liftTrails;
+  if (
+    paths === lakeTrails &&
+    ((town.crew.length < 6 && town.phase === "landing" && !town.lakeBerth) ||
+      town.crew.some(
+        (m) =>
+          m.role >= 5 &&
+          mereTrails.some((p) => (m.returnRoad ?? m.road)?.points.includes(p.points[0])),
+      ))
+  )
+    return mereTrails;
   return paths;
+}
+function onLake(path) {
+  return (
+    path.points.includes(lakeShelf.points[0]) ||
+    lakeTrails.some((p) => path.points.includes(p.points[0]))
+  );
 }
 function chasePath(path, herd) {
   if (!herd?.stand) return path;
   const [left, level] = path.points.at(-1);
-  const extended = route([...path.points, [left + herd.stand, level + herd.stand * 0.075]]);
+  const dx = onLake(path) ? -herd.stand : herd.stand;
+  const extended = route([...path.points, [left + dx, level + herd.stand * 0.075]]);
+  if (dx < 0) {
+    extended.length = path.length + Math.hypot(dx, herd.stand * 0.075);
+    extended.stops = [...path.stops, extended.length];
+  }
   extended.trail = path;
   return extended;
 }
@@ -172,6 +197,8 @@ function bellPath(town) {
 }
 // Keep both ends of the route unchanged when a slab breaks off the southern lip.
 function winterShelf(town, home, member) {
+  if (trails(town) === lakeTrails)
+    return chasePath(home ? deckApproach([home], lakeShelf) : lakeShelf, town.packs[0]);
   const split = town.packs[0].splitAt != null;
   if (!split && !home && !member?.partySize) return chasePath(shelf, town.packs[0]);
   const points = [...shelf.points];
@@ -333,6 +360,8 @@ function assignments(town) {
   // Small crews can start a landing without a trail assigned. Preserve their route on reload.
   if (town.crew.length < 6 && regionIndex(town) === 4) town.hillBerth = true;
   else delete town.hillBerth;
+  if (town.crew.length < 6 && regionIndex(town) === 3) town.lakeBerth = true;
+  else delete town.lakeBerth;
   const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
@@ -920,6 +949,11 @@ function smallParty(town, member) {
 }
 function deckApproach(prefix, trail) {
   const path = route([...prefix, ...trail.points]);
+  if (trail === lakeShelf || lakeTrails.includes(trail)) {
+    const offset = path.stops[prefix.length];
+    path.stops = [...path.stops.slice(0, prefix.length), ...trail.stops.map((at) => offset + at)];
+    path.length = offset + trail.length;
+  }
   if (trail.stairStart !== undefined) {
     const approach = path.stops[prefix.length];
     path.stairStart = approach + trail.stairStart;
@@ -1802,6 +1836,7 @@ function trailPoint(member, travel) {
   if (hillTrails.some((path) => trail.points.includes(path.points[0])))
     return orchardRules.formations.openGround(member, travel, true);
   if (
+    onLake(trail) ||
     mereTrails.some((path) => trail.points.includes(path.points[0])) ||
     slagTrails.some((path) => trail.points.includes(path.points[0]))
   )
@@ -1919,9 +1954,11 @@ function launch(town) {
         749 + (index % 2) * 9,
       ];
     const points = [start];
+    const lake = trails(town) === lakeTrails;
+    if (lake) target[0] -= 750;
     const hill = trails(town) === hillTrails;
     if (hill) target[1] -= 130;
-    const yard = hill || trails(town) === slagTrails;
+    const yard = lake || hill || trails(town) === slagTrails;
     if (!yard)
       for (let stop = member.road.stops.length - 1; stop >= 0; stop--) {
         const along = member.road.stops[stop];
@@ -1930,7 +1967,9 @@ function launch(town) {
       }
     if (!yard && start[0] > 1340) points.push([1358, 636]);
     const swept = !yard && start[0] < 1300;
-    if (hill) points.push([1120, 548]);
+    if (lake) {
+      if (start[0] < 240) points.push([240, 716]);
+    } else if (hill) points.push([1120, 548]);
     else if (yard) points.push([1060, 795]);
     else if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
     else points.push([1324, 701], [1302, 748]);
@@ -1984,14 +2023,19 @@ function recover(town) {
       member.rescue = {
         ...(member.rescue.lostGear ? { lostGear: member.rescue.lostGear } : {}),
         path: route([
-          [left - 174, base],
-          ...(trails(town) === hillTrails
-            ? [[1034, 620]]
-            : [
-                [1034, 748],
-                [1008, 704],
-                [966, 640],
-              ]),
+          [left + (trails(town) === lakeTrails ? 174 : -174), base],
+          ...(trails(town) === lakeTrails
+            ? [
+                [780, 710],
+                [883, 661],
+              ]
+            : trails(town) === hillTrails
+              ? [[1034, 620]]
+              : [
+                  [1034, 748],
+                  [1008, 704],
+                  [966, 640],
+                ]),
           shorePoint(member, 0),
         ]),
         at: 0,
