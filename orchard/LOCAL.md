@@ -747,6 +747,12 @@ can turn on them while the sword scout is staggered or heading home.
 Watch the chevron before contact. If several sword scouts are fighting,
 the keeper rotates among them in crew order.
 
+From the sixth Basin visit, seed drills at Bog oak, Resin and Pitch
+guard against groups of ranged fighters for the first two swings.
+**Guard −2** takes two damage off each shot, down to one. Send a
+Sword scout to the same site. While they’re fighting, the guard opens
+even for shots already in flight. A lone fighter faces no guard.
+
 At Copper, Slate and Lead, the reaper aims at the closest fighter when
 it starts a swing. Send `!sword` before setting out to stand in front.
 At Amber, River glass and Opal, the drake dives at the farthest fighter.

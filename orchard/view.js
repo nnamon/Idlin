@@ -222,6 +222,8 @@ function fieldDetail(m, world) {
   if (m.state === "fight" || m.state === "hurt") {
     if (m.wounds === 4)
       return m.push || (m.site.springDrake && m.style === "Sword") ? "Fatal hit" : "Safety limit";
+    const guard = orchardRules.combat.drillGuard(town.journeys ?? 0, m.site, world.crew);
+    if (guard && m.state === "fight") return m.site.name + " · Guard −" + guard;
     return m.push ? "Pushing" : m.retreatRule ? "Retreat rule" : m.site.name;
   }
   if (m.nextSite) return "Next  " + m.nextSite.name;

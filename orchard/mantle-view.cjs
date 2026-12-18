@@ -99,6 +99,25 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--drill")) {
+    for (const sword of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "LuckyLuka_");
+      trip.advance(61350);
+      trip.order("else style bow");
+      trip.order(sword ? "else style sword" : "else style bow", "OatmilkOtis");
+      trip.advance(61353);
+      for (const name of ["LuckyLuka_", "OatmilkOtis"]) {
+        trip.order("gather Bog oak", name);
+      }
+      trip.order("recall", "Ravenclaw_Rae");
+      trip.advance(61620);
+      trip.restart();
+      trip.shot(61622, sword ? "drill-open" : "drill-guard", 0);
+      trip.shot(61622, sword ? "drill-full" : "drill-reduced", [sword ? "−3" : "−1"]);
+      if (!sword) trip.shot(61671, "drill-spent", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--dredger")) {
     const trip = run(require("./crew.cjs").readCrew().names, "quietkoala");
     trip.advance(36000);
@@ -619,6 +638,11 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (
+    stage.startsWith("drill-") &&
+    get("haul").textContent.includes("Guard −2") !== (stage === "drill-guard")
+  )
+    throw Error("Wrong drill guard: " + get("haul").textContent);
   if (stage.startsWith("core-")) {
     const core = town.packs[0];
     if (
@@ -664,6 +688,7 @@ async function run() {
     [
       "returns",
       "hoist",
+      "drill",
       "dredger",
       "pack",
       "rush",
@@ -911,6 +936,7 @@ async function run() {
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "opening" ||
+              prefix === "drill" ||
               prefix === "flank" ||
               prefix === "recall" ||
               prefix === "brace"

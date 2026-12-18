@@ -7,6 +7,41 @@ const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
 
+for (const combat of [require("./combat.ts"), bundle.combat]) {
+  const drill = { engine: "sower", hits: 0, hp: 10 };
+  const bow = { site: drill, style: "Bow", state: "fight" };
+  const sword = { ...bow, style: "Sword" };
+  const pair = [bow, { ...bow, style: "Briar" }];
+  assert.equal(combat.drillGuard(24, drill, pair), 0);
+  assert.equal(combat.drillGuard(30, drill, [bow]), 0);
+  assert.equal(combat.drillGuard(30, drill, pair), 2);
+  assert.equal(combat.drillGuard(30, drill, [...pair, sword]), 0);
+  const arrow = { site: drill, style: "Bow", shooter: "Archer", arrival: 20 };
+  const field = {
+    tick: 19,
+    crew: pair,
+    sites: [drill],
+    shots: [arrow, { ...arrow, damage: 1 }, { ...arrow, arrival: 7 }],
+  };
+  const damage = [];
+  const resolve = () =>
+    combat.basinShots(field, 30, { Bow: { damage: 5 } }, (...args) => damage.push(args[5]));
+  resolve();
+  assert.deepEqual(damage, []);
+  assert.equal(field.shots.length, 3);
+  field.tick++;
+  resolve();
+  assert.deepEqual(damage, [3, 1]);
+  assert.equal(field.shots.length, 2);
+  drill.hits = 1;
+  assert.equal(combat.drillGuard(30, drill, [...pair, { ...sword, state: "hurt" }]), 2);
+  assert.equal(combat.drillGuard(30, drill, [...pair, { ...sword, site: {} }]), 2);
+  drill.engine = "reaper";
+  assert.equal(combat.drillGuard(30, drill, pair), 0);
+  drill.engine = "sower";
+  drill.hits = 2;
+  assert.equal(combat.drillGuard(30, drill, pair), 0);
+}
 for (const api of [require("./tactics.ts"), bundle.tactics]) {
   const range = (n) => n.range;
   const group = [82, 0, 48, 0].map((range) => ({ range }));
@@ -255,3 +290,41 @@ for (const r of [native, native.createRuntime(bundle)]) {
   }
 }
 console.log("Basin targets, Copper returns and Opal pursuit matched across both builds");
+
+// The same Bog oak attack on visit six, with only the second style rule changed.
+const boarding = native.valley(names, true);
+boarding.voyage = true;
+while (boarding.tick < 61350) native.stepVoyage(boarding);
+const departure = native.packWorld(boarding);
+for (const api of [native, native.createRuntime(bundle)]) {
+  for (const sword of [false, true]) {
+    const town = api.unpackWorld(departure, names);
+    for (const m of town.crew.slice(0, 2))
+      assert(api.programs.edit(m, "else style " + (m.index && sword ? "sword" : "bow")));
+    const advance = (t, tick) => {
+      while (t.tick < tick) api.stepVoyage(t);
+    };
+    advance(town, 61353);
+    const field = town.expedition;
+    assert.equal(town.journeys, 30);
+    for (const m of field.crew.slice(0, 2))
+      assert(api.fieldCommand(field, m.name, "gather Bog oak", town));
+    const site = field.sites.find((s) => s.id === "bog-oak");
+    for (const m of field.crew.slice(2))
+      if (m.site === site) assert(api.fieldCommand(field, m.name, "recall", town));
+    advance(town, 61620);
+    const shot = field.shots.find((q) => q.site === site && q.arrival === 270);
+    assert.equal(shot.damage, 3);
+    const resumed = api.unpackWorld(api.packWorld(town), names);
+    advance(town, 61622);
+    assert.equal(
+      site.contacts.find((c) => c.at === 270 && c.name === shot.shooter).damage,
+      sword ? 3 : 1,
+    );
+    for (const t of [town, resumed]) advance(t, 61700);
+    assert.equal(site.fall, sword ? 320 : 333);
+    assert.equal(site.hits, sword ? 2 : 3);
+    assert.equal(api.packWorld(town), api.packWorld(resumed));
+  }
+}
+console.log("Bog oak guard and Sword escort matched after an in-flight restart");

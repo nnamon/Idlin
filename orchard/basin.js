@@ -495,13 +495,7 @@ function chooseSite(world, member, town) {
 function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
-  for (const site of world.sites) orchardRules.combat.expire(site, world.tick);
-  for (const shot of world.shots) {
-    if (shot.arrival === world.tick)
-      basinHit(shot.site, shot.style, world.tick, shot.shooter, shot.crit, shot.damage, shot.hold);
-  }
-  if (world.shots.length)
-    world.shots = world.shots.filter((shot) => world.tick < shot.arrival + 13);
+  orchardRules.combat.basinShots(world, town?.journeys ?? 0, basinStyles, basinHit);
   for (const site of world.sites) {
     if (site.lastShove && world.tick - site.fall >= 13) delete site.lastShove;
     if (!site.hp) continue;

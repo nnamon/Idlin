@@ -96,3 +96,61 @@ export function validate(
     last = c.at;
   }
 }
+
+type DrillSite = Target & { engine: string | null; hits: number; hp: number };
+type Fighter = { site: unknown; state: string; style: string };
+type Shot = {
+  arrival: number;
+  site: DrillSite;
+  style: string;
+  shooter: string;
+  crit?: boolean;
+  damage?: number;
+  hold?: number;
+};
+
+// The seed drill folds its guard after the second swing. Check the line
+// at impact so a Sword can open a shot already in flight.
+export function drillGuard(journeys: number, site: DrillSite, crew: readonly Fighter[]) {
+  if (journeys < 30 || site.engine !== "sower" || !site.hp || site.hits >= 2) return 0;
+  let fighters = 0;
+  for (const member of crew) {
+    if (member.site !== site || member.state !== "fight") continue;
+    if (member.style === "Sword") return 0;
+    fighters++;
+  }
+  return fighters >= 2 ? 2 : 0;
+}
+
+export function basinShots(
+  world: { tick: number; sites: DrillSite[]; crew: Fighter[]; shots: Shot[] },
+  journeys: number,
+  styles: Record<string, { damage: number }>,
+  hit: (
+    site: DrillSite,
+    style: string,
+    tick: number,
+    name: string,
+    crit: boolean | undefined,
+    damage: number,
+    hold?: number,
+  ) => void,
+) {
+  const { tick, shots } = world;
+  for (const site of world.sites) expire(site, tick);
+  for (const shot of shots) {
+    if (shot.arrival !== tick) continue;
+    const guard = drillGuard(journeys, shot.site, world.crew);
+    const damage = shot.damage ?? styles[shot.style]!.damage;
+    hit(
+      shot.site,
+      shot.style,
+      tick,
+      shot.shooter,
+      shot.crit,
+      Math.max(1, damage - guard),
+      shot.hold,
+    );
+  }
+  if (shots.length) world.shots = shots.filter((shot) => tick < shot.arrival + 13);
+}
