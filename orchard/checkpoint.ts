@@ -8,7 +8,7 @@ function shape(fields: string, children: Record<string, string> = {}): Shape {
 const shapes: Record<string, Shape> = {
   town: shape(
     `lockCircuit tick oil iron fuel parts open raises glass lost shipments drive
-    journeys phase travel setGlass standing dispatchGap voyage earlyIce duration nextLoot nextRoll kitVersion tailored woven jeweled floodTick
+    journeys phase travel setGlass standing dispatchGap voyage earlyIce hillBerth duration nextLoot nextRoll kitVersion tailored woven jeweled floodTick
     docked extraOil counterweight reelBearing governor governorTick seedWheel meter winchDrum
     drumTick capstan flywheel`,
     {

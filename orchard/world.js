@@ -9,6 +9,8 @@ const {
   workplace,
   winterTrails,
   sunTrails,
+  hillTrails,
+  hillFlights,
   sunFlights,
   farTrails,
   worksTrails,
@@ -22,7 +24,7 @@ const layout = createDeck();
 const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
-const { calderBerth } = orchardRules.routes;
+const { calderBerth, stepsBerth } = orchardRules.routes;
 const valveDistance = 250;
 const valveTicks = 18;
 const coolingTicks = 9;
@@ -88,13 +90,23 @@ function regionTrails(region) {
   return {
     works: slagTrails,
     mere: mereTrails,
-    steps: sunTrails,
+    steps: hillTrails,
     winter: winterTrails,
     orchard: roads.slice(5),
   }[circuit[region].trails];
 }
 function trails(town) {
   const paths = regionTrails(regionIndex(town));
+  if (
+    paths === hillTrails &&
+    ((town.crew.length < 6 && town.phase === "landing" && !town.hillBerth) ||
+      town.crew.some(
+        (m) =>
+          m.role >= 5 &&
+          sunTrails.some((p) => (m.returnRoad ?? m.road)?.points.includes(p.points.at(-1))),
+      ))
+  )
+    return sunTrails;
   if (
     paths === slagTrails &&
     town.crew.some(
@@ -318,6 +330,9 @@ function valley(names, standing = false, lockCircuit = false) {
   return town;
 }
 function assignments(town) {
+  // Small crews can start a landing without a trail assigned. Preserve their route on reload.
+  if (town.crew.length < 6 && regionIndex(town) === 4) town.hillBerth = true;
+  else delete town.hillBerth;
   const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
@@ -477,17 +492,27 @@ function abbeyReturn(town, member) {
     hunt = trailPoint(member, member.progress);
   const spacing = stopAt(town).id === "calder" ? 0.17 : 0.4;
   const cut = trails(town) === slagTrails;
-  const way = cut
+  const uphill = trails(town) === hillTrails;
+  const way = uphill
     ? [
-        [1012, 529],
-        [1021, 469],
-        [1023, 394],
-        [1032, 347],
-        [1080, 321],
+        [1000, 455],
+        [1004, 301],
+        [1004, 113],
+        [990, 10],
+        [964, -34],
       ]
-    : abbeyWay;
+    : cut
+      ? [
+          [1012, 529],
+          [1021, 469],
+          [1023, 394],
+          [1032, 347],
+          [1080, 321],
+        ]
+      : abbeyWay;
   const stones = way.map(([left, base]) => [left, base + member.lane * spacing]);
-  if (member.partySize && !cut) stones[0] = [exit[0], 490];
+  if (member.partySize && uphill) stones.unshift([985, 548]);
+  else if (member.partySize && !cut) stones[0] = [exit[0], 490];
   const path = route([exit, ...stones, hunt]);
   // A new lift can open before the last carrier gets home.
   path.gate = gate;
@@ -1774,6 +1799,8 @@ function trailPoint(member, travel) {
   const [left, base] = position(member.road, travel);
   if (member.road.refuge) return [left, base];
   const trail = member.road.trail ?? member.road;
+  if (hillTrails.some((path) => trail.points.includes(path.points[0])))
+    return orchardRules.formations.openGround(member, travel, true);
   if (
     mereTrails.some((path) => trail.points.includes(path.points[0])) ||
     slagTrails.some((path) => trail.points.includes(path.points[0]))
@@ -1892,7 +1919,9 @@ function launch(town) {
         749 + (index % 2) * 9,
       ];
     const points = [start];
-    const yard = trails(town) === slagTrails;
+    const hill = trails(town) === hillTrails;
+    if (hill) target[1] -= 130;
+    const yard = hill || trails(town) === slagTrails;
     if (!yard)
       for (let stop = member.road.stops.length - 1; stop >= 0; stop--) {
         const along = member.road.stops[stop];
@@ -1901,7 +1930,8 @@ function launch(town) {
       }
     if (!yard && start[0] > 1340) points.push([1358, 636]);
     const swept = !yard && start[0] < 1300;
-    if (yard) points.push([1060, 795]);
+    if (hill) points.push([1120, 548]);
+    else if (yard) points.push([1060, 795]);
     else if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
     else points.push([1324, 701], [1302, 748]);
     points.push(target);
@@ -1955,9 +1985,13 @@ function recover(town) {
         ...(member.rescue.lostGear ? { lostGear: member.rescue.lostGear } : {}),
         path: route([
           [left - 174, base],
-          [1034, 748],
-          [1008, 704],
-          [966, 640],
+          ...(trails(town) === hillTrails
+            ? [[1034, 620]]
+            : [
+                [1034, 748],
+                [1008, 704],
+                [966, 640],
+              ]),
           shorePoint(member, 0),
         ]),
         at: 0,

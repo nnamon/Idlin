@@ -956,19 +956,17 @@ function paintBanks(winter = false, reach = 0) {
       : reach === 3
         ? "M-60 206Q378 156 939 231L905 339Q1013 436 963 471L1040 558L1036 652Q963 687 978 772C958 819 854 791 838 841Q831 880 714 909C612 932 698 1021 485 1008L214 1130H-60Z"
         : reach === 4
-          ? "M-60 190Q345 166 1002 200Q1124 234 1066 273C1023 295 1074 345 1017 369Q940 417 975 473L1030 564L1016 656C967 691 927 696 943 763Q975 859 926 892C827 954 686 903 628 995Q611 1040 493 1130H-60Z"
+          ? "M-60 180Q460 147 930 202Q1480 171 1980 162V1140H-60Z"
           : "M-60 204Q330 150 886 232Q980 270 911 326Q817 369 978 453Q924 502 1051 554L1030 650Q936 727 1029 778Q1174 831 1060 897Q802 946 921 1160H-60Z",
     ["#758348", "#acac67", "#445f42", "#989652"],
   );
-  if (reach !== 2)
+  if (reach !== 2 && reach !== 4)
     meadow(
       reach === 3
         ? "M1960 174Q1698 186 1630 235C1586 277 1462 215 1426 282Q1411 304 1333 315Q1269 324 1317 373L1484 356Q1545 363 1465 433L1330 551L1310 662Q1392 668 1444 731C1485 784 1629 797 1748 778Q1805 770 1815 816Q1825 888 1960 895Z"
-        : reach === 4
-          ? "M1960 150Q1410 131 1283 242C1268 304 1126 272 1166 348Q1190 381 1264 382Q1338 401 1324 465L1297 541L1313 661Q1400 723 1486 753C1585 785 1634 829 1590 900Q1546 951 1642 1003L1741 1121H1960Z"
-          : winter
-            ? "M1960 150Q1170 120 1263 280Q1380 370 1254 465L1327 551L1310 666Q1470 692 1350 808L1212 1130H1960Z"
-            : "M1950 186Q1168 156 1133 253Q1125 294 1337 320Q1458 355 1310 432Q1227 497 1327 551L1310 666Q1341 718 1486 753Q1617 817 1438 896L1315 1130H1960Z",
+        : winter
+          ? "M1960 150Q1170 120 1263 280Q1380 370 1254 465L1327 551L1310 666Q1470 692 1350 808L1212 1130H1960Z"
+          : "M1950 186Q1168 156 1133 253Q1125 294 1337 320Q1458 355 1310 432Q1227 497 1327 551L1310 666Q1341 718 1486 753Q1617 817 1438 896L1315 1130H1960Z",
       ["#6e814c", "#acaa65", "#4c6b46", "#b4ae69"],
     );
   if (winter) {
@@ -1129,7 +1127,10 @@ function paintBanks(winter = false, reach = 0) {
       );
     }
   }
-  if (reach === 2) {
+  if (reach === 4) {
+    lane("M1211 886Q1040 959 770 935T310 929Q226 892 225 750", 37);
+    lane("M558 925L321 895", 31);
+  } else if (reach === 2) {
     lane("M1121 455Q1321 480 1316 532L1435 602", 47);
     lane("M1316 532Q920 553 664 649Q329 718 205 748", 40);
     lane("M664 649Q845 694 782 849", 32);
@@ -1348,8 +1349,11 @@ function paintBanks(winter = false, reach = 0) {
       lane(`${curve}L${points.at(-1)}`, index === 0 ? 38 : 27);
     }
   } else if (reach === 4) {
-    for (const [index, trail] of sunTrails.entries())
-      lane(`M${trail.points.slice(index === 2 ? 2 : 1).join("L")}`, index === 0 ? 43 : 33);
+    for (const [index, trail] of hillTrails.entries())
+      lane(
+        `M${trail.points.map(([x, y]) => [x + stepsBerth[0], y + stepsBerth[1]]).join("L")}`,
+        index === 0 ? 43 : 33,
+      );
   } else {
     lane("M1320 610Q1506 600 1520 482Q1548 358 1770 365", 36);
     lane("M1419 590Q1558 702 1753 668", 25);
@@ -1379,7 +1383,7 @@ function paintBanks(winter = false, reach = 0) {
       ivy(222, -168, 86, 42);
     });
   if (!winter && !reach) abbeyGarden();
-  if (!winter && reach !== 2) {
+  if (!winter && reach !== 2 && reach !== 4) {
     const brook =
       "M1721 662Q1729 707 1687 712Q1630 717 1611 740Q1578 762 1480 755L1498 858Q1531 811 1588 800Q1615 793 1628 775Q1651 752 1724 748Q1807 733 1781 657Z";
     path(brook, water);
@@ -1420,7 +1424,7 @@ function paintBanks(winter = false, reach = 0) {
       }
     }
     path("M1704 674L1705 625Q1710 591 1749 570Q1792 599 1793 629V675Z", "#172f32");
-    if (reach !== 2)
+    if (reach !== 2 && reach !== 4)
       local(1704, 675, 0.6, () => {
         arch(0, -65, 150, 111);
         for (const across of [0, 150]) {
@@ -1851,7 +1855,7 @@ function paintBanks(winter = false, reach = 0) {
     patch(0, 8, 2.5, 2.5, "#f4d791");
     brush = bankBrush;
   }
-  if (reach !== 3 && reach !== 2) paintCrossing();
+  if (reach !== 3 && reach !== 2 && reach !== 4) paintCrossing();
 
   seed = winter ? 1902651573 : 531056645;
   const landBrush = brush,
@@ -3666,6 +3670,8 @@ function paintBanks(winter = false, reach = 0) {
     }
     if (reach !== 3) winterVillage();
   } else if (reach !== 2) {
+    brush.save();
+    if (reach === 4) brush.translate(-461, 30);
     bank(852, 863, 112, 55);
     local(840, 847, 1, () => {
       for (let row = 0; row < 4; row++)
@@ -3735,10 +3741,11 @@ function paintBanks(winter = false, reach = 0) {
         );
       }
     });
+    brush.restore();
     pressYard();
   }
   if (!winter) {
-    if (reach !== 2)
+    if (reach !== 2 && reach !== 4)
       for (const [left, base] of [
         [1130, 876],
         [1174, 470],

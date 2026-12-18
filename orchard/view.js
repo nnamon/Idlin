@@ -439,13 +439,18 @@ function hullWater(clock, center, water) {
 function lighter(clock, front) {
   const center = ferryPosition(clock - town.tick),
     water = 755 + Math.sin(clock * 0.19) * 1.3;
-  if (town.ferry && trails(town) === slagTrails) {
+  if (town.ferry && trails(town) === hillTrails) {
+    pen.save();
+    pen.translate(stepsBerth[0] - calderBerth, stepsBerth[1] - 130);
+  }
+  if (town.ferry && [hillTrails, slagTrails].includes(trails(town))) {
     const x = center + calderBerth;
     if (!front) {
       for (const y of [749, 767]) strut(pen, 1470, y, 1810, y, 6);
       for (const side of [-1, 1]) bearing(pen, x + side * 61, 757, 13, center / 13, 5);
       strut(pen, x - 85, 747, x + 85, 747, 13, "oak");
     } else strut(pen, x - 85, 760, x + 85, 760, 8, "oak");
+    if (trails(town) === hillTrails) pen.restore();
     return;
   }
   if (!front && town.ferry?.weighted) {
@@ -502,20 +507,28 @@ function lighter(clock, front) {
   }
   pen.restore();
 }
-function gateWater(gate, clock, yard = trails(town) === slagTrails) {
+function gateWater(
+  gate,
+  clock,
+  yard = trails(town) === slagTrails,
+  uphill = trails(town) === hillTrails,
+) {
   const turns = gate.previous + (gate.turns - gate.previous) * (clock - town.tick) || 0;
   const lift = Math.min(1, turns / 69),
     flow = gate.donor
       ? smoothUnit((clock - 1 - gate.raised) / 12) *
         (gate.sinking ? 1 - smoothUnit((clock - gate.sinking) / 20) : 1)
       : smoothUnit((turns - 69) / 145);
-  if (yard) {
+  if (yard || uphill) {
+    pen.save();
+    if (uphill) pen.translate(66, -125);
     const level = 675 - lift * 51;
     for (const x of [1728, 1770]) strut(pen, x, 595, x, level, 3);
     for (let i = 0; i < 5; i++) strut(pen, 1718, level - i * 6, 1780, level - i * 6, 7, "oak");
     bearing(pen, 1749, 594, 15, turns * 0.045, 6);
     strut(pen, 1671, 673, 1671, 623, 8);
     bearing(pen, 1671, 623, 18, turns * 0.16, 5);
+    pen.restore();
     return;
   }
   const level = 683 - lift * 49 - flow * 21;
@@ -1169,7 +1182,8 @@ function stairPosition(member, travel) {
   )
     return null;
   if (member.partySize) travel = orchardRules.formations.stairTravel(member, travel);
-  for (const flight of sunFlights) {
+  let nearest = null;
+  for (const flight of trails(town) === hillTrails ? hillFlights : sunFlights) {
     if (flight.role !== member.role) continue;
     const at = (travel - path.stairStart - flight.offset) / flight.pitch;
     const outside = Math.max(0, -at, at - flight.count) * flight.pitch;
@@ -1179,9 +1193,11 @@ function stairPosition(member, travel) {
     const x = centre + lane;
     const y = level + lane * flight.edge - 1;
     const depth = flight.depth;
-    return { flight, at, x, y, depth, weight: smoothUnit(1 - outside / 18), on: !outside };
+    const step = { flight, at, x, y, depth, weight: smoothUnit(1 - outside / 18), on: !outside };
+    if (step.on) return step;
+    if (!nearest || step.weight > nearest.weight) nearest = step;
   }
-  return null;
+  return nearest;
 }
 // Locate both boots on the moving character's path. Across a bend the free
 // foot reaches into the new bearing before the support foot releases.
@@ -1293,7 +1309,7 @@ function gait(member, work, trip, laden, scale, fraction) {
         : member.role >= 5 && !trip && stairPosition(member, member.progress);
     if (stair && (stair.on || !stair.flight.deck) && (distance || stair.flight.deck)) {
       const { flight, at } = stair;
-      const uphill = flight.deck ? member.face < 0 : member.face > 0;
+      const uphill = flight.deck ? member.face < 0 : member.face * flight.run > 0;
       const count = uphill ? at : flight.count - at;
       const run = flight.deck
         ? Math.hypot(across, slope) / flight.pitch
@@ -1532,7 +1548,11 @@ function detailedFigure(
     cargo,
     false,
     style,
-    flight && { run: flight.run / unit, rise: flight.rise / unit, edge: flight.edge },
+    flight && {
+      run: Math.abs(flight.run) / unit,
+      rise: flight.rise / unit,
+      edge: flight.run < 0 ? -flight.edge : flight.edge,
+    },
     footing?.feet,
   );
   const frame = compact ? { ...trimPose(brush), anchors } : { layer, anchors, x: 0, y: 0 };
@@ -2286,7 +2306,7 @@ function draw() {
         : scout
           ? stairPosition(member, travel)
           : null;
-    let depth = 0.7 + base * 0.00034;
+    let depth = 0.7 + (base + (scout ? camera.rise : 0)) * 0.00034;
     if (stair) {
       if (!member.partySize || stair.flight.deck) {
         left += (stair.x - left) * stair.weight;
@@ -2301,8 +2321,20 @@ function draw() {
       !member.work &&
       !member.rescue &&
       town.phase !== "travel"
-    )
-      left -= camera.berth * smoothUnit(travel / member.road.length);
+    ) {
+      const part = travel / member.road.length;
+      left -= camera.berth * smoothUnit(part);
+      if (camera.rise) {
+        const [px, py] = position(member.road, travel);
+        const lane = base - py;
+        const end = member.role === 0 ? 767 : 879;
+        const blend = smoothUnit(part / 0.16);
+        if (member.role === 1) left += (866 - (866 - 321) * part - px) * blend;
+        base +=
+          (943 + lane + (end - 943) * smoothUnit((part - 0.65) / 0.35) - base - camera.rise) *
+          blend;
+      }
+    }
     const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
     visible.push({ member, left, base, size, travel, guard, stair });
@@ -2314,7 +2346,7 @@ function draw() {
       if (pack) {
         if (index !== 1) targets[index] = [];
         pen.save();
-        if (index !== 1) pen.translate(camera.berth, 0);
+        if (index !== 1) pen.translate(camera.berth, camera.rise);
         clearing(pack, index, left, base, clock, town.journeys % 2, targets[index]);
         pen.restore();
       } else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
@@ -2451,7 +2483,7 @@ function draw() {
                       : 4;
     const [bearing, groundStride, rail] = gait(member, work, trip, laden, scale, fraction);
     const flight = stair?.on && walking && [0, 3, 6].includes(mode) ? stair.flight : null;
-    const angle = flight ? (flight.deck ? face : -face) : bearing;
+    const angle = flight ? (flight.deck || flight.run < 0 ? face : -face) : bearing;
     let stride = groundStride;
     if (flight?.deck) {
       // A transfer can cross the landing in the middle of a simulation tick.
@@ -2632,13 +2664,12 @@ function draw() {
   }
   if (town.phase !== "travel") {
     pen.save();
-    pen.translate(camera.berth, 0);
+    pen.translate(camera.berth, camera.rise);
     huntFlights(clock, targets);
     pen.restore();
   }
   if (pending) winterBoar(pending, clock);
-  if (town.phase !== "travel" && ((terrainIndex(0) !== 3 && terrainIndex(0) !== 2) || town.ferry))
-    lighter(clock, true);
+  if (town.phase !== "travel" && (terrainIndex(0) < 2 || town.ferry)) lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
   const foreground =
     camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;
@@ -2671,7 +2702,7 @@ function draw() {
   courtHawk(camera, fraction);
   if (town.phase !== "travel") {
     pen.save();
-    pen.translate(camera.berth, 0);
+    pen.translate(camera.berth, camera.rise);
     roadCombat(clock, targets);
     pen.restore();
   }

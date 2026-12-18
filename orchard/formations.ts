@@ -81,7 +81,7 @@ type Walker = Assignment & {
 
 // On open ground each trail has its own approach. Blend from the quay
 // into the local normal, then fan into four firing positions at the end.
-export function openGround(m: Walker, travel: number): [number, number] {
+export function openGround(m: Walker, travel: number, uphill = false): [number, number] {
   const road = m.road;
   const remaining = road.length - travel;
   const fan = Math.min(1, Math.max(0, 1 - remaining / 210));
@@ -106,6 +106,17 @@ export function openGround(m: Walker, travel: number): [number, number] {
         : [start, level];
   // A back-row scout has up to 350 extra units to walk to the fork.
   // Spread that approach over the same interval as the quay pace adjustment.
+  // An uphill party rounds the prow before turning north. A straight blend
+  // from the back row would carry the last waves over the tracks.
+  if (uphill && m.quaySlot !== undefined && travel < approach) {
+    const first = Math.hypot(start - qx, level - qy);
+    const along = (travel * (first + approach)) / approach;
+    if (along < first)
+      return [qx + ((start - qx) * along) / first, qy + ((level - qy) * along) / first];
+    const [px, py] = position(road, along - first);
+    const blend = (along - first) / approach;
+    return [px - ((d - b) / span) * side * blend, py + ((c - a) / span) * side * blend];
+  }
   const join = Math.max(0, 1 - travel / (m.quaySlot === undefined ? 150 : approach));
   return [
     x + (qx - road.points[0]![0]) * join - ((d - b) / span) * side * (1 - join),

@@ -30,9 +30,10 @@ const {
 {
   const town = valley(viewers.slice(0, 3));
   town.journeys = 4;
+  assignments(town);
   for (const [role, start, end] of [
-    [5, [1434, 509], [1541, 384]],
-    [7, [1621, 537], [1666, 503]],
+    [5, [1008, 94], [937, -45]],
+    [7, [1257, 72], [1302, 11]],
   ]) {
     const path = smallRoute(town, town.crew[0], role);
     assert.ok(distance(position(path, path.stairStart), start) < 0.01);
@@ -827,7 +828,7 @@ for (const recipe of ["oil", "resin"]) {
 }
 {
   const town = valley(viewers, true);
-  while (town.tick < 8219) stepTown(town);
+  while (town.tick < 8201) stepTown(town);
   assert.equal(town.meter, undefined);
   stepTown(town);
   assert.equal(town.meter, "pattern");
@@ -993,9 +994,9 @@ for (const stocked of [false, true]) {
     for (const member of town.crew) {
       if (town.journeys === 4 && member.role >= 5 && member.progress > 400 && !member.road.refuge) {
         const target = [
-          [1461, 463],
-          [1496, 662],
-          [1570, 554],
+          [995, 14],
+          [1217, 412],
+          [1232, 154],
         ][member.role - 5];
         assert.ok(
           member.road.points.some((point) => distance(point, target) < 1),

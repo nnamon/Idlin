@@ -318,6 +318,8 @@ shortcut slow down and walk around the open water. The bridge stays open
 until the flood. `index.html?route=lock` repeats just the original two landings for
 timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
+At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.
+
 On Pale Mere the hunters split at the quay. Trail 1 follows the northern
 shelf to the herd. Trail 2 reaches the bell above the rescue inlet. Ringing
 it clears the fog on trail 3, which turns southwest and follows the spit

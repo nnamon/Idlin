@@ -129,6 +129,24 @@ for (const rank of [1, 2]) {
   citizen.collarOnly = "true";
   assert.throws(() => unpackWorld(packWorld(saved), names), /Invalid citizen appearance/);
 }
+// The lever operator has no trail yet when the four-seat lift opens.
+{
+  const roster = Array.from({ length: 4 }, (_, i) => "Demo" + (i + 1));
+  const town = valley(roster, true);
+  town.voyage = true;
+  const { stepVoyage } = require("./runtime.cjs");
+  while (town.tick < 11633) stepVoyage(town);
+  assert.equal(town.journeys, 4);
+  assert.equal(town.phase, "landing");
+  const saved = unpackWorld(packWorld(town), roster);
+  const legacy = structuredClone(town);
+  delete legacy.hillBerth;
+  const older = unpackWorld(packWorld(legacy), roster);
+  for (const run of [town, saved, older]) while (run.tick < 12053) stepVoyage(run);
+  assert.equal(packWorld(saved), packWorld(town));
+  assert.deepEqual(saved.crew.find((m) => m.role === 7).road.points.at(-1), [1340, -17]);
+  assert.deepEqual(older.crew.find((m) => m.role === 7).road.points.at(-1), [1732, 491]);
+}
 for (const raise of [false, true]) {
   const steps = valley(names, true);
   while (steps.tick < 7700) stepTown(steps);

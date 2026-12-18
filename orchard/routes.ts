@@ -37,6 +37,7 @@ export function position(path: Route, travel: number): Point {
   return [x * weight + fromX * (1 - weight), y * weight + fromY * (1 - weight)];
 }
 
+export const stepsBerth: Point = [345, 354];
 export const calderBerth = 450;
 
 // Landmark registration belongs to one world script and its save reader.
@@ -171,32 +172,78 @@ export function createRoutes() {
   sunTrails[2]!.stairStart = sunTrails[2]!.stops[5]!;
   sunTrails[2]!.stairEnd = sunTrails[2]!.stops[6]!;
   // Projected tread centres and edge slope, shared by the scenery and walk.
-  const sunFlights = (
-    [
-      [0, 3, 9, 26],
-      [0, 5, 10, 27],
-      [2, 5, 7, 21],
-    ] as const
-  ).map(([routeIndex, index, count, width]) => {
-    const trail = sunTrails[routeIndex]!;
-    const [x, y] = trail.points[index]!;
-    const [end, top] = trail.points[index + 1]!;
-    const run = (end - x) / count,
-      rise = (y - top) / count;
-    return {
-      role: routeIndex + 5,
-      x,
-      y,
-      run,
-      rise,
-      count,
-      width,
-      edge: (0.21 * run) / rise,
-      pitch: Math.hypot(run, rise),
-      depth: 0.7 + (y + top) * 0.00017,
-      offset: trail.stops[index]! - trail.stairStart!,
-    };
-  });
+  function flights(paths: Route[], runs: [number, number, number, number][]) {
+    return runs.map(([routeIndex, index, count, width]) => {
+      const trail = paths[routeIndex]!;
+      const [x, y] = trail.points[index]!;
+      const [end, top] = trail.points[index + 1]!;
+      const run = (end - x) / count,
+        rise = (y - top) / count;
+      return {
+        role: routeIndex + 5,
+        x,
+        y,
+        run,
+        rise,
+        count,
+        width,
+        edge: (0.21 * run) / rise,
+        pitch: Math.hypot(run, rise),
+        depth: 0.7 + (y + top + (paths === sunTrails ? 0 : 2 * stepsBerth[1])) * 0.00017,
+        offset: trail.stops[index]! - trail.stairStart!,
+      };
+    });
+  }
+  const sunFlights = flights(sunTrails, [
+    [0, 3, 9, 26],
+    [0, 5, 10, 27],
+    [2, 5, 7, 21],
+  ]);
+  const climb = (points: Point[]) =>
+    route(points.map(([x, y]) => [x - stepsBerth[0], y - stepsBerth[1]]));
+  const hillTrails = [
+    climb([
+      [1330, 956],
+      [1346, 861],
+      [1343, 743],
+      [1350, 611],
+      [1353, 448],
+      [1340, 368],
+      [1282, 309],
+      [1237, 284],
+    ]),
+    climb([
+      [1330, 956],
+      [1452, 938],
+      [1511, 883],
+      [1562, 766],
+      [1674, 733],
+      [1760, 663],
+      [1717, 547],
+    ]),
+    climb([
+      [1330, 956],
+      [1402, 884],
+      [1398, 761],
+      [1484, 695],
+      [1482, 579],
+      [1577, 508],
+      [1602, 426],
+      [1647, 365],
+      [1685, 337],
+    ]),
+  ];
+  hillTrails[0]!.stairStart = hillTrails[0]!.stops[4]!;
+  hillTrails[0]!.stairEnd = hillTrails[0]!.stops[6]!;
+  hillTrails[2]!.stairStart = hillTrails[2]!.stops[6]!;
+  hillTrails[2]!.stairEnd = hillTrails[2]!.stops[7]!;
+  const hillFlights = flights(hillTrails, [
+    [0, 4, 14, 32],
+    [0, 5, 11, 30],
+    [2, 6, 12, 29],
+  ]);
+  // Leave a flat landing at the turn between the two upper flights.
+  hillFlights[0]!.count -= 4;
   const farTrails = {
     2: route([...roads[7]!.points.slice(0, 3), [1510, 554], [1548, 468], [1676, 462], [1696, 534]]),
     3: route([...winterTrails[2]!.points.slice(0, 3), [1520, 467], [1590, 439], [1734, 465]]),
@@ -352,6 +399,9 @@ export function createRoutes() {
       ["mere/lake/south", mereTrails[1]!],
       ["mere/east", liftTrails[2]!],
       ["mere/lake/east", mereTrails[2]!],
+      ["steps/arena", hillTrails[0]!],
+      ["steps/court", hillTrails[1]!],
+      ["steps/garden", hillTrails[2]!],
       ["steps/north", sunTrails[0]!],
       ["steps/south", sunTrails[1]!],
       ["steps/east", sunTrails[2]!],
@@ -363,6 +413,8 @@ export function createRoutes() {
     winterTrails,
     sunTrails,
     sunFlights,
+    hillTrails,
+    hillFlights,
     farTrails,
     worksTrails,
     slagTrails,

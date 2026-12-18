@@ -41,9 +41,13 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             const entry = outfits.get(member),
               { flight } = stair,
               outfit = costumes.get(member.name);
-            if (entry.footing !== flight || entry.pose[17] !== -member.face)
+            if (
+              entry.footing !== flight ||
+              entry.pose[17] !== (flight.run < 0 ? member.face : -member.face)
+            )
               throw Error("Wrong stair pose");
-            const cycle = atlas.frames[outfit][atlas.modes * (1 - member.face)];
+            const cycle =
+              atlas.frames[outfit][atlas.modes * (1 - member.face * Math.sign(flight.run))];
             const { anchors } = detailedFigure(
               outfit,
               entry.pose,
@@ -60,10 +64,15 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             const x = left + member.face * unit * anchors[anchor];
             const y =
               base +
-              unit * (anchors[anchor + 1] + soleDepth(-member.face, anchors[anchor + 2]) + 0.28);
+              unit *
+                (anchors[anchor + 1] +
+                  soleDepth(flight.run < 0 ? member.face : -member.face, anchors[anchor + 2]) +
+                  0.28);
             // Intersect the planted sole with the lines painted across the treads.
             const pitch = flight.rise + flight.edge * flight.run;
-            const n = (flight.y - 1 + flight.edge * (x - flight.x) - y) / pitch;
+            const n =
+              (flight.y + stepsBerth[1] - 1 + flight.edge * (x - stepsBerth[0] - flight.x) - y) /
+              pitch;
             const miss = Math.abs(n - Math.round(n)) * pitch;
             const prior = planted.get(member);
             if (prior?.flight === flight && prior.face === member.face && prior.anchor === anchor) {
@@ -91,7 +100,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             ink.drawImage(
               canvas,
               1510 * ratio,
-              413 * ratio,
+              325 * ratio,
               240 * ratio,
               152 * ratio,
               column * 240,
@@ -122,8 +131,9 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         throw Error("Missing flights " + [...seen] + " " + contacts);
       const small = valley(viewers.slice(0, 3));
       small.journeys = 4;
+      assignments(small);
       for (const member of small.crew)
-        for (const flight of sunFlights) {
+        for (const flight of hillFlights) {
           member.role = flight.role;
           member.road = smallRoute(small, member, member.role);
           const at = member.road.stairStart + flight.offset + flight.pitch * 2;

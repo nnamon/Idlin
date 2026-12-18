@@ -27,7 +27,7 @@ for (const runtime of [native, bundled]) {
     const points = new Map();
     for (const record of records) {
       for (const ref of Object.values(record)) {
-        if (!Array.isArray(ref) || !/^(calder|steps)\/\w+\/\d+,\d+$/.test(ref[0])) continue;
+        if (!Array.isArray(ref) || !/^(calder|steps)\/\w+\/-?\d+,-?\d+$/.test(ref[0])) continue;
         const id = ref[0];
         if (!points.has(id))
           points.set(id, records.push(id.split("/").at(-1).split(",").map(Number)) - 1);
@@ -95,9 +95,9 @@ const checkpoints = [
   [5700, "917994d478af6720f2dd39533d3e49cfc04ae9d54a7b5f80054d6ec3afc43125"],
   [7500, "3084bd0b3d0123f821db45e48500bbd36c25f837283eb97ebee1c72ca88a6588"],
   [9200, "4deb3461ff035ed150cda074a927e05ce71543a32633537dfeb28fb8b6c88814"],
-  [10800, "60c5ee25d67e7955637721ba1eac48df131ebc0363ee690ad783354157576a19"],
-  [12300, "993beed93d5740a58c6e620bee2d0608598873365df73936be41bef1ae934270"],
-  [13558, "6c5047efa673794753cbdffaede75e9db9f03e5b7bef7f27fe8cda23ad5db354"],
+  [10800, "a1454e225fca4109aa4f15326cb5ecd481b65ed556a01867cd1d8e676a02740f"],
+  [12300, "c924b911b3c1f1e2cf47122198f650035abe5f93269f30eb4e4b721f76656ca2"],
+  [13558, "0de7301e4ab4a4b1cd977987b28956ea2ce81f328c9443c5c6ad0f2b9911639b"],
 ];
 
 // The old Silver yard changes only the three checkpoints ashore.

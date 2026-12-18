@@ -721,97 +721,59 @@ function paintReach(region, tools) {
         }
       }
     }
-    for (const [left, base, height] of [
-      [1219, 322, 95],
-      [1275, 333, 122],
-      [1304, 338, 87],
-      [1479, 329, 130],
-      [1508, 316, 99],
-      [1899, 376, 152],
-      [1876, 368, 93],
-    ]) {
-      mist(left + 16, base, 52, 12, "#172827ac");
-      spire(left, base, height, laurel);
-      spray(left, base, 22, 8, laurel, 110, 5, -0.08);
-    }
-    terrace(1189, 341, 1340, 368, 27);
-    terrace(1340, 368, 1504, 351, 25);
-    bed(1284, 333, 89, 15, 0.14);
-    bed(1474, 329, 49, 12, -0.1);
-    terrace(1546, 460, 1670, 440, 27);
-    terrace(1670, 440, 1918, 437, 29);
-    bed(1642, 422, 70, 9, -0.14);
-    bed(1870, 414, 69, 14, -0.05);
-    terrace(1478, 506, 1568, 512, 17);
-    terrace(1568, 512, 1619, 495, 15);
-    for (const flight of sunFlights) stair(flight);
-    bed(1518, 486, 33, 10, 0.09);
-    bed(1459, 695, 52, 13, 0.29);
-    for (const [left, base, height] of [
-      [1876, 652, 123],
-      [1841, 657, 91],
-      [1902, 682, 175],
-    ])
-      spire(left, base, height, laurel);
-    orchardTree(1920, 696, 0.81, -0.15);
-    terrace(35, 573, 255, 560, 28);
-    terrace(255, 560, 470, 549, 25);
-    for (const [left, base, height] of [
-      [26, 538, 112],
-      [64, 544, 91],
-      [299, 543, 88],
-      [328, 541, 57],
-    ])
-      spire(left, base, height, laurel);
-    bed(382, 529, 82, 10, -0.03);
-    orchardTree(271, 584, 0.67, -0.27);
-    orchardTree(91, 583, 0.91, 0.17);
-    terrace(180, 849, 392, 807, 36);
-    terrace(392, 807, 546, 811, 33);
-    terrace(546, 811, 667, 836, 32);
-    orchardTree(372, 789, 0.8, -0.11);
-    orchardTree(500, 788, 0.56, 0.25);
-    bed(309, 797, 67, 13, -0.18);
-    bed(578, 792, 60, 11, 0.21);
-    for (const [left, base, height] of [
-      [213, 991, 177],
-      [257, 973, 110],
-      [470, 1049, 163],
-      [495, 1063, 124],
-    ])
-      spire(left, base, height, laurel);
-    for (const [left, base, rise] of [
-      [1316, 888, 54],
-      [1418, 893, 130],
-      [1468, 943, 84],
-      [1196, 970, 36],
-      [1267, 1024, 136],
-      [1375, 1028, 146],
-    ]) {
-      const diameter = base > 970 ? 42 : 34;
-      for (let ripple = 0; ripple < rise * 3; ripple++) {
-        const down = rand(rise * 0.69);
-        patch(
-          left + rand(diameter) - diameter * 0.5 + sin(down * 0.46) * 4,
-          base + down,
-          rand(9),
-          1.4,
-          pick(["#111e2b66", "#a8845649", "#dfc19c40"]),
-          0.04,
-        );
+
+    // Tiered seating follows the hillside, with the eastern end broken away at the stairs.
+    for (let tier = 6; tier >= 0; tier--) {
+      const radius = 296 + tier * 57;
+      for (let bay = 0; bay < 26; bay++) {
+        const a = Math.PI * (1.04 + bay * 0.035),
+          b = a + Math.PI * 0.035;
+        const x = 744 + radius * cos(a),
+          end = 744 + radius * cos(b);
+        const y = 465 + (125 + tier * 21) * sin(a),
+          level = 465 + (125 + tier * 21) * sin(b);
+        if (end > 1290 || (tier > 3 && bay === 6)) continue;
+        terrace(x, y, end, level, 15);
+        if ((bay + tier * 3) % 9 === 1) ivy(x, y - 13, 32, 14);
       }
-      mist(left, base, 68, 13, "#152725c7");
-      column(left, base, diameter, rise);
-      scatter(left, base + 4, diameter, 5, ["#293b3e", "#55726b", "#b4c0a6"], 57, 4);
-      if (rise > 110) ivy(left, base - rise - 2, 54, 34);
     }
-    path("M1230 875L1405 866V886L1230 894Z", "#584939");
-    path("M1230 875L1249 866L1419 860L1405 866Z", "#d2b886");
-    for (let inset = 0; inset < 170; inset += 5)
-      stroke(1234 + inset, 876 - inset * 0.05, 1234 + inset, 885 - inset * 0.05, pick(stone), 3);
-    stroke(1232, 891, 1406, 882, "#b1a17a", 3);
-    ivy(1261, 872, 71, 55);
-    bed(1353, 863, 55, 8, -0.04);
+    for (const [x, y] of [
+      [108, 462],
+      [175, 384],
+      [330, 311],
+      [987, 244],
+      [1130, 303],
+      [1504, 327],
+      [1894, 489],
+    ]) {
+      column(x, y, 34, 62 + rand(69));
+      ivy(x, y - 61, 39, 33);
+    }
+    for (const [left, base, height] of [
+      [69, 520, 152],
+      [153, 535, 119],
+      [292, 577, 181],
+      [320, 585, 134],
+      [1450, 405, 126],
+      [1493, 401, 93],
+      [1890, 615, 177],
+      [1804, 773, 133],
+      [1842, 793, 152],
+    ])
+      spire(left, base, height, laurel);
+    for (const [x, y, end, level] of [
+      [992, 361, 1288, 374],
+      [1384, 382, 1540, 394],
+      [1521, 468, 1578, 453],
+      [1671, 413, 1908, 402],
+      [1553, 596, 1681, 577],
+      [1757, 568, 1917, 557],
+    ]) {
+      terrace(x, y, end, level, 24);
+      bed((x + end) / 2, (y + level) / 2 - 24, (end - x) * 0.46, 12, (level - y) / (end - x));
+    }
+    for (const flight of hillFlights)
+      stair({ ...flight, x: flight.x + stepsBerth[0], y: flight.y + stepsBerth[1] });
     function landing(left, base, span) {
       local(left, base, 1, () => {
         const outline = `M${-span} 2L-26 -17L9 -23L${span - 8} -17L${span} 2L22 18L-19 21Z`;
@@ -852,8 +814,8 @@ function paintReach(region, tools) {
         }
       });
     }
-    landing(1585, 370, 40);
-    landing(1732, 491, 54);
+    landing(1237, 284, 65);
+    landing(1685, 337, 58);
     bed(1730, 408, 39, 6, 0.08);
     ivy(1696, 410, 27, 25);
     ivy(1884, 415, 25, 14);
@@ -1686,9 +1648,9 @@ function paintReach(region, tools) {
         );
     }
   } else {
-    tools.isolated(() => arcade(1005, 239, 0.66, 11));
+    tools.isolated(() => arcade(55, 239, 0.91, 12));
     mist(1274, 171, 634, 108, "#e1e9decc");
-    tools.isolated(() => arcade(1315, 278, 1.26, 7));
+    tools.isolated(() => arcade(1450, 264, 0.86, 7));
     for (let index = 0; index < 21; index++) tree(1274 + rand(678), 270 + rand(45), 27 + rand(36));
     local(1752, 950, 1.15, () => {
       mist(23, 0, 83, 16, "#382826bb");

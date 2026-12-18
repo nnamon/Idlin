@@ -47,14 +47,15 @@ function passCountry(miles, west, east, fraction) {
   const winter = (town.journeys + ahead) % 2;
   if (winter) winterWorks(fraction, false, regionIndex(town, ahead));
   else oilWorks(fraction, false, regionIndex(town, ahead));
-  if (terrain !== 3 && terrain !== 2) {
+  if (terrain < 2) {
     crossing(clock);
     lighter(clock, false);
     lighter(clock, true);
   }
   bankWeather(terrain, clock, packs);
   if (winter) snowMill(packs[1], clock, true, terrain);
-  else gateWater(packs[1], clock, paths === slagTrails);
+  else gateWater(packs[1], clock, paths === slagTrails, paths === hillTrails);
+  if (paths === hillTrails) pen.translate(...stepsBerth);
   if (paths === slagTrails) pen.translate(calderBerth, 0);
   for (const index of [0, 2])
     clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
@@ -951,14 +952,14 @@ function roadView(fraction) {
   const { miles, odometer, speed, pitch, heave } = roadMotion(time, town.journeys);
   const suspension = heave - 460 * pitch;
   const { focus, zoom, offset, west, east } = countryCamera(miles);
+  const paths = miles < 1960 ? trails(town) : regionTrails(regionIndex(town, 1));
   const berth =
-    (miles < 1960 ? trails(town) : regionTrails(regionIndex(town, 1))) === slagTrails
-      ? calderBerth * (1 - focus)
-      : 0;
+    (paths === hillTrails ? stepsBerth[0] : paths === slagTrails ? calderBerth : 0) * (1 - focus);
+  const rise = paths === hillTrails ? stepsBerth[1] * (1 - focus) : 0;
   const top = 539 * (1 - 1 / zoom);
   const project = (across, level) => [
     960 + (across + berth + offset - 960) * zoom,
-    540 + (level + top - 540 + suspension + pitch * across) * zoom,
+    540 + (level + rise + top - 540 + suspension + pitch * across) * zoom,
   ];
   pen.resetTransform();
   pen.scale(canvas.width / 1920, canvas.width / 1920);
@@ -972,14 +973,13 @@ function roadView(fraction) {
     pen.drawImage(background[terrainIndex(0)], 0, 0, canvas.width, canvas.height);
     pen.restore();
     drawShelfBreak(town, fraction);
-    if (terrainIndex(0) !== 3 && terrainIndex(0) !== 2) crossing(town.tick + fraction);
-    if ((terrainIndex(0) !== 3 && terrainIndex(0) !== 2) || town.ferry)
-      lighter(town.tick + fraction, false);
+    if (terrainIndex(0) < 2) crossing(town.tick + fraction);
+    if (terrainIndex(0) < 2 || town.ferry) lighter(town.tick + fraction, false);
   }
   if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
   if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));
   if (rolling) passCountry(miles, west, east, fraction);
-  pen.translate(miles + berth, 0);
+  pen.translate(miles + berth, rise);
   undercarriage ??= paintUndercarriage();
   pen.drawImage(undercarriage, 0, 360);
   pen.save();
@@ -1081,5 +1081,5 @@ function roadView(fraction) {
     pen.globalAlpha = 1;
   }
   pen.restore();
-  return { project, zoom, pitch, berth };
+  return { project, zoom, pitch, berth, rise };
 }
