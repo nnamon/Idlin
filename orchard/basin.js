@@ -1068,7 +1068,7 @@ function drawBasin(world, fraction, preparing = false) {
   pen.drawImage(undercarriage, 0, 360);
   pen.drawImage(cityArt, 0, 0, 1040, 560);
   pen.drawImage(railArt, 1594, 438, 486, 540, 797, 219, 243, 270);
-  drawGangway(1, pen, line, ellipse);
+  gangway(0);
   pen.restore();
   wardMachinery(world, fraction);
   const drakeTargets = new Map();

@@ -766,7 +766,7 @@ const gangwayPlates = [];
 function gangway(travel) {
   const reach = gangwayExtension(travel);
   if (reach !== 0 && reach !== 1) {
-    drawGangway(reach, pen, line, ellipse);
+    drawGangway(reach, pen);
     return;
   }
   if (!gangwayPlates[reach]) {
@@ -774,34 +774,23 @@ function gangway(travel) {
       brush = board.getContext("2d");
     brush.scale(2, 2);
     brush.translate(62 - 827, 38 - 447);
-    const bar = (left, top, right, base, tone, width) => {
-      brush.strokeStyle = tone;
-      brush.lineWidth = width;
-      brush.beginPath();
-      brush.moveTo(left, top);
-      brush.lineTo(right, base);
-      brush.stroke();
-    };
-    const oval = (left, top, wide, high, tone) => {
-      brush.fillStyle = tone;
-      brush.beginPath();
-      brush.ellipse(left, top, wide, high, 0, 0, Math.PI * 2);
-      brush.fill();
-    };
-    drawGangway(reach, brush, bar, oval);
+    drawGangway(reach, brush);
     gangwayPlates[reach] = board.transferToImageBitmap();
   }
   pen.drawImage(gangwayPlates[reach], 765, 409, 140, 136);
 }
-function drawGangway(reach, pen, line, ellipse) {
+function drawGangway(reach, pen) {
   pen.save();
   pen.translate(827, 447);
   if (reach) {
     pen.save();
     pen.globalAlpha = reach;
-    for (let layer = 0; layer < 8; layer++)
-      ellipse(23 + layer * 1.3, 79, 14 + layer * 5, 2 + layer * 0.96, "#1620301b");
-    ellipse(20, 79, 18, 2.3, "#1b192588");
+    const shade = casting("gangwayShade", (ink, dab, noise) => {
+      const pull = rake(ink, noise);
+      pull(-61, 0, 64, 1, 19, "#22243744");
+      pull(-52, 0, 30, -1, 7, "#211e2b85");
+    });
+    pen.drawImage(shade, -19, 65, 89, 28);
     pen.restore();
     pen.save();
     pen.beginPath();
@@ -817,33 +806,15 @@ function drawGangway(reach, pen, line, ellipse) {
           top = level + rise,
           near = left + 0.61 * rise,
           far = right + 0.25 * rise;
-        line(near + 3, top + 5, far + 1, top + 5, "#2d242a", 7);
-        line(near, top, far, top, ["#734c3c", "#8c684d", "#704f44", "#795444"][plank], 6.4);
-        line(near, top - 2, far, top - 2, "#c29a6e", 1.1);
-        for (let knot = 0; knot < 11; knot++) {
-          const grain = ((knot * 37 + plank * 19 + section * 13) % 53) / 53,
-            level = top + (((knot * 23) % 11) - 5) * 0.45;
-          const start = near + 3 + grain * (far - near - 10);
-          line(
-            start,
-            level,
-            Math.min(far - 2, start + 2 + (knot % 6) * 1.9),
-            level + 0.19,
-            knot % 3 ? "#402b295c" : "#edd6a877",
-            0.93,
-          );
-        }
-        for (const bolt of [near + 4, far - 4]) ellipse(bolt, top, 1.2, 0.77, "#31242a");
+        gangwayBoard(pen, near, far, top, 6.5, section * 4 + plank);
       }
       for (const [start, rate] of [
         [left, 0.61],
         [right, 0.25],
       ]) {
         const end = start + rate * 26;
-        line(start, level - 2, end, depth, "#181e28", 6);
-        line(start, level - 3, end, depth - 1, "#b17d48", 2);
-        ellipse(end, depth - 1, 3.4, 3.4, "#362632");
-        ellipse(end, depth - 2, 1.8, 1.8, "#d3a464");
+        strut(pen, start, level - 3, end, depth + 1, 6);
+        bearing(pen, end, depth - 1, 3.7);
       }
     }
     pen.restore();
@@ -857,12 +828,9 @@ function drawGangway(reach, pen, line, ellipse) {
         const depth = post * 26 * reach,
           end = start + rate * depth + (start < 0 ? 3 : -2) * (post - 1) * reach,
           top = depth - 25 + post * 2;
-        line(end, depth, end, top, "#231f26", 3.7);
-        line(end - 1, depth - 3, end - 1, top, "#ac7a47", 1.2);
-        line(last, high, end, top, "#241f28", 3);
-        line(last, high - 1, end, top - 1, "#e1b66d", 1.15);
-        ellipse(end, top, 2.6, 2.7, "#c08a50");
-        ellipse(end - 1, top - 1, 1, 1, "#ffde8b");
+        strut(pen, end, top, end, depth, 4);
+        strut(pen, last, high, end, top, 3.8, "oak");
+        bearing(pen, end, top, 3);
         last = end;
         high = top;
       }
@@ -870,26 +838,12 @@ function drawGangway(reach, pen, line, ellipse) {
   }
   for (let plank = 0; plank < 5; plank++) {
     const top = -20 + plank * 5;
-    line(-45 + top * 0.5, top, 17 + top * 0.55, top, "#38262a", 6);
-    line(-45 + top * 0.5, top - 1, 17 + top * 0.55, top - 1, "#77503f", 4);
-    line(-45 + top * 0.5, top - 2, 17 + top * 0.55, top - 2, "#b38a60", 0.95);
-    for (let mark = 0; mark < 14; mark++)
-      ellipse(
-        -42 + top * 0.5 + ((mark * 23 + plank * 9) % 54),
-        top - (mark % 3),
-        1 + (mark % 4),
-        0.52,
-        mark % 2 ? "#361e224d" : "#d4af7c5e",
-      );
+    gangwayBoard(pen, -45 + top * 0.5, 17 + top * 0.55, top - 1, 5, 12 + plank);
   }
   for (const post of [-46, 17]) {
-    line(post, 2, post, -27, "#1d2028", 6);
-    line(post - 1, 1, post - 1, -25, "#bd874f", 1.8);
-    ellipse(post, -27, 4, 4, "#32222a");
-    ellipse(post, -28, 2.8, 2.8, "#efbf71");
-    ellipse(post, 0, 6, 6, "#23212a");
-    ellipse(post, 0, 4, 4, "#aa743b");
-    ellipse(post, 0, 2, 2, "#422825");
+    strut(pen, post, -27, post, 2, 7);
+    bearing(pen, post, -27, 4);
+    bearing(pen, post, 0, 6);
   }
   pen.restore();
 }

@@ -178,3 +178,51 @@ function facePit(ctx, region) {
     ctx.scale(-1, 1);
   }
 }
+
+// Keep the worn tread and its end grain attached as each flight telescopes.
+function gangwayBoard(ctx, left, right, top, height, index) {
+  const wood = casting("gangwayBoards", (ink, dab, noise) => {
+    ink.translate(0, -48);
+    for (let plank = 0; plank < 5; plank++) {
+      const pull = rake(ink, noise);
+      const face = ["#84634c", "#795844", "#80604b", "#725347", "#82604c"][plank];
+      pull(-67, 4, 68, 5, 13, "#3e3332");
+      pull(-68, -1, 67, -2, 12, face);
+      pull(-62, 1, 62, 2, 4, "#644338");
+      // Polished grain through the middle, darker where rain collects at the straps.
+      for (let i = 0; i < 22; i++) {
+        const x = ((i * 31 + plank * 19) % 117) - 62;
+        const y = noise() * 8 - 6;
+        pull(
+          x,
+          y,
+          Math.min(62, x + noise() * 44 + 8),
+          y + noise() - 0.4,
+          0.6 + noise() * 2,
+          Math.abs(x) < 30 ? "#e5c79668" : "#43353585",
+        );
+      }
+      for (const x of [-54, 54]) {
+        pull(x - 2, -6, x + 1, 5, 7, "#423b39");
+        pull(x - 3, -5, x - 2, 2, 2, "#879181");
+        pull(x - 2, -3, x + 1, -3, 2, "#d4ad75");
+      }
+      const split = ((plank * 17) % 51) - 25;
+      pull(-62, -6, split, -5, 2, "#c7a273");
+      pull(split + 6, -5, 61, -6, 1.7, "#b9966a");
+      pull(split, -5, split + 19, -2, 1.6, "#493433");
+      ink.translate(0, 24);
+    }
+  });
+  ctx.drawImage(
+    wood,
+    0,
+    12 + (index % 5) * 48,
+    256,
+    44,
+    left - 2,
+    top - height * 0.66,
+    right - left + 4,
+    height * 1.59,
+  );
+}
