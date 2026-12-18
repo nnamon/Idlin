@@ -380,8 +380,9 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
   ink.restore();
 }
 
-function shockDrones(pack, left, base, clock, remaining, targets, facing) {
-  const body = casting("shock drone", (ink, _dab, noise) => {
+function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
+  const powder = pack.engine === "sower";
+  const body = casting(powder ? "powder cart" : "shock drone", (ink, _dab, noise) => {
     const pull = rake(ink, noise);
     for (let i = 0; i < 18; i++) {
       const x = i * 5 - 43,
@@ -394,6 +395,23 @@ function shockDrones(pack, left, base, clock, remaining, targets, facing) {
       pull(-49, y, 52, y - 4, 11, "#413834");
       pull(-47, y - 4, 40, y - 7, 4, "#9d9276");
     }
+    if (powder) {
+      for (const [cx, cy] of [
+        [-21, -16],
+        [18, -18],
+        [0, -29],
+      ]) {
+        for (let i = -4; i <= 4; i++) {
+          const x = cx + i * 4;
+          const tip = cy - 18 + Math.abs(i) * 3 + noise() * 3;
+          pull(cx + i * 2, cy + 11, x, tip, 7, i > 1 ? "#70352a" : i < 0 ? "#c16a32" : "#9c472b");
+          pull(x, tip, cx + i * 3, cy, 3, i < 1 ? "#ffca61" : "#f78532");
+        }
+        pull(cx - 7, cy - 18, cx + 5, cy - 20, 6, "#563b31");
+        pull(cx - 4, cy - 20, cx - 10, cy - 29, 4, "#efd78a");
+      }
+      return;
+    }
     for (const x of [-19, 16]) {
       pull(x, -13, x - 6, -44, 13, "#434348");
       for (let i = 0; i < 4; i++) {
@@ -405,8 +423,8 @@ function shockDrones(pack, left, base, clock, remaining, targets, facing) {
   for (const [i, drone] of pack.flankers.entries()) {
     const age = clock - (drone.fall ?? Infinity);
     const fall = smoothUnit(age / 9);
-    const x = left + (i ? 145 : 31);
-    const y = base + (i ? 52 : 39) + remaining * (i ? 0.08 : 0);
+    const x = left + (powder ? (i ? 61 : 24) : i ? 145 : 31);
+    const y = base + (powder ? (i ? 9 : 47) : i ? 52 : 39) + remaining * (i ? 0.08 : 0);
     const height = y - 21 + fall * 15;
     if (targets) targets[i + 2] = [x, height];
     if (age >= 11) continue;
@@ -420,6 +438,32 @@ function shockDrones(pack, left, base, clock, remaining, targets, facing) {
     for (const side of [-1, 1]) bearing(pen, side * 14, 11, 10, remaining / 10 + side, 6);
     pen.restore();
     const since = clock - (drone.cast ?? -100);
+    if (powder) {
+      if (age < 0 || since < 11) {
+        const hot = age < 0 ? 0.38 + 0.13 * Math.sin(clock / 3 + i) : 1 - since / 11;
+        const radius = age < 0 ? 33 : 32 + since * 6;
+        const fire = pen.createRadialGradient(x, height - 14, 1, x, height - 14, radius);
+        fire.addColorStop(0, "#fffaba");
+        fire.addColorStop(0.38, "#ff8524");
+        fire.addColorStop(1, "#e9380500");
+        pen.globalAlpha *= hot;
+        ellipse(x, height - 14, radius, radius, fire);
+        if (age >= 0)
+          for (let j = 0; j < 29; j++) {
+            const a = j * 2.4;
+            const r = (since + 1) * (2 + (j % 7));
+            ellipse(
+              x + Math.cos(a) * r,
+              height - 15 + Math.sin(a) * r * 0.67 - since * 2,
+              3 + (j % 4),
+              2 + (j % 3),
+              j % 2 ? "#fff38e" : "#fe6c19",
+            );
+          }
+      }
+      pen.restore();
+      continue;
+    }
     const charge = drone.windup ? smoothUnit(1 - (drone.windup - (clock - town.tick)) / 16) : 0;
     const flash = since < 5 ? 1 - since / 5 : charge;
     if (flash > 0 && age < 0) {

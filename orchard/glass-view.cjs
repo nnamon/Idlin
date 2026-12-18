@@ -34,12 +34,12 @@ module.exports = (run, r, control) => {
     const tag = stored ? "fight-stored" : "fight";
     card(fight, 10171, tag + "-kit", hunter, stored ? /stored/i : /worn/i);
     fight.shot(10689, tag + "-hit", 0);
-    fight.shot(10715, tag + "-kill", 0);
+    fight.shot(10733, tag + "-kill", 0);
     if (stored) {
-      assert.equal(fight.state().packs[0].health, 1);
-      fight.shot(10720, tag + "-end", 0);
+      assert.equal(fight.state().packs[0].health, 3);
+      fight.shot(10739, tag + "-end", 0);
     }
-    assert.equal(fight.state().packs[0].fall, stored ? 10720 : 10715);
+    assert.equal(fight.state().packs[0].fall, stored ? 10739 : 10733);
   }
   // Keep the pack and the other hunter fixed in both runs.
   for (const stored of [false, true]) {
@@ -49,9 +49,9 @@ module.exports = (run, r, control) => {
     if (stored) hunt.order("store " + serial(hunt, hunter));
     const tag = stored ? "trail-stored" : "trail";
     hunt.shot(10654, tag + "-hit", 0);
-    hunt.shot(10707, tag + "-kill", 0);
-    if (stored) hunt.shot(10720, tag + "-end", 0);
-    assert.equal(hunt.state().packs[0].fall, stored ? 10720 : 10707);
+    hunt.shot(10774, tag + "-kill", 0);
+    if (stored) hunt.shot(10788, tag + "-end", 0);
+    assert.equal(hunt.state().packs[0].fall, stored ? 10788 : 10774);
   }
   trip.advance(13128);
   const pattern = run(names, runner, trip.save());
@@ -129,11 +129,11 @@ module.exports = (run, r, control) => {
   card(loan, 11571, "loan", client, /glass/i);
   if (!control) loan.refuse(client, "store " + serial(loan, client));
   for (let i = 0; i < 2; i++) loan.order("duty");
-  loan.shot(12872, "debt", 0);
+  loan.shot(12875, "debt", 0);
   if (!control) loan.order("store " + serial(loan, client));
-  loan.shot(12873, "debt-store", 0);
+  loan.shot(12876, "debt-store", 0);
   if (!control) loan.order("wear " + serial(loan, client));
-  loan.shot(12874, "debt-wear", 0);
+  loan.shot(12877, "debt-wear", 0);
   for (let i = 0; i < 2; i++) loan.order("trail");
   loan.shot(14000, "paid", 0);
   assert.equal(loan.state().crew.find((m) => m.name === client).creditor ?? null, null);
@@ -146,10 +146,10 @@ module.exports = (run, r, control) => {
   card(full, 5057, "full", runner, /Ice cleats/i);
   const crowd = run(
     Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")),
-    "Demo51",
+    "Demo21",
   );
-  crowd.shot(4764, "crowd-before", 0);
-  card(crowd, 4765, "crowd", "Demo51", /Ice cleats/i);
+  crowd.shot(4909, "crowd-before", 0);
+  card(crowd, 4910, "crowd", "Demo21", /Ice cleats/i);
   if (!control) {
     const converted = run(names, runner, r.packWorld(require("./legacy-glass.cjs")(trip.state())));
     converted.restart();

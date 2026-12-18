@@ -125,9 +125,9 @@ function samples(load, court, jewel, make, glass) {
     trip.order("bind 48 keep 1");
     trip.shot(32401, "bound", 48, /Bindweed.*18 ticks/s);
     trip.order("wear 48");
-    trip.advance(34637);
+    trip.advance(34658);
     trip.restart();
-    trip.shot(34657, "held-briar", 48, /Bindweed/);
+    trip.shot(34671, "held-briar", 48, /Bindweed/);
     return groups;
   }
   if (process.argv.includes("--winding")) {
@@ -526,9 +526,9 @@ function samples(load, court, jewel, make, glass) {
     for (const name of names) trip.order("else style musket", name);
     trip.shot(54872, "counter-hit", ["−26"]);
     trip.shot(54873, "musket", "skills", /Hunting 35.*Musket \+6/s);
-    trip.advance(128333);
+    trip.advance(128359);
     trip.restart();
-    trip.shot(128334, "counter-save", ["Kill −21"], null, "dunkmaster3000");
+    trip.shot(128360, "counter-save", ["Kill −21"], null, "dunkmaster3000");
     return groups;
   }
   if (process.argv.includes("--aim")) {
@@ -581,27 +581,32 @@ function samples(load, court, jewel, make, glass) {
   }
   if (process.argv.includes("--rattle")) {
     const seed = run(28, "Demo7");
-    seed.shot(20616, "rattle-drop", 123, /The Rattle.*carried/is);
-    seed.advance(21220);
+    seed.advance(19000);
+    seed.order("else job first");
+    seed.order("else hunt stay");
+    seed.shot(20681, "rattle-drop", 123, /The Rattle.*carried/is);
+    seed.advance(21274);
+    seed.order("discard 114", "Demo20");
     seed.order("give 123 Demo20");
     seed.order("accept 123", "Demo20");
     seed.order("else job third");
-    seed.order("else hunt stay");
+    seed.order("else job third", "Demo20");
+    seed.order("else hunt stay", "Demo20");
     for (const wear of [false, true]) {
       const trip = run(28, "Demo20", seed.save());
       if (wear) trip.order("wear 123");
-      trip.advance(22145);
+      trip.advance(22196);
       trip.restart();
       trip.shot(
-        22150,
+        22200,
         wear ? "rattle-target" : "rattle-stored",
         123,
         wear ? /worn.*Draw trail charges/is : /stored/i,
       );
       trip.shot(
-        22159,
+        22219,
         wear ? "rattle-rare" : "rattle-magic",
-        135,
+        130,
         wear ? /rare/i : /magic/i,
         "Demo13",
       );
@@ -682,16 +687,27 @@ function samples(load, court, jewel, make, glass) {
   winter.shot(7007, "fitting", mantle, /Tawny mantle/i);
   winter.shot(7007, "fitting-kit", 0, new RegExp("#" + mantle + " Tawny mantle", "i"));
   const first = winter.save();
+  function huntSilver(trip) {
+    trip.advance(21500);
+    trip.order("else job third");
+    trip.order("else hunt stay");
+  }
+  huntSilver(winter);
   winter.shot(23349, "winter", 0, /Silver lynx pelt/i);
-  winter.shot(23826, "upgrade-before", mantle, /Tawny mantle/i);
+  winter.shot(24113, "upgrade-before", mantle, /Tawny mantle/i);
   const old = JSON.parse(r.packWorld(require("./legacy-glass.cjs")(winter.state())));
   old.equipment[2].bag = old.equipment[2].bag.filter((p) => p.id !== mantle);
   delete old.town.nextRoll;
   delete old.town.tailored;
   const legacy = run(3, "Demo3", JSON.stringify(old));
-  legacy.shot(23826, "legacy", 0, /Tawny mantle/i);
-  winter.shot(23827, "upgrade", mantle, /Silver mantle/i);
-  const full = run(3, "Demo3", winter.save());
+  legacy.shot(24113, "legacy", 0, /Tawny mantle/i);
+  winter.shot(24114, "upgrade", mantle, /Silver mantle/i);
+  const loaded = winter.state();
+  const { loot } = require("./rules.ts");
+  const buyer = loaded.crew[0];
+  for (let i = loot.giftCount(buyer.loot); i < 4; i++) loot.drop(loaded, buyer);
+  loot.bank(buyer);
+  const full = run(3, "Demo3", r.packWorld(loaded));
   full.order("store " + mantle);
   full.order("give " + mantle + " Demo1");
   const gifts = full
@@ -699,48 +715,49 @@ function samples(load, court, jewel, make, glass) {
     .crew[2].loot.filter(
       (p) => p.state === "stored" && ["padded_coat", "charm"].includes(p.item.base),
     );
-  assert.equal(gifts.length, 3);
+  assert.equal(gifts.length, 2);
   for (const { id } of gifts) {
     full.order("give " + id + " Demo1");
     full.order("accept " + id, "Demo1");
   }
   full.refuse("Demo1", "accept " + mantle);
-  full.shot(23828, "full", gifts[2].id, /Full/, "Demo1");
+  full.shot(24115, "full", gifts[1].id, /Full/, "Demo1");
   winter.order("mantle");
-  winter.shot(23828, "collar", mantle, /worn/i);
+  winter.shot(24115, "collar", mantle, /worn/i);
   winter.order("store " + mantle);
-  winter.shot(23829, "store", mantle, /stored/i);
+  winter.shot(24116, "store", mantle, /stored/i);
   winter.order("wear " + mantle);
-  winter.shot(23830, "wear", mantle, /worn/i);
+  winter.shot(24117, "wear", mantle, /worn/i);
   winter.order("store " + mantle);
   winter.order("give " + mantle + " Demo1");
-  winter.shot(23831, "offer", mantle, /Offered\s+Demo1/i);
+  winter.shot(24118, "offer", mantle, /Offered\s+Demo1/i);
   winter.restart();
-  winter.shot(23831, "restart", mantle, /Offered\s+Demo1/i);
+  winter.shot(24118, "restart", mantle, /Offered\s+Demo1/i);
   winter.order("accept " + mantle, "Demo1");
-  winter.shot(23832, "accept", mantle, /stored/i, "Demo1");
+  winter.shot(24119, "accept", mantle, /stored/i, "Demo1");
   winter.order("wear " + mantle, "Demo1");
-  winter.shot(23833, "recipient", mantle, /worn/i, "Demo1");
-  winter.shot(23834, "donor", 0, null);
+  winter.shot(24120, "recipient", mantle, /worn/i, "Demo1");
+  winter.shot(24121, "donor", 0, null);
   const second = run(3, "Demo3", first);
   second.order("store " + mantle);
-  second.advance(23831);
+  huntSilver(second);
+  second.advance(24118);
   const replacement = mantleId(second);
-  second.shot(23831, "replacement", mantle, new RegExp("Replaces #" + replacement));
-  second.advance(35114);
+  second.shot(24118, "replacement", mantle, new RegExp("Replaces #" + replacement));
+  second.advance(35224);
   for (const missed of [false, true]) {
     const label = missed ? "missed" : "fall";
     const loss = run(3, "Demo3", second.save());
     for (const who of ["Demo1", "Demo2", "Demo3"]) loss.order("recall", who);
     const scout = loss.state().expedition.crew[2];
     if (missed)
-      loss.advance(35114 + r.basinDeadline - Math.ceil(scout.deckPath.length / r.deckPace) - 20);
+      loss.advance(35224 + r.basinDeadline - Math.ceil(scout.deckPath.length / r.deckPace) - 20);
     for (const cmd of ["bow", "gather Opal", "push"]) loss.order(cmd);
     const probe = loss.state();
     while (!probe.expedition.crew[2].lostKit) r.stepVoyage(probe);
     loss.shot(probe.tick - 1, label + "-before", 0);
     loss.shot(probe.tick, label, 0, new RegExp("#" + replacement + " Silver mantle", "i"));
-    loss.shot(35114 + r.basinDeadline + 1, label + "-return", mantle, /stored/i);
+    loss.shot(35224 + r.basinDeadline + 1, label + "-return", mantle, /stored/i);
   }
   const drive = run(15, "Demo7");
   drive.shot(18009, "boar", 0, /mantle/i);

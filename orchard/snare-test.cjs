@@ -179,7 +179,7 @@ function check(rules) {
   for (const m of t.crew) assert(p.edit(m, "else style musket"));
   advance(54872);
   assert.equal(t.packs[2].contacts.at(-1).damage, 26);
-  advance(128333);
+  advance(128359);
   const normal = createRuntime({
     ...rules,
     progression: { ...rules.progression, counterShot: () => 0 },
@@ -189,16 +189,16 @@ function check(rules) {
   const resumed = r.unpackWorld(save, names);
   const xp = () => t.crew.find((m) => m.name === "dunkmaster3000").xp.hunting;
   const before = xp();
-  for (let tick = 128334; tick <= 128341; tick++) {
+  for (let tick = 128360; tick <= 128367; tick++) {
     advance(tick);
     r.stepVoyage(resumed);
     normal.stepVoyage(exposed);
     assert.equal(r.packWorld(resumed), r.packWorld(t));
   }
   assert.deepEqual(
-    t.packs[0].contacts.find((c) => c.finish && c.at === 128334),
+    t.packs[0].contacts.find((c) => c.finish && c.at === 128360),
     {
-      at: 128334,
+      at: 128360,
       name: "dunkmaster3000",
       damage: 21,
       finish: true,
@@ -206,8 +206,8 @@ function check(rules) {
   );
   assert.equal(xp() - before, 21 * 4);
   assert.equal(exposed.packs[0].contacts.at(-1).damage, 15);
-  assert.equal(exposed.crew.find((m) => m.name === "dunkmaster3000").knock, 128341);
-  assert.notEqual(t.crew.find((m) => m.name === "dunkmaster3000").knock, 128341);
+  assert.equal(exposed.crew.find((m) => m.name === "dunkmaster3000").knock, 128367);
+  assert.notEqual(t.crew.find((m) => m.name === "dunkmaster3000").knock, 128367);
   return finish;
 }
 const bundled = Function(

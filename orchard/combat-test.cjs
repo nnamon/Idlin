@@ -14,6 +14,46 @@ for (const rules of [require("./rules.ts"), bundle]) {
   };
   {
     const roster = require("./crew.cjs").readCrew().names;
+    const melee = r.valley(roster, true);
+    melee.voyage = true;
+    advance(melee, 9800);
+    const ranged = r.unpackWorld(r.packWorld(melee), roster);
+    const mixed = r.unpackWorld(r.packWorld(melee), roster);
+    assert(r.programs.edit(mixed.crew[8], "rule style musket if destination==1"));
+    advance(mixed, 10695);
+    assert.equal(mixed.crew[8].stun, 0);
+    assert.equal(mixed.crew[12].stun, 18);
+    assert(!rules.frost.shattered(mixed.packs[0]));
+    for (const i of [8, 12])
+      assert(r.programs.edit(ranged.crew[i], "rule style musket if destination==1"));
+    advance(melee, 10675);
+    assert.equal(melee.packs[0].flankers[0].cast, 10675);
+    const invalid = JSON.parse(r.packWorld(melee));
+    invalid.town.packs[0].flankers[0].cast--;
+    assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster), /Invalid/);
+    const resumed = r.unpackWorld(r.packWorld(melee), roster);
+    advance(melee, 10701);
+    assert.deepEqual(
+      [8, 12].map((i) => melee.crew[i].stun),
+      [18, 18],
+    );
+    assert(!rules.frost.shattered(melee.packs[0]));
+    advance(ranged, 10674);
+    assert(rules.frost.shattered(ranged.packs[0]));
+    assert.deepEqual(
+      [8, 12].map((i) => ranged.crew[i].stun),
+      [0, 0],
+    );
+    advance(ranged, 10774);
+    advance(melee, 10774);
+    assert(ranged.packs[0].spent && !melee.packs[0].spent);
+    advance(melee, 10821);
+    advance(resumed, 10821);
+    assert(melee.packs[0].spent);
+    assert.equal(r.packWorld(melee), r.packWorld(resumed));
+  }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
     const swords = r.valley(roster, true);
     swords.voyage = true;
     advance(swords, 6850);

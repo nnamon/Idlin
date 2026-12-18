@@ -48,6 +48,21 @@ export function choose(pack: Pack, index: number) {
   if (pair[1 - first]!.health) return 1 - first;
 }
 
+export function ignite<T extends Hunter>(
+  cart: Spirit,
+  hunters: T[],
+  tick: number,
+  exposure: (hunter: T) => number,
+) {
+  cart.cast = tick;
+  for (const hunter of hunters) {
+    const stun = exposure(hunter);
+    if (stun <= 0) continue;
+    hunter.knock = tick;
+    hunter.stagger = hunter.stun = Math.max(hunter.stun || 0, stun);
+  }
+}
+
 export function advance<T extends Hunter>(
   pack: Pack,
   hunters: T[],
@@ -55,7 +70,7 @@ export function advance<T extends Hunter>(
   stagger: (hunter: T, ticks: number) => number,
 ) {
   const pair = pack.spirits ?? pack.flankers;
-  if (!pair || pack.rank) return;
+  if (!pair || pack.rank || pack.engine === "sower") return;
   for (const [i, spirit] of pair.entries()) {
     if (!spirit.health) continue;
     if (
@@ -109,7 +124,7 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "orchard" | "shelf" | "reaper",
+  site?: "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -117,7 +132,7 @@ export function validate(
     throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
     const herd = pack.flankers !== undefined;
-    const machine = site === "reaper" && pack.engine === "reaper";
+    const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
       (herd
         ? (!machine && (pack.engine || (site !== "orchard" && !pack.leech))) ||
@@ -136,6 +151,7 @@ export function validate(
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
+        (site === "sower" && (s.aim !== -1 || (s.cast !== undefined && s.cast !== s.fall))) ||
         !valid(s.windup, 60) ||
         !(s.aim === -1 || valid(s.aim, seats - 1)) ||
         (s.aim === -1) !== (s.windup === 0) ||

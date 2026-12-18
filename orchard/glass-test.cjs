@@ -150,12 +150,13 @@ function run(rules) {
       t.crew.filter((m) => m.role === 5).map((m) => m.name),
       [hunter, pete],
     );
-    const hp = t.packs[0].health;
+    const cart = t.packs[0].flankers[get(hunter).index % 2];
+    const hp = cart.health;
     advance(10654);
     assert.equal(get(hunter).contact, t.tick);
-    assert.equal(hp - t.packs[0].health, stored ? 3 : 5);
-    advance(10720);
-    assert.equal(t.packs[0].fall, stored ? 10720 : 10707);
+    assert.equal(hp - cart.health, stored ? 3 : 5);
+    advance(10788);
+    assert.equal(t.packs[0].fall, stored ? 10788 : 10774);
   }
   t = r.unpackWorld(storedSave, names);
   const gift = r.unpackWorld(r.packWorld(t), names);
@@ -172,18 +173,18 @@ function run(rules) {
   assert.equal(rules.loot.giftCount(recipient.loot), 6);
   assert.equal(glass.held(recipient), 2);
   r.unpackWorld(r.packWorld(gift), names);
-  advance(10715);
-  assert.equal(t.packs[0].health, 1);
-  advance(10720);
-  assert.equal(t.packs[0].fall, 10720);
+  advance(10738);
+  assert.equal(t.packs[0].health, 3);
+  advance(10739);
+  assert.equal(t.packs[0].fall, 10739);
   advance(11443);
   assert(!get(hunter).booking);
   assert.equal(kit(hunter).id, weapon);
   assert.equal(glass.held(get(hunter)), 2);
   assert.equal(get(hunter).inlay, 0);
   t = r.unpackWorld(control, names);
-  advance(10715);
-  assert.equal(t.packs[0].fall, 10715);
+  advance(10733);
+  assert.equal(t.packs[0].fall, 10733);
   advance(13128);
   assert.equal(kit(runner).id, id);
   assert.equal(glass.held(get(runner)), 3);
@@ -302,7 +303,8 @@ function run(rules) {
   cmd(borrower, "duty");
   advance(11572);
   reload();
-  advance(12872);
+  advance(12875);
+  assert.equal(t.phase, "travel");
   assert.equal(get(borrower).creditor, "pixel_pete");
   cmd(borrower, `store ${loan}`);
   reload();

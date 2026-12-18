@@ -637,7 +637,7 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       targets[0] = targets[1] = [left + (99 + sway) * size, base - 3 + height * size];
     }
     drawEngine(pen, pack, left, base, clock, distanceLeft);
-    if (pack.flankers) shockDrones(pack, left, base, clock, distanceLeft, targets, facing);
+    if (pack.flankers) engineEscorts(pack, left, base, clock, distanceLeft, targets, facing);
     return;
   }
   const stopping = moving && pack.alert != null;

@@ -492,7 +492,7 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
     packs[2].flankers = orchardRules.frost.brood(0);
   }
   if (engine) packs[0].engine = engine;
-  if (engine === "reaper") packs[0].flankers = orchardRules.frost.brood(0);
+  if (engine === "reaper" || engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
   for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
@@ -818,7 +818,7 @@ function hunt(town, pack, place) {
     if (escort && !escort.health) continue;
     if (impact) {
       impact.hit = true;
-      if (escort && style === "Briar")
+      if (escort && style === "Briar" && pack.engine !== "sower")
         escort.windup = Math.min(60, escort.windup + (impact.hold ?? 5));
       else holdCharge(pack, style, town.tick, impact.hold);
     }
@@ -851,16 +851,24 @@ function hunt(town, pack, place) {
       if (escort.health <= 0) {
         escort.health = 0;
         escort.fall = town.tick;
+        if (pack.engine === "sower" && !impact) {
+          orchardRules.frost.ignite(escort, hunters, town.tick, (hunter) =>
+            huntStyle(hunter) ? 0 : roadStagger(hunter, 18, "fire"),
+          );
+          town.notice = [member.name, "Powder burst · shoot the carts from range"];
+        }
         if (orchardRules.frost.shattered(pack))
           town.notice = [
             member.name,
-            engine
-              ? "Drones silenced · extra rare roll on the core"
-              : pack.leech
-                ? "Leech denied · extra rare roll on the elder"
-                : pack.flankers
-                  ? "Haste broken · extra rare roll on the elder"
-                  : "Frost ward broken · extra rare roll on the elder",
+            pack.engine === "sower"
+              ? "Carts defused · extra rare roll on the core"
+              : engine
+                ? "Drones silenced · extra rare roll on the core"
+                : pack.leech
+                  ? "Leech denied · extra rare roll on the elder"
+                  : pack.flankers
+                    ? "Haste broken · extra rare roll on the elder"
+                    : "Frost ward broken · extra rare roll on the elder",
           ];
       }
       continue;

@@ -865,7 +865,7 @@ for (const recipe of ["oil", "resin"]) {
 }
 {
   const town = valley(viewers, true);
-  while (town.tick < 8201) stepTown(town);
+  while (town.tick < 8219) stepTown(town);
   assert.equal(town.meter, undefined);
   stepTown(town);
   assert.equal(town.meter, "pattern");
