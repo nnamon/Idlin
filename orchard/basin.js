@@ -525,8 +525,11 @@ function stepBasin(world, town) {
     }
     const target = site.target;
     if (orchardRules.combat.basinStrike(town?.journeys ?? 0, site, group.length, world.tick)) {
+      const parried =
+        town && orchardRules.styles.parries(town.journeys, town.crew[target.index], target);
       site.rush = world.tick;
       site.hits++;
+      if (parried) continue;
       if (site.guard) site.landing = basinAim(target);
       const style = basinStyles[target.style];
       const cycle = style.cycle - loot.recoveryGain(target);

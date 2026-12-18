@@ -1,6 +1,7 @@
 import { canGuard, canRush } from "./combat.ts";
 import * as loot from "./loot.ts";
 import { type Actor, applied, decide } from "./programs.ts";
+import { huntingLevel, parryLevel } from "./progression.ts";
 
 type Kit = Parameters<typeof loot.weapon>[0];
 type Owner = Actor & Kit & { basinStyle?: string };
@@ -11,6 +12,23 @@ type Scout = Kit & {
   style: string;
 };
 const styles = { sword: "Sword", bow: "Bow", musket: "Musket", briar: "Briar" };
+
+export function parries(
+  journeys: number,
+  owner: Parameters<typeof huntingLevel>[0] | undefined,
+  scout: Scout,
+) {
+  if (
+    !owner ||
+    scout.site.hits !== 2 ||
+    !canRush(journeys, scout.site) ||
+    scout.style !== "Sword" ||
+    huntingLevel(owner) < parryLevel
+  )
+    return false;
+  const blade = loot.weapon(scout);
+  return !!blade && loot.weaponStyle(blade) === "Sword";
+}
 
 function select(
   owner: Actor,

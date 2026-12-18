@@ -220,6 +220,13 @@ function fieldDetail(m, world) {
     );
   if (fleeingDrake(m)) return m.wounds === 4 ? "Fatal hit" : "Pursued";
   if (m.state === "fight" || m.state === "hurt") {
+    if (
+      m.state === "fight" &&
+      m.site.target === m &&
+      m.site.charge > 0 &&
+      orchardRules.styles.parries(town.journeys, town.crew[m.index], m)
+    )
+      return "Reaper · Parry ready";
     if (m.wounds === 4)
       return m.push || (m.site.springDrake && m.style === "Sword") ? "Fatal hit" : "Safety limit";
     if (

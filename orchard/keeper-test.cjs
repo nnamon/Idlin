@@ -395,3 +395,47 @@ for (const api of [native, native.createRuntime(bundle)]) {
   }
 }
 console.log("Copper relief slows a locked reaper swing through reload");
+
+const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+while (boarding.tick < 80500) native.stepVoyage(boarding);
+const bladeTrip = native.packWorld(boarding);
+for (const rules of [require("./rules.ts"), bundle]) {
+  const api = native.createRuntime(rules);
+  const town = api.unpackWorld(bladeTrip, names);
+  const owner = town.crew.find((m) => m.name === "joshyboy88");
+  assert(api.issueOrder(town, owner.name, "wear 53"));
+  assert(api.programs.edit(owner, "else site lead"));
+  assert.match(api.programs.help("style").help, /Hunting 40.*blade.*swing 3/);
+  while (town.tick < 85783) api.stepVoyage(town);
+  const target = town.expedition.crew[owner.index],
+    site = target.site;
+  assert.equal(site.target, target);
+  assert.deepEqual([site.id, site.hits, site.charge, target.wounds], ["lead", 2, 1, 2]);
+  const check = (patch = {}, gear = {}, journeys = 36) =>
+    rules.styles.parries(journeys, owner, { ...target, ...gear, site: { ...site, ...patch } });
+  assert(check());
+  assert(!check({}, {}, 30));
+  for (const hits of [0, 1, 3, 4]) assert(!check({ hits }));
+  for (const engine of ["sower", null]) assert(!check({ engine }));
+  for (const style of ["Musket", "Briar", "Bow"]) assert(!check({}, { style }));
+  assert(!check({}, { loot: [] }));
+  assert(!check({}, { loot: target.loot.map((p) => ({ ...p, state: "stored" })) }));
+  const armed = api.packWorld(town);
+  for (const learned of [false, true]) {
+    const run = api.unpackWorld(armed, names);
+    run.crew[owner.index].xp.hunting = XP_TABLE[40] - (learned ? 0 : 1);
+    const resumed = api.unpackWorld(api.packWorld(run), names);
+    for (const city of [run, resumed]) {
+      api.stepVoyage(city);
+      const m = city.expedition.crew[owner.index];
+      assert.equal(m.site.hits, 3);
+      assert.equal(m.site.charge, 0);
+      assert.equal(m.wounds, learned ? 2 : 3);
+      assert.equal(m.state, learned ? "fight" : "hurt");
+      while (city.tick < 85800) api.stepVoyage(city);
+      assert.equal(m.site.fall, (learned ? 85795 : 85798) - (city.tick - city.expedition.tick));
+    }
+    assert.equal(api.packWorld(run), api.packWorld(resumed));
+  }
+}
+console.log("Hunting 40 parried the third Lead swing and preserved the killing blow after reload");

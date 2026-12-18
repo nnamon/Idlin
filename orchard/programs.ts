@@ -17,6 +17,7 @@ import {
   liftDuration,
   millLevel,
   packLevel,
+  parryLevel,
   recallLevel,
   snareLevel,
   snareTicks,
@@ -252,7 +253,9 @@ export function help(c: string) {
       sensors[c].join(", ") +
       (c === "site" ? " (city plus banked at that site)." : ".") +
       (c === "style"
-        ? " Drill=1 with company before swing two from visit 6. Sword opens the guard. Reaper=1 solo at a live reaper from visit 7. Try Musket."
+        ? " Drill=1 paired before swing 2 (visit 6+). Sword breaks guard. Reaper=1 solo (7+). Try Musket. Hunting " +
+          parryLevel +
+          " Sword + blade parries swing 3."
         : c === "hunt"
           ? " Snare at Hunting " +
             snareLevel +

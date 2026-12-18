@@ -122,6 +122,7 @@ export function aimedShot(
     ? aimDamage
     : 0;
 }
+export const parryLevel = 40;
 export const counterLevel = 35;
 export const counterDamage = 6;
 export const counterTicks = 10;
@@ -221,9 +222,11 @@ export function ledger(member: Citizen) {
     else if (trade === "hunting" && level >= snareLevel)
       effect += " · Bow +" + aimDamage + " in Snare" + (level < aimLevel ? " at " + aimLevel : "");
     const [name, threshold, benefit, command] = abilities[trade];
-    const ability =
+    let ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;
 
+    if (trade === "hunting" && level >= parryLevel)
+      ability = "Snare " + snareTicks / 10 + "s/1 glass · Blade parries reaper hit 3";
     return [
       trades[trade] + " " + level,
       next,

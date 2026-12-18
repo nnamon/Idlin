@@ -843,6 +843,12 @@ From the seventh Basin visit, a reaper speeds up after its second hit.
 for a full swing. Send another scout to the deposit. While both are
 fighting, the windup runs at normal speed. A Briar hold pauses it.
 
+At Hunting 40, wear a blade and choose Sword to parry the reaper’s
+third swing from visit seven. The targeted scout sees **Parry ready**
+and takes no wound or stagger. The next swing lands normally. The
+count belongs to the reaper, even if it changes targets. Try
+`!rule style sword if reaper==1` for solo trips.
+
 Watch for the gold chevron. It turns red for the last ten ticks.
 Joining a fight leaves a reaper or drake locked on its scout. If that
 scout leaves the fight, the next target gets a fresh warning. At Opal

@@ -179,6 +179,26 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--parry")) {
+    const names = require("./crew.cjs").readCrew().names;
+    const who = "joshyboy88";
+    const trip = run(names, who);
+    trip.advance(80500);
+    trip.order("wear 53");
+    trip.order("else site lead");
+    trip.advance(85783);
+    const prior = trip.state();
+    const scout = prior.crew.find((m) => m.name === who);
+    scout.xp.hunting = require("../packages/sim/src/skills.ts").XP_TABLE[40] - 1;
+    const control = run(names, who, r.packWorld(prior));
+    control.shot(85784, "wounded", 0);
+    trip.restart();
+    trip.shot(85783, "parry-ready", 0);
+    trip.shot(85784, "blocked", 0);
+    trip.shot(85795, "cleared", 0);
+    trip.shot(87600, "parry-skills", "skills", /Blade parries reaper hit 3/);
+    return groups;
+  }
   if (process.argv.includes("--reaper")) {
     for (const relief of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "joshyboy88");
@@ -801,6 +821,8 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (stage === "parry-ready" && !get("haul").textContent.includes("Parry ready"))
+    throw Error("Missing parry");
   if (
     stage.startsWith("reaper-") &&
     get("haul").textContent.includes("Fast swing") !== (stage === "reaper-fast")
@@ -861,6 +883,7 @@ async function run() {
       "stock",
       "starch",
       "hoist",
+      "parry",
       "reaper",
       "drill",
       "dredger",
@@ -1121,6 +1144,7 @@ async function run() {
               prefix === "flour" ||
               prefix === "lens" ||
               prefix === "opening" ||
+              prefix === "parry" ||
               prefix === "reaper" ||
               prefix === "drill" ||
               prefix === "flank" ||
