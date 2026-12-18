@@ -1291,7 +1291,7 @@ function paintBanks(winter = false, reach = 0) {
         }
     }
     if (reach === 3) {
-      // Wind has scoured the lake clean between the northern graves and the belfry.
+      // The ice extends under the western skerries.
       const lake =
         "M-30 410Q130 263 348 300C537 255 697 308 794 370L916 478Q1157 467 1397 519L1890 531L1960 957Q1714 890 1580 1014L1370 1040Q1150 962 990 948L982 962Q810 1067 542 1021L247 984Q42 954 -30 759Z";
       const sheetEdge = document.createElementNS("http://www.w3.org/2000/svg", "path");
@@ -1369,6 +1369,28 @@ function paintBanks(winter = false, reach = 0) {
         [1163, 1040, 145],
       ])
         tree(left, base, rise, true);
+
+      // Leave the diagonal ferry runs open east of both shelves.
+      const lakeSeed = seed;
+      function skerry(x, y, width, rise) {
+        mist(x, y + 8, width * 1.6, 25, "#244563ae");
+        crag(x, y, width, rise);
+        for (let edge = -width; edge < width; edge += 5) {
+          const foot = y + 13 + 5 * sin(edge / 18) + rand(6);
+          patch(x + edge, foot, 5 + rand(13), 2, "#395e79ab", -0.14);
+          scatter(x + edge, foot + 3, 9, 3, ["#90b4c9", "#d5e6ea", "#7896b3"], 9, 3);
+        }
+      }
+      skerry(451, 495, 124, 54);
+      tree(389, 472, 65, true);
+      tree(439, 476, 95, true);
+      tree(488, 487, 53, true);
+      skerry(525, 492, 72, 31);
+      skerry(606, 493, 24, 14);
+      skerry(671, 760, 93, 50);
+      skerry(563, 764, 112, 68);
+      skerry(413, 776, 51, 22);
+      seed = lakeSeed;
     } else {
       for (const trail of ridgeTrails) lane("M" + trail.points.join("L"), 26);
       for (let i = 0; i < 90; i++) tree(rand(1190), 80 + rand(106), 45 + rand(76));
