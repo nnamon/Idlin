@@ -135,10 +135,10 @@ module.exports = (run, r) => {
   ferry.order("give " + scale + " Demo05", "Demo07");
   ferry.order("accept " + scale);
   ferry.order("wear " + scale);
-  ferry.shot(9763, "flood-before", 0, /Copper scale/i);
+  ferry.shot(9753, "flood-before", 0, /Copper scale/i);
   const before = ferry.state();
   assert(before.crew[4].find);
-  ferry.shot(9764, "flood", 0, /Copper scale/i);
+  ferry.shot(9754, "flood", 0, /Copper scale/i);
   const after = ferry.state();
   assert(after.crew[4].rescue);
   assert.equal(after.crew[4].find, null);
@@ -182,18 +182,19 @@ module.exports = (run, r) => {
   full.shot(31522, "full", serial(full, "pixel_pete"), /Rank 2/i);
   const crowd = run(
     Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")),
-    "Demo21",
+    "Demo43",
   );
-  crowd.shot(21169, "no-gain-before", 0, /Copper scale/i, "Demo10");
-  const same = serial(crowd, "Demo10");
-  crowd.shot(21170, "no-gain", same, /scale/i, "Demo10");
+  crowd.shot(19965, "no-gain-before", 0, /Copper scale/i, "Demo25");
+  const same = serial(crowd, "Demo25");
+  crowd.shot(19966, "no-gain", same, /scale/i, "Demo25");
   const repeat = crowd.state();
-  assert(!repeat.news.some((m) => m.name === "Demo10" && m.reason === "jewel"));
-  assert(repeat.highlights.some((m) => m.name === "Demo61" && m.reason === "jewel"));
-  crowd.advance(51649);
-  const pin = serial(crowd, "Demo21", "keeper");
-  crowd.shot(51649, "upgrade-before", pin, /Laurel pin/i);
-  crowd.shot(51650, "upgrade", pin, /Sun brooch/i);
-  assert.equal(serial(crowd, "Demo21", "keeper"), pin);
-  assert(crowd.state().highlights.some((m) => m.name === "Demo21" && m.reason === "jewel"));
+  assert(!repeat.news.some((m) => m.name === "Demo25" && m.reason === "jewel"));
+  assert(repeat.news.some((m) => m.name === "Demo11" && m.reason === "jewel"));
+  assert(repeat.highlights.some((m) => m.name === "Demo58" && m.reason === "jewel"));
+  crowd.advance(47839);
+  const pin = serial(crowd, "Demo43", "keeper");
+  crowd.shot(47839, "upgrade-before", pin, /Laurel pin/i);
+  crowd.shot(47840, "upgrade", pin, /Sun brooch/i);
+  assert.equal(serial(crowd, "Demo43", "keeper"), pin);
+  assert(crowd.state().highlights.some((m) => m.name === "Demo43" && m.reason === "jewel"));
 };

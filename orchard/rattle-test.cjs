@@ -24,8 +24,7 @@ function check(rules) {
       assert.equal(sample.nextLoot, 2);
     }
   }
-  let t = r.valley(names, true);
-  t.voyage = true;
+  let t = require("./legacy-herd.cjs")(r, names, 19000);
   const advance = (n) => {
     while (t.tick < n) r.stepVoyage(t);
   };
@@ -41,7 +40,6 @@ function check(rules) {
     }
   };
   // Put Demo7 on the northern hunt for roll 63.
-  advance(19000);
   assert(r.programs.edit(member("Demo17"), "else job first"));
   assert(r.programs.edit(member("Demo17"), "else hunt stay"));
   assert(r.programs.edit(member("Demo7"), "else job first"));

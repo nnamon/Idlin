@@ -501,7 +501,7 @@ for (const volunteers of [0, 1, 2]) {
     volunteers ? [2, 0, 5, 2] : [0, 2, 4, 4],
   );
   if (volunteers) {
-    assert.equal(arrival, 1014);
+    assert.equal(arrival, 1023);
     assert.equal(gate.donor, workers[0].name);
     assert.equal(gate.sinking, hunter.abbeyReceipt.at);
     assert.equal(hunter.abbeyReceipt.donor, gate.donor);
@@ -512,10 +512,10 @@ for (const split of [false, true]) {
   const town = valley(viewers),
     donor = town.crew.find((member) => member.role === 6);
   donor.divert = true;
-  while (town.tick < 1131) stepTown(town);
+  while (town.tick < 983) stepTown(town);
   assert.ok(!donor.seal);
   stepTown(town);
-  assert.equal(donor.seal.carrier, "pixel_pete");
+  assert.equal(donor.seal.carrier, "quietkoala");
   // The veteran returns in time to bank the pelt. The novice needs the seal.
   if (!split) donor.xp.hunting = 4500;
   donor.deep = true;
@@ -554,15 +554,15 @@ for (const split of [false, true]) {
 }
 for (const late of [false, true]) {
   const town = valley(viewers),
-    hunter = town.crew[10];
+    hunter = town.crew.find((m) => m.name === "quietkoala");
   town.crew.find((member) => member.role === 6).divert = true;
-  while (town.tick < 1013) stepTown(town);
+  while (town.tick < 862) stepTown(town);
   if (!late) stepTown(town);
   town.open = 1;
   stepTown(town);
   assert.equal(!!hunter.rescue, late);
-  assert.equal(hunter.losses, late ? 2 : 0);
-  while (town.tick < 1250) stepTown(town);
+  assert.equal(hunter.losses, late ? 1 : 0);
+  while (town.tick < 1000) stepTown(town);
   assert.equal(!!town.crew.find((member) => member.name === town.packs[1].donor).seal, !late);
 }
 for (let count = 1; count <= 5; count++) {

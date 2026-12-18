@@ -313,9 +313,10 @@ key version if changing the fixed route table or incompatible world fields.
 
 ## Play
 
-At Orchard Lock, sending more than 22 hunters north brings out two flanking
-harts. On repeat lifts, even a pair of hunters draws flankers. For parties
-of 2–22, each flanker takes six health from the front rank. The herd glows amber and charges twice as often while either flanker
+Two harts flank the northern herd on every lift at Orchard Lock. With up to
+22 hunters each hart takes six health from the front rank. Larger parties
+face two extra 24-health harts. A lone hunter keeps swing progress through
+a Haste charge and takes shorter staggers from the harts. The herd glows amber and charges twice as often while either flanker
 stands. Fire resistance shortens their stagger. Briar delays a charge.
 Drop both flankers within one second of each other for an extra rare
 roll when the elder falls.

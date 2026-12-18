@@ -24,14 +24,16 @@ assert.equal(issueOrder(town, archer.name, "briar"), false);
 assert.equal(pack.shots[0].arrival, 725);
 const saved = packWorld(town);
 const resumed = unpackWorld(saved, names);
-const hp = pack.health;
+const slot = pack.shots[0].spirit;
+const hp = pack.flankers[slot].health;
 advance(724);
-assert.equal(pack.health, hp);
+assert.equal(pack.flankers[slot].health, hp);
 advance(725);
-assert.equal(pack.health, hp - 3);
+assert.equal(pack.flankers[slot].health, hp - 3);
 assert.equal(archer.contact, 725);
 advance(746);
-assert.equal(pack.health, 2);
+assert.equal(pack.flankers[slot].fall, 745);
+assert.equal(pack.health, 4);
 advance(753);
 assert.equal(town.packs[2].lastHit, 753);
 const herons = town.packs[2];
@@ -61,7 +63,7 @@ for (const switched of [false, true]) {
     hunt(world, herd, 0);
   }
   assert.ok(hunter.stun);
-  assert.equal(herd.health, hp - (switched ? 0 : 3));
+  assert.equal(herd.flankers[slot].health, hp - (switched ? 0 : 3));
   assert.equal(hunter.xp.hunting ?? 0, switched ? 0 : 12);
 }
 console.log("Hunt orders, delayed hits, stagger, rank change and reload passed");

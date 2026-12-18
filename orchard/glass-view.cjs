@@ -166,8 +166,8 @@ module.exports = (run, r, control) => {
     ferry = run(nine, "Demo05");
   ferry.advance(8000);
   for (const n of nine) ferry.order("hunt second", n);
-  ferry.shot(9763, "flood-before", 0);
-  ferry.shot(9764, "flood-secured", 0);
+  ferry.shot(9753, "flood-before", 0);
+  ferry.shot(9754, "flood-secured", 0);
   assert(ferry.state().crew[4].rescue);
   assert(ferry.state().crew[4].inlay || ferry.state().crew[4].grip);
 };

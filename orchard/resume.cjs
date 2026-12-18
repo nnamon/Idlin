@@ -132,7 +132,7 @@ for (const rank of [1, 2]) {
 // The lever operator has no trail yet when the four-seat lift opens.
 for (const [journey, tick, berth, current, previous, elapsed = 420, role = 7, point = -1] of [
   [1, 4937, "ridgeBerth", [1070, 512], [1414, 578], 600, 5, 2],
-  [3, 9730, "lakeBerth", [-272, 918], [1290, 935]],
+  [3, 9730, "lakeBerth", [-423, 632], [1599, 744], 420, 6],
   [4, 11929, "hillBerth", [1340, -17], [1732, 491], 500],
 ]) {
   const roster = Array.from({ length: 4 }, (_, i) => "Demo" + (i + 1));

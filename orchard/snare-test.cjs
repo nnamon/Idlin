@@ -174,12 +174,9 @@ function check(rules) {
       charge === 1 || charge === 10 ? 6 : 0,
     );
   assert.match(p.help("hunt").help, /Hunting 35.*Musket \+6/);
-  t = r.valley(names, true);
-  t.voyage = true;
-  for (const m of t.crew) assert(p.edit(m, "else style musket"));
-  advance(54876);
+  t = require("./legacy-herd.cjs")(r, names, 54876, "musket");
   assert.equal(t.packs[2].contacts.at(-1).damage, 26);
-  advance(128359);
+  t = require("./legacy-herd.cjs")(r, names, 128359, "musket");
   const normal = createRuntime({
     ...rules,
     progression: { ...rules.progression, counterShot: () => 0 },

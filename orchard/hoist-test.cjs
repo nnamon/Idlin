@@ -174,13 +174,10 @@ function bind(rules) {
   const r = createRuntime(rules),
     l = rules.loot;
   const who = "xXxKittyKatxXx";
-  let t = r.valley(names, true);
-  t.voyage = true;
-  for (const m of t.crew) assert(r.programs.edit(m, "else style briar"));
+  let t = require("./legacy-herd.cjs")(r, names, 32400, "briar");
   const advance = (city, tick) => {
     while (city.tick < tick) r.stepVoyage(city);
   };
-  advance(t, 32400);
   assert(r.issueOrder(t, "dunkmaster3000", "give 48 " + who));
   assert(r.issueOrder(t, who, "accept 48"));
   const owner = () => t.crew.find((m) => m.name === who);

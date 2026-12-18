@@ -302,13 +302,32 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(r.packWorld(fed), r.packWorld(bare));
     assert.equal(r.packWorld(pending), r.packWorld(bare));
   }
+  for (const size of [1, 6, 15]) {
+    const roster = names.slice(0, size);
+    const town = r.valley(roster, true);
+    town.voyage = true;
+    const front = town.packs[0];
+    assert.equal(front.health, 4);
+    assert.deepEqual(
+      front.flankers.map((h) => h.health),
+      [6, 6],
+    );
+    assert(rules.frost.haste(front));
+    advance(town, size === 1 ? 240 : 740);
+    const resume = r.unpackWorld(r.packWorld(town), roster);
+    const end = size === 1 ? 350 : 900;
+    for (const run of [town, resume]) advance(run, end);
+    assert.equal(front.rank, 1);
+    assert(front.flankers.every((h) => h.fall <= end));
+    assert.equal(r.packWorld(resume), r.packWorld(town));
+  }
   {
     const roster = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
     const city = r.valley(roster, true);
     city.voyage = true;
     const pack = city.packs[0];
     const [left, right] = pack.flankers;
-    assert(!t.packs[0].flankers);
+    assert.equal(t.packs[0].flankers[0].max, 6);
     advance(city, 742);
     assert.equal(left.cast, city.tick);
     assert.equal(right.windup, 7);
@@ -343,11 +362,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const city = r.valley(roster, true);
     city.voyage = true;
     const first = city.packs[0];
-    assert.equal(first.flankers, undefined);
-    assert.equal(r.newPacks(0, 0, 1)[0].flankers, undefined);
+    assert.equal(first.flankers.length, 2);
+    assert.equal(r.newPacks(0, 0, 1)[0].flankers.length, 2);
     assert.equal(r.newPacks(1, 1, 2)[0].nova, true);
     assert.equal(r.newPacks(0, 0, 23)[0].flankers[0].max, 24);
-    const capacity = first.health;
+    const capacity = first.health + rules.frost.sharedHealth(first);
     advance(city, 1296);
     const herd = city.packs[0];
     assert.equal(herd.health + herd.flankers.reduce((n, h) => n + h.health, 0), capacity);

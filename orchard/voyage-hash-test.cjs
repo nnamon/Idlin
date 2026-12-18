@@ -86,25 +86,25 @@ for (const runtime of [native, bundled]) {
 
 // One circuit, including the Opal fight and the shield.
 const checkpoints = [
-  [750, "aeb06598869af22cf903c173a9aa8fef7f6701ba5e59d37d46f748e10f37ad1d"],
-  [1880, "e25f8fbaece499d08ed706c6ed389c5bbe55b1217df72a32fd8d66e839a83525"],
-  [2284, "bfefe0cdbf80802d710bfe3397da23ed25afcfd6657896524de56c4a3b081f45"],
-  [2820, "0553b67c671e6dea80d9572ff874172ecb9ffc41edf90dca555648502d30bfdb"],
-  [4600, "6c8bb093b516d136b47e952d9f96bea65e284a89a67dbd5ce2a4c79102537dfa"],
-  [4935, "1449ee463d299f5e09e7aced9bcf91bce1084ec8a6e4ddc19b3ef4507b36d93c"],
-  [5700, "5ad7a79e4c70369e8594ce993dbf6664a8a34d0d6c3c0a8f2f79b52f04f57b52"],
-  [7500, "50ef330b651794a6b543bd132d881c16f38a65584e0117d408941c710330972a"],
-  [9200, "1cc86dbf1a5b9c4b7f27d565133ef6457a542ea367e71dc9fe5a667bc5538221"],
-  [10800, "135347de96baa47cbce062a18f5c4cccf94089099fc4504274916333a5cc61b9"],
-  [12300, "8676a6866f282aab55be6369888b525e72d79c4d79cde4723e529921b9c131d1"],
-  [13558, "5df1d9363434b9265032685aa39f0fe2364b1e15da243c251218a41d5de08813"],
+  [750, "cf94ed2ef5b61f7c048b4792e58d1273ea2c4a6c9dfc24b284827ec4c32ba30a"],
+  [1880, "003aa29a0f6035a708285b71737ced5662326a756c5479c002599bd4d6415a9f"],
+  [2284, "b814a188f024d08eb1eb9a6add324255a2186cf8c2c265a3c8dd9503d8a86bda"],
+  [2820, "1e07c99c8da459d4ac140079323aa5141e74e9064dfb92c83d788b87fa233783"],
+  [4600, "8d8739ff2a0100a657fdf9ba0cc504d70ced6d58b2a4be3d4acd32991c192b59"],
+  [4935, "0beb9a7081cb96a7df4fb297b181f2f773e2963c4fa593c3729ea2b4f724e02e"],
+  [5700, "638be4b50cd2926b62b2056d8600ced6626422382485ae1c608798bf98915780"],
+  [7500, "9599a36d1951c22c970693fc0094cd9772a6bb5d2f9218fc26d38586d0d3e7d0"],
+  [9200, "3359a2b4519c58aecfc9ae41303b48aae9e8b5d0423676b9514dc248d98fd508"],
+  [10800, "7159ee7a4bef39f9840f70f53901878d5113ba2a7d9ac059e637ae495b5357e7"],
+  [12300, "c21a9ddafb83971f48bdee4276972069a1df510acb268ae907375e6537c0179d"],
+  [13558, "ef793935e3e3abd215efd96cf69789c7823648ce9200b024582a35772e2cb885"],
 ];
 
 // The old Silver yard changes only the three checkpoints ashore.
 const roadside = new Map([
-  [2284, "17403506d3ea510ad1d9fa222264013aea0e48e63f2add5675bbb30d5e799f91"],
-  [2820, "4b69748de58c2c1226e4913acd01569d359e1c04c351ae4cd6ae01cac60c6415"],
-  [4600, "6747261d5c887e95b92b5b74dfc4562e82fec5153b193cbf097915002d65c154"],
+  [2284, "74d8c24e1815cf5ae1526da91420571be893e8ebb7e5a7d6222e7b235f64a250"],
+  [2820, "63c2ab9f0045df74b7986d12baac261a252a3376755c7d08b08ae41496186639"],
+  [4600, "e3c4a7ac1d54850da90b719c9e763ef96bdb7167d80077a8be68a865f2c1585d"],
 ]);
 
 function trace(runtime, resume, legacy = false) {
@@ -161,7 +161,7 @@ function quayReturn(runtime) {
   let town = runtime.valley(crew, true);
   town.voyage = true;
   const legs = new Set();
-  while (town.tick < 31866) {
+  while (town.tick < 31822) {
     runtime.stepVoyage(town);
     for (const rider of town.ferry?.riders ?? []) {
       const { at, path } = rider.rescue;
@@ -176,7 +176,7 @@ function quayReturn(runtime) {
   worker().progress = 26.000000000000007;
   town = runtime.unpackWorld(runtime.packWorld(town), crew);
   assert.equal(worker().progress, 26.000000000000007);
-  while (town.tick < 31870) runtime.stepVoyage(town);
+  while (town.tick < 31826) runtime.stepVoyage(town);
   assert.equal(worker().progress, 5.2);
   runtime.stepVoyage(town);
   assert.equal(worker().progress, 0);

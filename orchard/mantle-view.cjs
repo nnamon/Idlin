@@ -9,6 +9,8 @@ const { portable } = require("./portable.cjs");
 function samples(load, court, jewel, make, glass) {
   const groups = [];
   const r = load("runtime");
+  const oldSave = (names, tick, style) =>
+    r.packWorld(require("./legacy-herd.cjs")(r, names, tick, style));
   function run(size, name, save, arrivals = []) {
     const names = Array.isArray(size)
       ? size
@@ -116,8 +118,7 @@ function samples(load, court, jewel, make, glass) {
   }
   if (process.argv.includes("--bind")) {
     const names = require("./crew.cjs").readCrew().names;
-    const trip = run(names, "xXxKittyKatxXx");
-    for (const name of names) trip.order("else style briar", name);
+    const trip = run(names, "xXxKittyKatxXx", oldSave(names, 32399, "briar"));
     trip.advance(32400);
     trip.order("give 48 xXxKittyKatxXx", "dunkmaster3000");
     trip.order("accept 48");
@@ -522,13 +523,12 @@ function samples(load, court, jewel, make, glass) {
   }
   if (process.argv.includes("--counter")) {
     const names = require("./crew.cjs").readCrew().names;
-    const trip = run(names, "joshyboy88");
-    for (const name of names) trip.order("else style musket", name);
+    const trip = run(names, "joshyboy88", oldSave(names, 54876, "musket"));
     trip.shot(54876, "counter-hit", ["−26"]);
     trip.shot(54877, "musket", "skills", /Hunting 35.*Musket \+6/s);
-    trip.advance(128359);
-    trip.restart();
-    trip.shot(128360, "counter-save", ["Kill −21"], null, "dunkmaster3000");
+    const later = run(names, "dunkmaster3000", oldSave(names, 128359, "musket"));
+    later.restart();
+    later.shot(128360, "counter-save", ["Kill −21"], null, "dunkmaster3000");
     return groups;
   }
   if (process.argv.includes("--aim")) {
@@ -580,8 +580,8 @@ function samples(load, court, jewel, make, glass) {
     return groups;
   }
   if (process.argv.includes("--rattle")) {
-    const seed = run(28, "Demo7");
-    seed.advance(19000);
+    const names = Array.from({ length: 28 }, (_, i) => "Demo" + (i + 1));
+    const seed = run(names, "Demo7", oldSave(names, 19000));
     seed.order("else job first", "Demo17");
     seed.order("else hunt stay", "Demo17");
     seed.order("else job first");
@@ -776,6 +776,8 @@ function samples(load, court, jewel, make, glass) {
 async function inspect({ who, item, stage }) {
   if (!orders.hidden) toggleOrders(true);
   elapsed = 0;
+  // Compare outfits at the same stride phase as a newly opened replay.
+  for (const m of town.crew) steps.delete(m);
   draw();
   const field = circuitControls?.field;
   selected = (field ?? town).crew.find((m) => m.name === who);

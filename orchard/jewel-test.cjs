@@ -48,7 +48,7 @@ function run(rules) {
     [4, "wear " + scale],
   ])
     assert(r.issueOrder(ferry, nine[from], order));
-  while (ferry.tick < 9763) r.stepVoyage(ferry);
+  while (ferry.tick < 9753) r.stepVoyage(ferry);
   assert.equal(ferry.crew[4].find.kind, "veil");
   const secured = rules.glass.find(ferry.crew[4]).id;
   const sequence = ferry.nextLoot;

@@ -142,12 +142,12 @@ async function run() {
       const targets = crowded
         ? voyage
           ? [4250, 4400, 4500, 4550, 4600]
-          : [750, 759, 1740, 1960, 2130, 2220, 2340, 2450, 2520, 2600, 3060]
+          : [750, 753, 759, 1740, 1960, 2130, 2220, 2340, 2450, 2520, 2600, 3060]
         : voyage
           ? [4830, 4840, 4850, 4860, 4870, 4880, 4890, 4900]
           : [
-              715, 725, 735, 745, 750, 759, 765, 775, 785, 795, 805, 2440, 2450, 2460, 2471, 2480,
-              2490, 2500, 3262,
+              715, 725, 735, 745, 750, 753, 759, 765, 775, 785, 795, 805, 2440, 2450, 2460, 2471,
+              2480, 2490, 2500, 3262,
             ];
       if (crowded && process.argv.includes("--motion") && !voyage) {
         for (const [start, name, x, y] of [
@@ -215,8 +215,8 @@ async function run() {
           });
         }
         if (voyage) assert.ok(report.shield >= 10);
-        if (tick === 750) assert.match(report.job, /Incoming/);
-        if (tick === 759) assert.match(report.job, /Staggered/);
+        if (tick === 753) assert.match(report.job, /Incoming/);
+        if (tick === 750 || tick === 759) assert.match(report.job, /Staggered/);
         if (tick === 4830)
           assert(
             await page.evaluate(() => {

@@ -10,8 +10,13 @@ const names = fs
   const { valley, stepVoyage, deckPoint, packWorld, unpackWorld } = require("./runtime.cjs");
   // The next lift opens while the prior gate's carrier is still on the road.
   const roster = Array.from({ length: 15 }, (_, i) => "Reed_" + i);
-  const late = valley(roster, true);
-  while (late.tick < 1108) stepVoyage(late);
+  const late = require("./legacy-herd.cjs")(
+    require("./runtime.cjs"),
+    roster,
+    1108,
+    undefined,
+    false,
+  );
   assert.equal(late.packs[1].donor, undefined);
   const copy = unpackWorld(packWorld(late), roster);
   for (const run of [late, copy]) {

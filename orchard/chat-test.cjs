@@ -130,7 +130,7 @@ async function check(folder) {
   const inspect = () => openVoyage(crew.names, statusFile, undefined, crew);
   const trip = inspect();
   for (const [tick, name, expected] of [
-    [749, "pixel_pete", "Hunting · Incoming strike"],
+    [749, "pixel_pete", "Hunting · Staggered"],
     [
       2501,
       "brb_snacks",

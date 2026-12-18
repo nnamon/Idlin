@@ -109,7 +109,7 @@ async function inspectFinder(page) {
   const shot = (name) =>
     page.screenshot({ path: "orchard/dist/find-" + name + ".jpg", quality: 95 });
   await page.setViewportSize({ width: 1920, height: 1080 });
-  await advance(750);
+  await advance(753);
   const before = await save();
   await shot("landing");
   await press("/");

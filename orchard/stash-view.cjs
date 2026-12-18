@@ -36,7 +36,10 @@ module.exports.controls = async (
   hoist = false,
 ) => {
   const path = require("node:path");
-  const t = r.valley(names, true);
+  const t =
+    hoist === "bind"
+      ? require("./legacy-herd.cjs")(r, names, 32400, "briar")
+      : r.valley(names, true);
   t.voyage = true;
   const starch = hoist === "starch";
   if (starch) {
@@ -47,7 +50,6 @@ module.exports.controls = async (
   const fletch = hoist === "fletch";
   if (fletch) for (const m of t.crew) r.programs.edit(m, "else style bow");
   const bind = hoist === "bind";
-  if (bind) for (const m of t.crew) r.programs.edit(m, "else style briar");
   if (reforge) {
     const pete = t.crew.find((m) => m.name === "pixel_pete");
     r.programs.edit(pete, "else site copper");

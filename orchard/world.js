@@ -378,8 +378,9 @@ function assignments(town) {
   else delete town.lakeBerth;
   const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
   if (regionIndex(town) === 0 && town.packs[0].waiting) {
-    if (parties[0].length > 22) town.packs[0].flankers = orchardRules.frost.herd(parties[0].length);
-    else delete town.packs[0].flankers;
+    const front = town.packs[0];
+    front.flankers = orchardRules.frost.herd(parties[0].length);
+    front.health = packCapacity(front, 0, town.journeys);
   }
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
@@ -477,7 +478,7 @@ function packCapacity(pack, place, age) {
   );
 }
 const beastCapacity = 112;
-function newPacks(journeys = 0, age = journeys, hunters = 0) {
+function newPacks(journeys = 0, age = journeys, hunters) {
   const packs = Array.from({ length: 3 }, () => ({
     rank: 0,
     lastHit: -100,
@@ -486,7 +487,7 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
     spent: false,
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
-  if (!journeys && hunters >= 2) packs[0].flankers = orchardRules.frost.herd(hunters);
+  if (!journeys && hunters !== undefined) packs[0].flankers = orchardRules.frost.herd(hunters);
   if (circuit[journeys % circuit.length].id === "rimewater") {
     packs[0].nova = true;
     packs[0].flankers = orchardRules.frost.brood(0);
@@ -734,7 +735,7 @@ function hunt(town, pack, place) {
     }
     return roadStagger(
       target,
-      ticks,
+      hunters.length === 1 && orchardRules.frost.haste(pack) ? 5 : ticks,
       engine ? "lightning" : pack.flankers && !pack.leech ? "fire" : "cold",
     );
   });
@@ -786,7 +787,8 @@ function hunt(town, pack, place) {
       ),
     );
     target.stun = target.stagger;
-    target.strike = 0;
+    // A lone hunter needs more than one Haste interval to finish a swing.
+    if (hunters.length > 1 || !orchardRules.frost.haste(pack)) target.strike = 0;
     if (brace) town.notice = [target.name, "Held the ice in cleats"];
   }
   for (const member of hunters) {
