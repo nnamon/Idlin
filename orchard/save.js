@@ -541,6 +541,8 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
         world.tick,
         world.crew.length,
         pack === world.packs?.[0] && regionIndex(world) === 0,
+        (pack === world.packs?.[2] && regionIndex(world) === 5) ||
+          (pack === world.ahead?.[2] && regionIndex(world, 1) === 5),
       );
   }
   const ledgers = new Set();

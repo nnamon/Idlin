@@ -319,12 +319,13 @@ function starch(rules) {
     assert.equal(basin, 7);
     assert.equal(rules.loot.trailStagger(owner(), 9, "fire"), stiff ? 4 : 7);
     assert.equal(rules.loot.trailStagger(owner(), 3, "fire"), 3);
-    advance(24140);
+    advance(24148);
+    assert.equal(owner().knock, t.tick);
     assert.equal(owner().stun, stiff ? 3 : 6);
     const mid = r.packWorld(t);
     advance(24190);
     assert.equal(owner().action, stiff ? "return:lynx" : "Facing the silver lynx");
-    assert.equal(owner().xp.hunting, stiff ? 480 : 444);
+    assert.equal(owner().xp.hunting, stiff ? 488 : 476);
     const result = r.packWorld(t);
     t = r.unpackWorld(mid, names);
     advance(24190);

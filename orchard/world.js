@@ -487,6 +487,10 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
   if (!journeys && hunters >= 2) packs[0].flankers = orchardRules.frost.herd(hunters);
+  if (circuit[journeys % circuit.length].id === "rimewater-shelf") {
+    packs[2].leech = true;
+    packs[2].flankers = orchardRules.frost.brood(0);
+  }
   if (engine) packs[0].engine = engine;
   if (guard) packs[2].guard = guard;
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
@@ -713,7 +717,7 @@ function hunt(town, pack, place) {
   const guard = bankGuards[pack.guard];
   const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
   orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) =>
-    roadStagger(target, ticks, pack.flankers ? "fire" : "cold"),
+    roadStagger(target, ticks, pack.flankers && !pack.leech ? "fire" : "cold"),
   );
   if (!hunters.length) {
     pack.charge = 0;
@@ -845,9 +849,11 @@ function hunt(town, pack, place) {
         if (orchardRules.frost.shattered(pack))
           town.notice = [
             member.name,
-            pack.flankers
-              ? "Haste broken · extra rare roll on the elder"
-              : "Frost ward broken · extra rare roll on the elder",
+            pack.leech
+              ? "Leech denied · extra rare roll on the elder"
+              : pack.flankers
+                ? "Haste broken · extra rare roll on the elder"
+                : "Frost ward broken · extra rare roll on the elder",
           ];
       }
       continue;

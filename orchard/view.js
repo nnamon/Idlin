@@ -853,8 +853,8 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const push = rush < 8 ? 10 + rush : wind;
     const step = smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
     const victim = town.crew[hart.aim];
-    const start = left + (i ? 196 : 112);
-    const level = base + (i ? 4 : 38);
+    const start = left + (lynx ? (i ? 132 : 30) : i ? 196 : 112);
+    const level = base + (lynx ? (i ? 37 : 61) : i ? 4 : 38);
     const aim = step && victim?.fighting ? shorePoint(victim, victim.progress) : null;
     const run = aim ? step * (start - facing * aim[0] - 36) : 0;
     const x = start - run;
@@ -862,6 +862,30 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     if (age >= 12) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;
+    }
+    if (pack.leech && age < 0) {
+      const feed = clock - (hart.fed ?? -100);
+      const glow = pen.createRadialGradient(x, y - 12, 1, x, y - 12, 41);
+      glow.addColorStop(0, "#a50934bd");
+      glow.addColorStop(1, "#ae0e3000");
+      pen.save();
+      pen.globalAlpha = 0.42 + step * 0.55;
+      pen.fillStyle = glow;
+      pen.fillRect(x - 42, y - 54, 84, 84);
+      pen.restore();
+      if (feed < 9) {
+        const t = feed / 9;
+        for (let j = 0; j < 8; j++) {
+          const angle = j * 2.4 + t * 3;
+          ellipse(
+            x + Math.cos(angle) * (44 - 32 * t),
+            y - 14 + Math.sin(angle) * (25 - 16 * t),
+            3 - t,
+            3 - t,
+            j % 2 ? "#a11437" : "#ff5361",
+          );
+        }
+      }
     }
     const pose = age >= 0 ? 3 : push >= 0 ? 1 : hit < 6 ? 2 : 0;
     const part =
@@ -874,10 +898,10 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
             : ((clock + 13 * i) % 41) / 41;
     animal(
       0,
-      moving || (pose !== 3 && step > 0 && push < 8) ? 5 : pose,
+      lynx ? pose : moving || (pose !== 3 && step > 0 && push < 8) ? 5 : pose,
       moving
         ? track(i)
-        : pose !== 3 && step > 0 && push < 8
+        : !lynx && pose !== 3 && step > 0 && push < 8
           ? Math.abs(run / 36) % 1
           : Math.min(1, Math.max(0, part)),
       x,
@@ -2264,7 +2288,7 @@ function roadCombat(clock, targets) {
       clock,
       pack.spent ? center : x,
       y,
-      base + (orchardRules.frost.haste(pack) ? 42 : 0),
+      base + (pack.leech && !pack.rank ? 68 : orchardRules.frost.haste(pack) ? 42 : 0),
       packCapacity(pack, index, town.journeys),
       1,
       engaged,

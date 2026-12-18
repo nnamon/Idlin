@@ -8,8 +8,10 @@ type Spirit = {
   hit?: number;
   fall?: number;
   cast?: number;
+  fed?: number;
 };
 type Pack = {
+  leech?: boolean;
   guard?: string;
   engine?: string;
   rank: number;
@@ -35,7 +37,7 @@ export function sharedHealth(pack: Pack) {
 }
 
 export function haste(pack: Pack) {
-  return !!pack.flankers?.some((hart) => hart.health);
+  return !pack.leech && !!pack.flankers?.some((hart) => hart.health);
 }
 
 export function choose(pack: Pack, index: number) {
@@ -73,31 +75,38 @@ export function advance<T extends Hunter>(
     if (--spirit.windup > 0) continue;
     spirit.cast = tick;
     spirit.windup = pack.flankers ? 24 : 34;
-    if (pack.spirits && target.grip) continue;
+    if ((pack.spirits || pack.leech) && target.grip) continue;
+    if (pack.leech && spirit.health < spirit.max) {
+      spirit.health = Math.min(spirit.max, spirit.health + 2);
+      spirit.fed = tick;
+    }
     target.knock = tick;
     target.stagger = target.stun = Math.max(
       target.stun || 0,
-      stagger(target, pack.flankers ? 15 : 9),
+      stagger(target, pack.leech ? 11 : pack.flankers ? 15 : 9),
     );
   }
 }
 
 export function shattered(pack: Pack) {
   if (pack.flankers) {
+    if (pack.leech) return pack.flankers.every((cat) => !cat.health && cat.fed === undefined);
     const [a, b] = pack.flankers;
     return a?.fall !== undefined && b?.fall !== undefined && Math.abs(a.fall - b.fall) <= 10;
   }
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
 
-export function validate(pack: Pack, tick: number, seats: number, orchard = false) {
+export function validate(pack: Pack, tick: number, seats: number, orchard = false, shelf = false) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
+  if (pack.leech !== undefined && (!shelf || pack.leech !== true || !pack.flankers))
+    throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
     const herd = pack.flankers !== undefined;
     if (
       (herd
-        ? !orchard || pack.spirits !== undefined || pack.guard || pack.engine
+        ? (!orchard && !pack.leech) || pack.spirits !== undefined || pack.guard || pack.engine
         : pack.guard !== "veil") ||
       !Array.isArray(pair) ||
       pair.length !== 2
@@ -107,6 +116,8 @@ export function validate(pack: Pack, tick: number, seats: number, orchard = fals
       if (
         !s ||
         (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
+        (pack.leech && s.max !== 6) ||
+        (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
         !valid(s.windup, 60) ||

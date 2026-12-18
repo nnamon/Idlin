@@ -13,6 +13,46 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const roster = require("./crew.cjs").readCrew().names;
+    const equipped = r.valley(roster, true);
+    equipped.voyage = true;
+    assert(!r.newPacks(1)[2].leech);
+    advance(equipped, 12240);
+    const bare = r.unpackWorld(r.packWorld(equipped), roster);
+    for (const m of bare.crew)
+      if (m.role === 7 && m.grip) {
+        rules.glass.find(m).state = "stored";
+        rules.glass.project(m);
+      }
+    const pack = bare.packs[2];
+    assert(pack.leech && !rules.frost.haste(pack));
+    advance(bare, 12256);
+    assert.equal(pack.flankers[0].health, 3);
+    const pending = r.unpackWorld(r.packWorld(bare), roster);
+    advance(bare, 12257);
+    advance(equipped, 12257);
+    assert.equal(pack.flankers[0].health, 5);
+    assert.equal(pack.flankers[0].fed, 12257);
+    assert.equal(bare.crew[4].stun, 10);
+    assert.equal(equipped.crew[4].stun, 0);
+    assert.equal(equipped.packs[2].flankers[0].health, 3);
+    const save = r.packWorld(bare),
+      bad = JSON.parse(save);
+    bad.town.packs[2].flankers[0].fed++;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid/);
+    const fed = r.unpackWorld(save, roster);
+    advance(equipped, 12298);
+    advance(bare, 12298);
+    assert.equal(equipped.packs[2].rank, 1);
+    assert.equal(pack.rank, 0);
+    assert(rules.frost.shattered(equipped.packs[2]));
+    for (const town of [pending, fed, bare]) advance(town, 12331);
+    assert.equal(pack.rank, 1);
+    assert(!rules.frost.shattered(pack));
+    assert.equal(r.packWorld(fed), r.packWorld(bare));
+    assert.equal(r.packWorld(pending), r.packWorld(bare));
+  }
+  {
     const roster = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
     const city = r.valley(roster, true);
     city.voyage = true;

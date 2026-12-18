@@ -331,6 +331,10 @@ timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
 At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.
 
+At the dredger stop in Rimewater, two lynxes hunt with the silver elder.
+Each bite can restore two health to the attacking cat. Cleats block the
+bite. Kill both without letting either heal for an extra rare roll on the elder.
+
 At Pale Mere the city stops on the eastern shore. Hunters cross the ice west
 to the herd in the north and the Widow in the south. The middle party rings
 the bell to lift the fog from the Widow’s trail. Two spirits shield her. Break both before either casts and
