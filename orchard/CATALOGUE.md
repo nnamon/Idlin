@@ -1009,8 +1009,10 @@ Keep the lamp bowls on the plate; `mereWorks` in `road.js` draws the flames
 and the oil stream. `winterWorks` takes the region of the visible bank so the
 mine cart and chimney stay in Rimewater when the city travels.
 
-The iron worker stops at (245,668). The hoist rises at x=170 from water
-clipped at y=658. Its basket extends 19 units either side of the cable. Lift
+The iron worker stops at (245,668). The grille and oak frame are baked
+into the bank. The sheave and twin hemp lines move with the basket in
+`mereWorks`. The hoist rises at x=170 from water clipped at y=658. The
+upper hoop reaches 20 units either side of the basket centre. Lift
 the bottom clear of the planks at (199,643) before rolling to x=211. During
 the 22-tick pickup the iron leaves the basket and the empty basket returns
 to the pool. Only an approaching worker raises it. `world.js` queues workers

@@ -349,42 +349,54 @@ function mereWorks(fraction, active) {
     swing = smoothUnit((reach - 0.43) / 0.4);
   const across = 170 + swing * 41,
     level = 684 - 49 * haul + 11 * smoothUnit((reach - 0.81) / 0.19);
-  rod(137, 589, 221, 590, 3, "#221f27");
   pen.save();
   pen.beginPath();
   pen.rect(145, 577, 93, 81);
   pen.clip();
   for (const side of [-1, 1]) {
-    rod(across + side * 3, 588, across + side * 3, level - 25, 1.6, "#1c1925");
-    rod(across + side * 3, level - 25, across + side * 16, level - 7, 1.6, "#a28060");
+    const x = across + side * 4;
+    winchLine(pen, x, 588, x, (588 + level - 25) / 2, x, level - 25);
+    winchLine(pen, x, level - 26, across + side * 10, level - 16, across + side * 16, level - 7);
   }
-  disc(across, 588, 7, 7, "#261f28");
-  disc(across, 588, 5.5, 5.5, "#9d7052");
-  disc(across, 588, 3.6, 3.6, "#31252a");
-  const angle = haul * 6.2;
-  rod(across, 588, across + 5 * Math.cos(angle), 588 + 5 * Math.sin(angle), 1.8, "#e8be81");
+  bearing(pen, across, 588, 9, haul * 6.2, 5);
   pen.translate(across, level);
-  if (reach > 0) {
+  if (reach > 0 && cargo) {
+    const scrap = casting("mere salvage", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      for (let i = 0; i < 9; i++) {
+        const x = i * 6 - 24,
+          y = -22 - noise() * 9;
+        pull(x - 7, -8, x + 3, y, 13, "#322c36");
+        pull(x - 8, -10, x + 2, y, 9, ["#705147", "#8c5940", "#4d6168"][i % 3]);
+        pull(x - 4, y + 2, x + 6, y, 4, i % 2 ? "#bc8961" : "#9cb3b9");
+      }
+    });
     pen.save();
-    pen.globalAlpha = cargo;
-    for (const [left, base, tilt] of [
-      [-8, -11, -0.45],
-      [3, -9, 0.28],
-      [8, -12, 0.74],
-    ]) {
-      pen.save();
-      pen.translate(left, base);
-      pen.rotate(tilt);
-      path("M-5 -4H5L6 4L-6 4Z", "#382a2a");
-      rod(-5, -4, 5, -4, 2.2, "#b07252");
-      rod(-4, -2, -3, 3, 1.4, "#768490");
-      pen.restore();
-    }
+    pen.globalAlpha *= cargo;
+    pen.drawImage(scrap, -32, -32, 64, 64);
     pen.restore();
   }
-  path("M-19 -9H19L15 4H-14Z", "#352529");
-  for (const row of [-8, -3, 2]) rod(-17 - row * 0.3, row, 17 + row * 0.3, row, 2, "#a16e52");
-  for (const brace of [-10, 10]) rod(brace, -9, brace, 4, 2.4, "#24212b");
+  const basket = casting("mere basket", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 11; i++) {
+      const x = i * 7 - 35;
+      pull(x, -20, x * 0.8, 9, 10, "#342934");
+      pull(x - 1, -19, x * 0.8 - 1, 6, 7, ["#765447", "#916044", "#654843", "#714737"][i % 4]);
+      pull(x - 3, -18, x * 0.8 - 3, -5 + noise() * 10, 2, "#ac8665");
+    }
+    for (const y of [-16, 1]) {
+      const w = y < 0 ? 40 : 34;
+      pull(-w, y, w, y + 1, 6, "#302c35");
+      pull(-w, y - 2, w - 2, y, 2.5, y < 0 ? "#bb9573" : "#687e89");
+    }
+    for (const x of [-30, 29]) {
+      pull(x, -20, x * 0.8, 7, 6, "#383941");
+      pull(x - 2, -20, x * 0.8 - 2, -7, 2, "#95a3a0");
+    }
+    pull(-37, -21, -9, -20, 3, "#dcc197");
+    pull(-30, 6, 16, 7, 3, "#517285");
+  });
+  pen.drawImage(basket, -32, -32, 64, 64);
   pen.restore();
   if (haul > 0 && haul < 1) {
     pen.globalAlpha = Math.sin(haul * Math.PI) * 0.85;

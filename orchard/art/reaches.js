@@ -1555,13 +1555,20 @@ function paintReach(region, tools) {
         wash(553, 658, "#0b1121", "#12182a", "#315067"),
       );
       vault("M119 653V609Q120 572 157 547Q196 573 196 609V655");
-      for (const offset of [-22, -11, 0, 11, 22]) {
-        const top = 569 + Math.abs(offset) * 1.3;
-        stroke(157 + offset, top, 157 + offset, 642 - Math.abs(offset) * 0.63, "#101421", 4);
-        stroke(156 + offset, top, 156 + offset, 626, "#7e7063", 1);
-      }
-      path("M125 606H190M129 592L157 615L187 592", "#221e29", 4);
-      path("M125 605H190M129 591L157 614L187 591", "#887662", 1);
+      const grille = casting("mere grille", (ink, _dab, noise) => {
+        const pull = rake(ink, noise);
+        for (const x of [-22, -11, 0, 11, 22]) {
+          const y = Math.abs(x);
+          pull(x, -41 + y * 1.3, x - 1, 36 - y * 0.63, 5, "#1a202d");
+          pull(x - 1, -39 + y * 1.3, x - 2, 23 - y * 0.5, 2.5, "#575157");
+          pull(x - 2, -26 + y, x - 2, -9 + y, 1.3, "#9a8b78");
+          pull(x - 2, 4, x - 2, 20 - y * 0.4, 1.4, "#4d6571");
+        }
+        pull(-35, -3, 36, -5, 6, "#292833");
+        pull(-33, -5, 34, -7, 2, "#696063");
+        for (const x of [-22, 0, 22]) pull(x - 2, -6, x + 1, -7, 2, "#938276");
+      });
+      brush.drawImage(grille, 93, 544, 128, 128);
       rim(70, 561, 43, 0);
       rim(123, 541, 49, -13);
       pier(107, 651, 94);
@@ -1605,11 +1612,29 @@ function paintReach(region, tools) {
         }
         patch(left, level + 3, 1, 1, "#221b27");
       }
-      for (const across of [139, 219]) {
-        stroke(across, 650, across, 583, "#201b26", 8);
-        stroke(across - 2, 641, across - 2, 583, "#8e6751", 2);
-      }
-      path("M139 613L165 586M219 612L190 586", "#38272b", 6);
+      const trestle = casting("mere trestle", (ink, _dab, noise) => {
+        const pull = rake(ink, noise);
+        for (const side of [-1, 1]) {
+          const x = side * 40;
+          pull(x, 36, x + side, -35, 12, "#272330");
+          pull(x - 2, 28, x - 2, -37, 8, "#5f4540");
+          pull(x - 4, 15, x - 4, -34, 3, "#a58166");
+          pull(x, -19, x + 1, 34, 3, "#372f38");
+          pull(x - 5, 33, x + 5, 32, 9, "#344153");
+          pull(x - 6, 28, x + 6, 27, 3, "#77828b");
+          pull(x, 0, x - side * 24, -29, 8, "#493539");
+          pull(x - 2, -4, x - side * 24, -31, 4, "#795748");
+          pull(x - 3, -6, x - side * 22, -30, 1.7, "#baa388");
+          for (const y of [-25, -5, 21]) {
+            pull(x - 6, y, x + 6, y - 1, 5, "#30323d");
+            pull(x - 6, y - 2, x + 2, y - 3, 1.8, "#94a1a1");
+          }
+        }
+        pull(-55, -30, 55, -29, 10, "#322b32");
+        pull(-56, -32, 56, -32, 5, "#795749");
+        pull(-52, -28, 51, -27, 2, "#9b7860");
+      });
+      brush.drawImage(trestle, 115, 552, 128, 128);
       rim(130, 585, 97, 2);
       brush.restore();
       brush.save();
