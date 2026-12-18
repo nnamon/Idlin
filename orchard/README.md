@@ -313,6 +313,12 @@ key version if changing the fixed route table or incompatible world fields.
 
 ## Play
 
+At Orchard Lock, sending more than 22 hunters north brings out two flanking
+harts. The herd glows amber and charges twice as often while either flanker
+stands. Fire resistance shortens their stagger. Briar delays a charge.
+Drop both flankers within one second of each other for an extra rare
+roll when the elder falls.
+
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
 the Sun Steps and Rimewater again. At Rimewater the city stops below a
 frozen ridge. The northern party climbs to the herd, the middle party

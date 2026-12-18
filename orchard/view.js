@@ -648,12 +648,12 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       growth;
     return (10 + rank * 0.36 - distanceLeft / (42.2 * scale)) % 1;
   }
-  function animal(rank, pose, part, across, level, fall = 0) {
+  function animal(rank, pose, part, across, level, fall = 0, slot = rank) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
     const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86) * growth;
     const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
     if (targets)
-      targets[rank] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
+      targets[slot] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
     const shadow = size * (1 - 0.24 * lift);
     const opacity = pen.globalAlpha;
     if (fall) pen.globalAlpha *= 1 - smoothUnit((fall - 0.65) / 0.35);
@@ -805,6 +805,30 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
         left + 137 + retreat[0],
         base + retreat[1],
       );
+    if (orchardRules.frost.haste(pack)) {
+      const pulse = 0.5 + 0.5 * Math.cos(((pack.charge || clock) * Math.PI) / 8);
+      pen.save();
+      pen.globalCompositeOperation = "lighter";
+      for (const [x, y] of [
+        [57, 0],
+        [131, leaderDepth],
+      ]) {
+        const ember = pen.createRadialGradient(
+          left + x - 22,
+          base + y - 47,
+          0,
+          left + x - 22,
+          base + y - 47,
+          43,
+        );
+        ember.addColorStop(0, "#ff8725");
+        ember.addColorStop(1, "#c83c0000");
+        pen.globalAlpha = 0.25 + pulse * 0.5;
+        pen.fillStyle = ember;
+        pen.fillRect(left + x - 65, base + y - 90, 86, 86);
+      }
+      pen.restore();
+    }
     const home = left + 57 + rank * rankOffset;
     let across = home + depth * (80 - rankOffset + retreat[0]) + recoil * 9,
       level = base + depth * retreat[1];
@@ -819,6 +843,38 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       }
     } else if (!lynx) across += surge * (index === 2 ? 9 : -23);
     animal(rank, moving ? 5 : pose, moving ? track(rank) : part, across, level);
+  }
+  for (const [i, hart] of pack.flankers?.entries() ?? []) {
+    const age = clock - (hart.fall ?? Infinity);
+    const rush = clock - (hart.cast ?? -100);
+    const hit = clock - (hart.hit ?? -100);
+    const wind = hart.windup ? 10 - hart.windup + clock - town.tick : -1;
+    const push = rush < 4 ? 10 + rush : wind;
+    const step = smoothUnit((push - 5) / 5) * (1 - smoothUnit((push - 10) / 4));
+    const x = left + (i ? 196 : 112) - step * (i ? 57 : 46);
+    const y = base + (i ? 4 : 38) + step * (i ? 16 : -4);
+    if (age >= 12) {
+      if (targets) targets[i + 2] = [x, y - 9];
+      continue;
+    }
+    const pose = age >= 0 ? 3 : push >= 0 ? 1 : hit < 6 ? 2 : 0;
+    const part =
+      pose === 3
+        ? age / 7
+        : pose === 1
+          ? push / 14
+          : pose === 2
+            ? hit / 6
+            : ((clock + 13 * i) % 41) / 41;
+    animal(
+      0,
+      moving ? 5 : pose,
+      moving ? track(i) : Math.min(1, Math.max(0, part)),
+      x,
+      y,
+      Math.max(0, age / 12),
+      i + 2,
+    );
   }
   if (fallAge < 19) {
     const rank = pack.fallenRank;
@@ -2046,7 +2102,12 @@ function reserveCombatMark(y, w, h) {
 function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = false, targets) {
   const contacts = enemy.contacts ?? [];
   if (!engaged && !contacts.length) return;
-  const hp = enemy.hp ?? enemy.health;
+  let hp = enemy.hp ?? enemy.health;
+  if (enemy.flankers && !enemy.rank)
+    for (const hart of enemy.flankers) {
+      hp += hart.health;
+      maximum += hart.max;
+    }
   pen.save();
   pen.translate(x, y);
   pen.scale(1 / zoom, 1 / zoom);
@@ -2193,7 +2254,7 @@ function roadCombat(clock, targets) {
       clock,
       pack.spent ? center : x,
       y,
-      base,
+      base + (orchardRules.frost.haste(pack) ? 42 : 0),
       packCapacity(pack, index, town.journeys),
       1,
       engaged,

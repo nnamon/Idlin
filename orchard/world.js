@@ -377,6 +377,10 @@ function assignments(town) {
   if (town.crew.length < 6 && regionIndex(town) === 3) town.lakeBerth = true;
   else delete town.lakeBerth;
   const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
+  if (regionIndex(town) === 0 && town.packs[0].waiting) {
+    if (parties[0].length > 22) town.packs[0].flankers = orchardRules.frost.herd();
+    else delete town.packs[0].flankers;
+  }
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
     const role = member.role;
@@ -706,7 +710,7 @@ function hunt(town, pack, place) {
   const guard = bankGuards[pack.guard];
   const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
   orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) =>
-    roadStagger(target, ticks, "cold"),
+    roadStagger(target, ticks, pack.flankers ? "fire" : "cold"),
   );
   if (!hunters.length) {
     pack.charge = 0;
@@ -729,6 +733,7 @@ function hunt(town, pack, place) {
           : undefined,
       );
     pack.charge = engine ? engine.windup + 7 - pack.rank * 3 : pack.rank ? 25 : 33;
+    if (orchardRules.frost.haste(pack)) pack.charge = 16;
     if (guard) pack.charge = guard.interval - pack.rank * 3;
   }
   if (
@@ -746,10 +751,13 @@ function hunt(town, pack, place) {
       target.chilled = town.tick;
       target.icePoint = pack.landing;
     }
-    target.stagger = roadStagger(
-      target,
-      (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) - brace,
-      lynx || pack.guard === "veil" ? "cold" : engine ? "lightning" : "fire",
+    target.stagger = Math.max(
+      pack.flankers ? target.stun || 0 : 0,
+      roadStagger(
+        target,
+        (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) - brace,
+        lynx || pack.guard === "veil" ? "cold" : engine ? "lightning" : "fire",
+      ),
     );
     target.stun = target.stagger;
     target.strike = 0;
@@ -794,7 +802,7 @@ function hunt(town, pack, place) {
       if (member.strike !== 8) continue;
     }
     const slot = impact ? impact.spirit : orchardRules.frost.choose(pack, member.index);
-    const escort = slot === undefined ? null : pack.spirits[slot];
+    const escort = slot === undefined ? null : (pack.spirits ?? pack.flankers)[slot];
     if (escort && !escort.health) continue;
     if (impact) {
       impact.hit = true;
@@ -832,7 +840,12 @@ function hunt(town, pack, place) {
         escort.health = 0;
         escort.fall = town.tick;
         if (orchardRules.frost.shattered(pack))
-          town.notice = [member.name, "Frost ward broken · extra rare roll on the elder"];
+          town.notice = [
+            member.name,
+            pack.flankers
+              ? "Haste broken · extra rare roll on the elder"
+              : "Frost ward broken · extra rare roll on the elder",
+          ];
       }
       continue;
     }
@@ -885,8 +898,8 @@ function hunt(town, pack, place) {
     const rattled = pack.rank && hunters.includes(pack.target) && loot.rattles(pack.target);
     for (const companion of hunters) {
       if (pack.rank) {
-        const frostbreak = orchardRules.frost.shattered(pack);
-        const rare = loot.drop(town, companion, rattled || frostbreak);
+        const packBonus = orchardRules.frost.shattered(pack);
+        const rare = loot.drop(town, companion, rattled || packBonus);
         if (rare !== undefined) {
           const id = town.nextLoot - 1;
           orchardRules.combat.award(pack, town.tick, companion.name, id, rare);

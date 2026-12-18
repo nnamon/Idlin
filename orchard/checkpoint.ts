@@ -89,6 +89,7 @@ const shapes: Record<string, Shape> = {
     broken splitAt released interruptedCharge rootUntil snare`,
     {
       spirits: "spirit[]",
+      flankers: "spirit[]",
       contacts: "contact[]",
       target: "owner",
       landing: "point",

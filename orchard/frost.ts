@@ -11,8 +11,10 @@ type Spirit = {
 };
 type Pack = {
   guard?: string;
+  engine?: string;
   rank: number;
   spirits?: Spirit[];
+  flankers?: Spirit[];
   shots?: { spirit?: number }[];
   contacts?: { spirit?: number }[];
 };
@@ -23,8 +25,17 @@ export function brood(tier: number): Spirit[] {
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
+export function herd(): Spirit[] {
+  const max = 24;
+  return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
+}
+
+export function haste(pack: Pack) {
+  return !!pack.flankers?.some((hart) => hart.health);
+}
+
 export function choose(pack: Pack, index: number) {
-  const pair = pack.spirits;
+  const pair = pack.spirits ?? pack.flankers;
   if (!pair) return;
   const first = index % 2;
   if (pair[first]!.health) return first;
@@ -35,40 +46,63 @@ export function advance<T extends Hunter>(
   pack: Pack,
   hunters: T[],
   tick: number,
-  cold: (hunter: T, ticks: number) => number,
+  stagger: (hunter: T, ticks: number) => number,
 ) {
-  if (!pack.spirits || pack.rank) return;
-  for (const [i, spirit] of pack.spirits.entries()) {
+  const pair = pack.spirits ?? pack.flankers;
+  if (!pair || pack.rank) return;
+  for (const [i, spirit] of pair.entries()) {
     if (!spirit.health) continue;
+    if (
+      pack.flankers &&
+      spirit.aim >= 0 &&
+      i === 1 &&
+      hunters.length > 1 &&
+      pair[0]!.aim === spirit.aim
+    )
+      spirit.aim = hunters.find((h) => h.index !== pair[0]!.aim)!.index;
     const target = hunters.find((h) => h.index === spirit.aim);
     if (!target) {
       spirit.aim = hunters[i % Math.max(1, hunters.length)]?.index ?? -1;
-      spirit.windup = hunters.length ? 23 + i * 11 : 0;
+      spirit.windup = hunters.length ? (pack.flankers ? 14 + i * 7 : 23 + i * 11) : 0;
       continue;
     }
     if (--spirit.windup > 0) continue;
     spirit.cast = tick;
-    spirit.windup = 34;
-    if (target.grip) continue;
+    spirit.windup = pack.flankers ? 24 : 34;
+    if (pack.spirits && target.grip) continue;
     target.knock = tick;
-    target.stagger = target.stun = Math.max(target.stun || 0, cold(target, 9));
+    target.stagger = target.stun = Math.max(
+      target.stun || 0,
+      stagger(target, pack.flankers ? 15 : 9),
+    );
   }
 }
 
 export function shattered(pack: Pack) {
+  if (pack.flankers) {
+    const [a, b] = pack.flankers;
+    return a?.fall !== undefined && b?.fall !== undefined && Math.abs(a.fall - b.fall) <= 10;
+  }
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
 
-export function validate(pack: Pack, tick: number, seats: number) {
+export function validate(pack: Pack, tick: number, seats: number, orchard = false) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
-  const pair = pack.spirits;
-  if (pair !== undefined) {
-    if (pack.guard !== "veil" || !Array.isArray(pair) || pair.length !== 2)
+  const pair = pack.spirits ?? pack.flankers;
+  if (pair !== undefined || pack.spirits !== undefined) {
+    const herd = pack.flankers !== undefined;
+    if (
+      (herd
+        ? !orchard || pack.spirits !== undefined || pack.guard || pack.engine
+        : pack.guard !== "veil") ||
+      !Array.isArray(pair) ||
+      pair.length !== 2
+    )
       throw Error("Invalid frost pack");
     for (const s of pair) {
       if (
         !s ||
-        ![6, 8, 10].includes(s.max) ||
+        (herd ? s.max !== 24 : ![6, 8, 10].includes(s.max)) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
         !valid(s.windup, 60) ||

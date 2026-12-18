@@ -535,7 +535,13 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))
     )
       throw Error("Invalid hunt projectile");
-    if (pack) orchardRules.frost.validate(pack, world.tick, world.crew.length);
+    if (pack)
+      orchardRules.frost.validate(
+        pack,
+        world.tick,
+        world.crew.length,
+        pack === world.packs?.[0] && regionIndex(world) === 0,
+      );
   }
   const ledgers = new Set();
   for (const member of world.crew) {

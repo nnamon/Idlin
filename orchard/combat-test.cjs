@@ -12,6 +12,42 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const advance = (town, tick) => {
     while (town.tick < tick) r.stepVoyage(town);
   };
+  {
+    const roster = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    const pack = city.packs[0];
+    const [left, right] = pack.flankers;
+    assert(!t.packs[0].flankers);
+    advance(city, 742);
+    assert.equal(left.cast, city.tick);
+    assert.equal(right.windup, 7);
+    assert.notEqual(left.aim, right.aim);
+    assert.equal(city.crew[left.aim].stun, 14);
+    assert.equal(pack.charge, 1);
+    assert(left.health < left.max && right.health < right.max);
+    const save = r.packWorld(city);
+    const bad = JSON.parse(save);
+    bad.town.packs[0].flankers[1].health = 25;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid/);
+    const restored = r.unpackWorld(save, roster);
+    advance(city, 749);
+    assert.equal(right.cast, 749);
+    assert.equal(city.crew[right.aim].stun, 14);
+    advance(city, 780);
+    assert(!rules.frost.haste(pack));
+    assert(rules.frost.shattered(pack));
+    assert.equal(pack.rank, 0);
+    const slow = r.unpackWorld(r.packWorld(city), roster);
+    slow.packs[0].flankers[1].fall = left.fall - 11;
+    assert(!rules.frost.shattered(slow.packs[0]));
+    for (const run of [city, restored, slow]) advance(run, 810);
+    assert(pack.spent);
+    assert.equal(r.packWorld(city), r.packWorld(restored));
+    const rares = (run) => run.packs[0].contacts.filter((c) => c.serial && c.rare).length;
+    assert(rares(city) > rares(slow));
+    assert.equal(city.nextRoll, slow.nextRoll);
+  }
   const fall = 799;
   advance(t, fall - 1);
   const full = r.unpackWorld(r.packWorld(t), names);
