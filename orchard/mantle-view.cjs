@@ -355,6 +355,17 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(147248, "flour-skills", "skills", /!mill → 16 flour/);
     return groups;
   }
+  if (process.argv.includes("--restart")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "pixel_pete");
+    trip.advance(14489);
+    trip.flywheel();
+    trip.shot(277444, "dry", 0);
+    trip.restart();
+    trip.shot(277445, "restarted", 0);
+    trip.shot(278131, "saved-stock", 0);
+    trip.shot(278162, "restart-skills", "skills", /Shield \+ wheel empty → 4/);
+    return groups;
+  }
   if (process.argv.includes("--lens")) {
     const trip = run(require("./crew.cjs").readCrew().names, "tinytoaster");
     trip.advance(14489);
@@ -759,6 +770,16 @@ async function inspect({ who, item, stage }) {
     if (forge.querySelector("button")) throw Error("Public reforge control");
     await paint();
   }
+  if (stage === "dry" || stage === "restarted") {
+    const charge = stage === "dry" ? 0 : 4;
+    if (
+      !get("shield-status").textContent.includes(charge + "/25") ||
+      !get("cost").textContent.includes("0/6")
+    )
+      throw Error("Wrong restart charge");
+  }
+  if (stage === "saved-stock" && !get("cost").textContent.includes("6 spoiled"))
+    throw Error("Wrong spoilage");
   if (stage.startsWith("winding-")) {
     const expected = {
       "winding-live": 19,
@@ -914,6 +935,7 @@ async function run() {
       "dredger",
       "pack",
       "flour",
+      "restart",
       "lens",
       "rush",
       "opening",
@@ -1167,6 +1189,7 @@ async function run() {
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "flour" ||
+              prefix === "restart" ||
               prefix === "lens" ||
               prefix === "opening" ||
               prefix === "sweep" ||

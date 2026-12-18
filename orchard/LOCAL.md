@@ -776,6 +776,8 @@ instead of two. Below 12 the usual cost returns. The split clutch stays fitted.
 At Engineering 25 a stroke gives two charges below eight shield charges
 with no reserve left. At Engineering 35, a fitted lens doubles shield strokes
 even above that threshold or with a reserve. Each stroke stops at capacity.
+At Engineering 40, a stroke gives four charges when the shield and fitted
+flywheel are both empty. This also works on the first stroke of the siege.
 A full shield still banks one stroke. Each earns 60 XP with a flywheel. From visit six,
 watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
 9, 12, 15 and every third visit after that, Wave 1 rushes instead. Its hits

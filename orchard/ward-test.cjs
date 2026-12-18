@@ -452,6 +452,15 @@ for (let tick = 1; tick <= 161; tick++) {
   assert.equal(shieldStroke(expert, { ...low, charge: 8 }), 1);
   assert.equal(shieldStroke(expert, { ...low, reserve: 1 }), 1);
   assert.equal(shieldStroke(undefined, low), 1);
+  const master = { xp: { engineering: XP_TABLE[40] } };
+  const dry = { charge: 0, reserve: 0, capacity: 25 };
+  assert.equal(shieldStroke({ xp: { engineering: XP_TABLE[40] - 1 } }, dry), 2);
+  assert.equal(shieldStroke(master, dry), 4);
+  assert.equal(shieldStroke(master, { ...dry, lens: true }), 4);
+  assert.equal(shieldStroke(master, { ...dry, charge: 1 }), 2);
+  assert.equal(shieldStroke(master, { ...dry, reserve: 1 }), 1);
+  assert.equal(shieldStroke(master, { charge: 0 }), 2);
+  assert.equal(shieldStroke(master, { ...dry, capacity: 3 }), 3);
   const focused = { charge: 27, capacity: 29, lens: true, reserve: 2 };
   const veteran = { xp: { engineering: XP_TABLE[35] } };
   assert.equal(shieldStroke({ xp: { engineering: XP_TABLE[35] - 1 } }, focused), 1);
@@ -572,6 +581,31 @@ for (let tick = 1; tick <= 161; tick++) {
     assert.equal(siege.spent, 3);
     assert.equal(siege.turned, api === control ? 178 : 180);
     assert.equal(siege.spoiled, api === control ? 3 : 0);
+  }
+  // Cap only the restart, retaining the normal two-charge surge.
+  const noRestart = native.createRuntime({
+    ...rules,
+    progression: { ...rules.progression, shieldStroke: (m, s) => Math.min(2, shieldStroke(m, s)) },
+  });
+  const late = native.unpackWorld(save, names);
+  advance(native, late, 277444);
+  const beforeRestart = native.packWorld(late);
+  for (const api of [native, bundled, noRestart]) {
+    const run = api.unpackWorld(beforeRestart, names);
+    const active = api !== noRestart;
+    assert.equal(run.expedition.siege.charge, 0);
+    api.stepVoyage(run);
+    assert.equal(run.expedition.siege.charge, active ? 4 : 2);
+    advance(api, run, 277674);
+    assert.equal(run.expedition.siege.charge, 0);
+    const copy = api.unpackWorld(api.packWorld(run), names);
+    for (const city of [run, copy]) {
+      api.stepVoyage(city);
+      assert.equal(city.expedition.siege.charge, active ? 1 : 0);
+      advance(api, city, 278131);
+      assert.equal(city.expedition.siege.spoiled, active ? 6 : 11);
+    }
+    assert.equal(api.packWorld(run), api.packWorld(copy));
   }
   const ordinary = native.createRuntime({
     ...rules,

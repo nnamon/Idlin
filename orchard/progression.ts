@@ -36,6 +36,8 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 export const strokeXP = 60;
 export const silverLevel = 30;
 export const lensLevel = 35;
+export const restartLevel = 40;
+export const restartCharge = 4;
 export const surgeLevel = 25;
 export const surgeThreshold = 8;
 export function shieldStroke(
@@ -44,6 +46,8 @@ export function shieldStroke(
 ) {
   if (!worker) return 1;
   const level = engineeringLevel(worker);
+  if (level >= restartLevel && siege.charge === 0 && siege.reserve === 0)
+    return Math.min(restartCharge, siege.capacity ?? restartCharge);
   if (siege.lens && level >= lensLevel && siege.charge + 2 <= (siege.capacity ?? 0)) return 2;
   return !siege.reserve && siege.charge < surgeThreshold && level >= surgeLevel ? 2 : 1;
 }
@@ -225,6 +229,8 @@ export function ledger(member: Citizen) {
     let ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;
 
+    if (trade === "engineering" && level >= restartLevel)
+      ability = "Brace +" + braceTicks / 10 + "s/1 glass · Shield + wheel empty → " + restartCharge;
     if (trade === "hunting" && level >= parryLevel)
       ability = "Snare " + snareTicks / 10 + "s/1 glass · Blade parries reaper hit 3";
     return [
