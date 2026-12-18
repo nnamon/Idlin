@@ -201,6 +201,27 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--reach")) {
+    for (const escort of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, escort ? "goofguy" : "OatmilkOtis");
+      trip.advance(96600);
+      for (const [who, style] of [
+        ["LuckyLuka_", "sword"],
+        ["OatmilkOtis", "bow"],
+        ...(escort ? [["goofguy", "musket"]] : []),
+      ]) {
+        trip.order("else site quartz", who);
+        trip.order("else style " + style, who);
+      }
+      trip.order("else site flax", "xXxKittyKatxXx");
+      trip.advance(97463);
+      trip.restart();
+      trip.shot(97464, escort ? "reach-musket" : "reach-bow", 0);
+      trip.shot(97471, escort ? "hit-musket" : "hit-bow", 0);
+      trip.shot(97481, escort ? "early-kill" : "still-fighting", 0, undefined, "OatmilkOtis");
+    }
+    return groups;
+  }
   if (process.argv.includes("--sweep")) {
     for (const paired of [true, false]) {
       const trip = run(require("./crew.cjs").readCrew().names, "OatmilkOtis");
@@ -894,6 +915,12 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (
+    stage.startsWith("reach-") &&
+    (!get("haul").textContent.includes("Quartz · Back line") ||
+      !get("danger").textContent.includes("Incoming"))
+  )
+    throw Error("Missing back line warning");
   if (document.body.innerText.includes("sweep==2")) throw Error("Private sweep condition");
   if (
     stage === "sweep-warning" &&
@@ -964,6 +991,7 @@ async function run() {
       "stock",
       "starch",
       "hoist",
+      "reach",
       "sweep",
       "parry",
       "reaper",
@@ -1242,6 +1270,7 @@ async function run() {
               prefix === "restart" ||
               prefix === "lens" ||
               prefix === "opening" ||
+              prefix === "reach" ||
               prefix === "sweep" ||
               prefix === "parry" ||
               prefix === "reaper" ||

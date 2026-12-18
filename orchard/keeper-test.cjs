@@ -612,3 +612,81 @@ for (const rules of [require("./rules.ts"), bundle]) {
   assert.equal(c.wounds, 4);
 }
 console.log("Opal sweep, recall, interruption, Hoist and split styles matched after reload");
+
+while (boarding.tick < 96600) native.stepVoyage(boarding);
+const quartzTrip = native.packWorld(boarding);
+for (const rules of [require("./rules.ts"), bundle]) {
+  const api = native.createRuntime(rules);
+  const advance = (t, at) => {
+    while (t.tick < at) api.stepVoyage(t);
+  };
+  const testSite = { id: "quartz", guard: "keeper", danger: "keeper", hp: 10, rootUntil: 0 };
+  const party = ["Sword", "Sword", "Musket", "Musket"].map((style) => ({
+    style,
+    state: "fight",
+    site: testSite,
+  }));
+  const aim = (hits, journeys = 48) => {
+    Object.assign(testSite, { hits, charge: 10 });
+    rules.basinCombat.strikes(
+      { sites: [testSite], crew: party, tick: 100 },
+      { journeys },
+      assert.fail,
+      assert.fail,
+    );
+    return party.indexOf(testSite.target);
+  };
+  assert.deepEqual(
+    [0, 1, 2, 3].map((n) => aim(n)),
+    [0, 2, 1, 3],
+  );
+  assert.equal(aim(1, 42), 1);
+  testSite.id = "silver";
+  assert.equal(aim(1), 1);
+  testSite.id = "quartz";
+  for (const m of party) m.style = "Bow";
+  assert.deepEqual(
+    [0, 1, 2, 3].map((n) => aim(n)),
+    [0, 1, 2, 3],
+  );
+  for (const escort of [false, true]) {
+    const t = api.unpackWorld(quartzTrip, names);
+    for (const [i, style] of [[0, "sword"], [1, "bow"], ...(escort ? [[7, "musket"]] : [])]) {
+      assert(api.programs.edit(t.crew[i], "else site quartz"));
+      assert(api.programs.edit(t.crew[i], "else style " + style));
+    }
+    assert(api.programs.edit(t.crew[13], "else site flax"));
+    advance(t, 97449);
+    const f = t.expedition,
+      site = f.crew[0].site;
+    assert.equal(site.target, f.crew[0]);
+    advance(t, 97464);
+    const target = escort ? 7 : 1;
+    assert.equal(site.target, f.crew[target]);
+    assert.equal(site.hits, 1);
+    const { backLineTarget } = rules.basinCombat;
+    assert(backLineTarget(t.journeys, site.target, f.crew));
+    assert(!backLineTarget(42, site.target, f.crew));
+    assert(!backLineTarget(t.journeys, f.crew[0], f.crew));
+    const saved = api.packWorld(t);
+    const recall = api.unpackWorld(saved, names);
+    assert(api.fieldCommand(recall.expedition, site.target.name, "recall", recall));
+    api.stepVoyage(recall);
+    assert.equal(recall.expedition.crew[0].site.target.index, escort ? 1 : 0);
+    const copy = api.unpackWorld(saved, names);
+    for (const run of [t, copy]) {
+      const crew = run.expedition.crew;
+      advance(run, 97471);
+      assert.deepEqual(
+        [crew[0].wounds, crew[1].wounds, crew[7].wounds],
+        escort ? [1, 0, 1] : [1, 1, 0],
+      );
+      advance(run, 97472);
+      assert.equal(crew[0].site.target, crew[0]);
+      advance(run, 97506);
+      assert.equal(crew[0].site.fall, (escort ? 97481 : 97506) - 96669);
+    }
+    assert.equal(api.packWorld(copy), api.packWorld(t));
+  }
+}
+console.log("Quartz keeper changed ranks, redirected after recall and resumed mid-swing");

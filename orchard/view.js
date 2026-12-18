@@ -240,6 +240,8 @@ function fieldDetail(m, world) {
       return "Reaper · Parry ready";
     if (m.wounds === 4)
       return m.push || (m.site.springDrake && m.style === "Sword") ? "Fatal hit" : "Safety limit";
+    if (orchardRules.basinCombat.backLineTarget(town.journeys, m, world.crew))
+      return "Quartz · Back line";
     if (
       m.state === "fight" &&
       m.site.engine === "reaper" &&

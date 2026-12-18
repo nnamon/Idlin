@@ -847,6 +847,12 @@ can turn on them while the sword scout is staggered or heading home.
 Watch the chevron before contact. If several sword scouts are fighting,
 the keeper rotates among them in crew order.
 
+From visit nine, the Quartz keeper reaches for the farthest fighter on
+its second swing and every other swing after that. **Quartz · Back line**
+marks the target on Follow. A Musket scout can draw the blow away from
+a Bow. If the escort recalls before impact, watch the chevron switch.
+When everyone fights at the same range, the keeper rotates as usual.
+
 From the sixth Basin visit, seed drills at Bog oak, Resin and Pitch
 guard against groups of ranged fighters for the first two swings.
 **Guard −2** takes two damage off each shot, down to one. Send a

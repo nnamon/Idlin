@@ -85,7 +85,7 @@ const reaper = compileHunt(
   "when threat_friends > 0 -> attack(nearest)\notherwise -> attack(quarry)",
   "keeper",
 );
-const drake = compileHunt(
+const farthest = compileHunt(
   "when threat_friends > 0 -> attack(farthest)\notherwise -> attack(quarry)",
   "keeper",
 );
@@ -113,8 +113,8 @@ export function basinTarget<T>(
       ? keeper
       : enemy === "reaper"
         ? reaper
-        : enemy === "drake"
-          ? drake
+        : enemy === "drake" || enemy === "reach"
+          ? farthest
           : undefined;
   if (!program) return ordinary;
   if (raw !== undefined && raw !== program) {

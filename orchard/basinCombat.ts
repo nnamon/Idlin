@@ -30,6 +30,7 @@ type Scout = Parameters<typeof loot.stagger>[0] &
     hoisted?: number;
   };
 type Site = {
+  id?: string;
   engine: string | null;
   guard: string | null;
   danger: string | null;
@@ -70,8 +71,8 @@ export function fieldStagger(member: Scout) {
   );
 }
 
-function candidates(site: Site, world: Field) {
-  const group = world.crew.filter((member) => member.site === site && member.state === "fight");
+function candidates(site: Site, crew: readonly Scout[]) {
+  const group = crew.filter((member) => member.site === site && member.state === "fight");
   if (site.springDrake) {
     const committed = site.charge > 0 && site.charge <= 5;
     if (committed) {
@@ -79,7 +80,7 @@ function candidates(site: Site, world: Field) {
       return locked && (group.includes(locked) || inPursuit(site, locked)) ? [locked] : [];
     }
     if (!group.length) {
-      for (const runner of world.crew) {
+      for (const runner of crew) {
         if (!inPursuit(site, runner)) continue;
         // A new pursuit needs twenty steps of reach. Recheck before
         // takeoff in case a root delayed the charge.
@@ -139,6 +140,25 @@ export function sweepTarget(journeys: number, site: Site, crew: readonly Scout[]
   );
 }
 
+function splitRanks(journeys: number, site: Site, group: readonly Scout[]) {
+  return (
+    journeys >= 48 &&
+    site.id === "quartz" &&
+    site.guard === "keeper" &&
+    group.some((m) => m.style !== group[0]!.style)
+  );
+}
+export function backLineTarget(journeys: number, member: Scout, crew: readonly Scout[]) {
+  const site = member.site;
+  return (
+    member.state === "fight" &&
+    site.target === member &&
+    site.charge > 0 &&
+    site.hits % 2 === 1 &&
+    splitRanks(journeys, site, candidates(site, crew))
+  );
+}
+
 // Resolve the whole enemy pass after projectile impacts and before anyone recovers.
 export function strikes(
   world: Field,
@@ -149,7 +169,7 @@ export function strikes(
   for (const site of world.sites) {
     if (site.lastShove && world.tick - site.fall >= 13) delete site.lastShove;
     if (!site.hp) continue;
-    const group = candidates(site, world);
+    const group = candidates(site, world.crew);
     if (!group.length) {
       site.charge = 0;
       site.target = null;
@@ -159,8 +179,15 @@ export function strikes(
     // a replacement a full warning, even if the last scout left at contact.
     if (site.guard === "keeper" || !site.charge || !site.target || !group.includes(site.target)) {
       if (site.guard !== "keeper") site.charge = 0;
-      const chosen = basinTarget(site.danger ?? "", group, site.hits, (m) =>
-        m.state === "back" ? Math.round(site.road.length - m.run) : basinStyles[m.style].range,
+      // Each rank rotates on its own swings. Equal ranges keep the usual crew order.
+      const split = splitRanks(town?.journeys ?? 0, site, group);
+      const reach = split && site.hits % 2 === 1;
+      const chosen = basinTarget(
+        reach ? "reach" : (site.danger ?? ""),
+        group,
+        split ? Math.floor(site.hits / 2) : site.hits,
+        (m) =>
+          m.state === "back" ? Math.round(site.road.length - m.run) : basinStyles[m.style].range,
       );
       if (!chosen) throw Error("Missing Basin target");
       site.target = chosen;
