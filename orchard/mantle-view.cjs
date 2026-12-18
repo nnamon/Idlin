@@ -355,6 +355,19 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(147248, "flour-skills", "skills", /!mill → 16 flour/);
     return groups;
   }
+  if (process.argv.includes("--transfer")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "goofguy");
+    trip.advance(14489);
+    trip.flywheel();
+    trip.shot(275792, "salt", 0);
+    trip.order("gather Iron");
+    trip.restart();
+    trip.shot(275900, "transfer", 0);
+    trip.shot(276012, "iron", 0);
+    trip.shot(277575, "banked-iron", 0);
+    trip.shot(278162, "transfer-skills", "skills", /New site → full pace/);
+    return groups;
+  }
   if (process.argv.includes("--restart")) {
     const trip = run(require("./crew.cjs").readCrew().names, "pixel_pete");
     trip.advance(14489);
@@ -935,6 +948,7 @@ async function run() {
       "dredger",
       "pack",
       "flour",
+      "transfer",
       "restart",
       "lens",
       "rush",
@@ -1158,6 +1172,11 @@ async function run() {
                 }[stage],
               );
             }
+            if (prefix === "transfer" && stage !== "transfer-skills") {
+              assert.equal(a.activity, b.activity);
+              if (stage === "salt") assert.equal(a.activity, "Delivering");
+              if (stage === "transfer") assert.equal(a.activity, "Fast delivery");
+            }
             if (prefix === "returns") {
               assert.equal(a.activity, b.activity);
               assert.equal(a.activity, stage === "queued" ? "Queued" : "Shield");
@@ -1189,6 +1208,7 @@ async function run() {
               prefix === "reforge" ||
               prefix === "dash" ||
               prefix === "flour" ||
+              prefix === "transfer" ||
               prefix === "restart" ||
               prefix === "lens" ||
               prefix === "opening" ||

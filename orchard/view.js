@@ -183,9 +183,11 @@ function fieldTag(m, world) {
     case "back":
       if (fleeingDrake(m)) return "Fleeing";
       if (m.millOrder && m.bundle) return "Mill";
-      if (town.expedition && orchardRules.progression.fastRecall(town.crew[m.index], m))
-        return "Fast recall";
-      if (m.bundle) return "Delivering";
+      if (m.bundle)
+        return (
+          (town.expedition && orchardRules.progression.fastReturn(town.crew[m.index], m)) ||
+          "Delivering"
+        );
       return m.nextSite ? "Rerouting" : fieldActivity(m, world);
     case "out":
       return m.unloading

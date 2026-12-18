@@ -72,17 +72,27 @@ export function flourYield(owner: Citizen | undefined, grain: number) {
 
 export const packLevel = 25;
 export const recallLevel = 30;
-export function fastRecall(
+export const transferLevel = 40;
+export function fastReturn(
   owner: Citizen | undefined,
-  runner: { recall?: boolean; bundle: number; state: string },
+  runner: {
+    recall?: boolean;
+    bundle: number;
+    state: string;
+    site?: object;
+    nextSite?: { stock: number } | null;
+  },
 ) {
-  return (
-    runner.state === "back" &&
-    !!runner.recall &&
-    runner.bundle > 0 &&
-    !!owner &&
-    haulingLevel(owner) >= recallLevel
-  );
+  if (!owner || runner.state !== "back" || runner.bundle <= 0) return;
+  const level = haulingLevel(owner);
+  if (runner.recall && level >= recallLevel) return "Fast recall";
+  if (
+    level >= transferLevel &&
+    runner.nextSite &&
+    runner.nextSite !== runner.site &&
+    runner.nextSite.stock > 0
+  )
+    return "Fast delivery";
 }
 export const dashLevel = 2;
 export const dashBonus = 25;
@@ -229,6 +239,8 @@ export function ledger(member: Citizen) {
     let ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;
 
+    if (trade === "hauling" && level >= transferLevel)
+      ability = "Dash +" + dashBonus + "%/1 glass · New site → full pace";
     if (trade === "engineering" && level >= restartLevel)
       ability = "Brace +" + braceTicks / 10 + "s/1 glass · Shield + wheel empty → " + restartCharge;
     if (trade === "hunting" && level >= parryLevel)

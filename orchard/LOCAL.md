@@ -798,7 +798,13 @@ brings the flour back at full pace.
 
 At Hauling 30, send `!recall` while bringing a load back to walk at full
 speed instead of 85%. You keep the load and stay aboard after delivery.
-Ordering another site ends the speed bonus. Queues still apply.
+Ordering another site cancels recall. Queues still apply.
+
+At Hauling 40, send `!gather Iron` while bringing back Salt. You keep
+the Salt and walk at full pace while Iron has stock. At the quay you
+bank the Salt before heading out for Iron if time allows. This works
+with any two different sites. If someone empties the next site before
+you get back, you slow down again. Use `!recall` to cancel the trip.
 
 With more than 20 citizens, **Wave 1 · both banks** means some of the west
 flight will hit midway through the opening rush. Send `!recall` while
