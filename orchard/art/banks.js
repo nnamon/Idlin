@@ -601,14 +601,15 @@ function paintBanks(winter = false, reach = 0) {
           }
         }
       for (const across of [-8, 43]) {
-        stroke(across, 0, across, -54, "#241f20", 8);
-        stroke(across - 2, 0, across - 2, -54, "#bd8051", 2);
+        strut(brush, across, 1, across, -55, 11, "oak");
+        for (const y of [-7, -44]) strut(brush, across - 6, y, across + 6, y - 1, 5);
       }
-      stroke(-12, -47, 46, -47, "#6a3b25", 9);
-      stroke(-12, -51, 46, -51, "#d59758", 1.6);
+      strut(brush, -15, -47, 49, -47, 12, "oak");
       for (let row = 0; row < 5; row++) {
-        patch(17, -row * 3, 24, 5, "#241d1c");
-        patch(17, -row * 3 - 1, 23, 4, pick(["#8a5d39", "#946036", "#ae8457"]));
+        const y = -row * 3;
+        strut(brush, -6, y, 40, y, 5, "oak");
+        strut(brush, -4, y - 2, 36, y - 2, 1.6);
+        patch(17, y - 2, 19, 1, pick(["#8a5d39", "#946036", "#ae8457"]));
       }
       for (const across of [-79, -55, -35]) {
         const base = 8 + rand(12);

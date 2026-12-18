@@ -575,16 +575,31 @@ function calderDrive(fraction, active, age) {
   const pressure = smoothUnit(age / 10) * (1 - smoothUnit((age - 13) / 7));
   const turn = Math.PI * 2 * Math.max(0, Math.min(1, age / 13));
   const lift = 8 * (1 - Math.cos(turn));
-  line(156, 689, 156, 709 + lift, "#20191b", 8);
-  line(154, 689, 154, 709 + lift, "#c3ae89", 2);
-  line(143, 703 + lift, 169, 703 + lift, "#1f2527", 7);
-  line(143, 701 + lift, 169, 701 + lift, "#bf7f49", 2);
-  ellipse(189, 678, 12, 12, "#191a20");
-  ellipse(189, 678, 10, 10, "#a87449");
-  ellipse(189, 678, 8, 8, "#dbca9f");
+  strut(pen, 156, 689, 156, 709 + lift, 10);
+  strut(pen, 140, 703 + lift, 172, 703 + lift, 9);
+  const gauge = casting("pressure dial", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 42; i++) {
+      ink.rotate(Math.PI / 21);
+      pull(-12, -49, 13, -50, 17, ["#584039", "#aa7146", "#78827b"][i % 3]);
+      pull(-9, -41, 12, -42, 7, "#332928");
+    }
+    for (let y = -37; y < 39; y += 3) {
+      const w = Math.sqrt(1600 - y * y);
+      pull(-w - 3, y, w + 3, y - 1, 7, y < 12 ? "#d4bd90" : "#b69c73");
+    }
+    for (let i = 0; i < 11; i++) {
+      ink.save();
+      ink.rotate(-1.65 + i * 0.34);
+      pull(0, -35, 0, i % 2 ? -29 : -24, 5, i > 7 ? "#9a3d26" : "#533930");
+      ink.restore();
+    }
+    pull(-28, -15, -9, -30, 6, "#fff4cd99");
+  });
+  pen.drawImage(gauge, 175, 664, 28, 28);
   const angle = pressure * 3.6 - 3.3;
-  line(189, 678, 189 + 6 * Math.cos(angle), 678 + 6 * Math.sin(angle), "#522620", 1.6);
-  ellipse(189, 678, 1.7, 1.7, "#2e2724");
+  strut(pen, 189, 678, 189 + 8 * Math.cos(angle), 678 + 8 * Math.sin(angle), 2.5);
+  bearing(pen, 189, 678, 2.5);
   let opening = 0;
   if (active)
     for (const member of town.crew) {
@@ -604,8 +619,7 @@ function calderDrive(fraction, active, age) {
     }
   for (let slat = 0; slat < 3; slat++) {
     const level = 830 - slat * 5 - opening * 14;
-    line(828, level, 886, level - 10, "#241f23", 5);
-    line(828, level - 1, 886, level - 11, "#aa734e", 1.5);
+    strut(pen, 826, level, 888, level - 10, 7, "oak");
   }
 }
 function dropOre(sorting) {
@@ -665,54 +679,40 @@ function oilWorks(fraction, active, region) {
   const axle = 226.45,
     level = 711;
   ellipse(225, 750, 17, 3, "#1d232695");
-  line(225, 749, 225, 706, "#302520", 7);
-  line(223, 747, 223, 706, "#ad7746", 1.6);
-  line(225, 738, 208, 748, "#583e2e", 4);
-  line(223, 738, 209, 746, "#ba8957", 1);
-  for (const height of [706, 720, 744]) line(221, height, 229, height, "#342925", 2.3);
+  strut(pen, 205, 750, 225, 729, 8, "oak");
+  strut(pen, 225, 751, 225, 703, 12, "oak");
+  for (const height of [706, 720, 744]) strut(pen, 218, height, 232, height - 1, 5);
   if (region === 2) calderDrive(fraction, active, age);
   else {
-    line(156, 682, 156, 718 + 12 * push, "#2c201d", 7);
-    for (let index = 0; index < 12; index++) {
-      const height = 682 + index * 4 + 12 * push;
-      if (height <= 718 + 12 * push) line(153, height + 2, 159, height, "#c89055", 1.5);
-    }
-    line(135, 719 + 12 * push, 178, 719 + 12 * push, "#362421", 8);
-    line(135, 717 + 12 * push, 178, 717 + 12 * push, "#b57b4d", 3);
-    line(130, 702, 183, 702, "#593b29", 8);
-    line(129, 699, 183, 699, "#d5a970", 2);
+    const platen = 719 + 12 * push;
+    strut(pen, 156, 677, 156, platen, 10);
+    for (let y = 679 + 12 * push; y < platen - 2; y += 4)
+      strut(pen, 151, y + 2, 161, y - 1, 2.5, "oak");
+    strut(pen, 133, platen, 180, platen, 10, "oak");
+    strut(pen, 133, platen + 4, 180, platen + 4, 3);
+    strut(pen, 128, 702, 185, 702, 9, "oak");
+    for (const x of [136, 176]) strut(pen, x, 696, x, 708, 5);
   }
-  for (const side of [-1, 1]) line(156, 687 + side * 8, axle, level + side * 5, "#352727", 1.7);
-  for (const [across, base, radius, rotation] of [
-    [156, 687, 10, turn * 0.4],
-    [axle, level, 5.04, turn],
-  ]) {
-    ellipse(across, base, radius + 2, radius + 2, "#291f1e");
-    ellipse(across, base, radius, radius, "#ab7945");
-    ellipse(across, base, radius - 1.3, radius - 1.3, "#322729");
-    for (let spoke = 0; spoke < 5; spoke++) {
-      const angle = rotation + spoke * Math.PI * 0.4;
-      line(
-        across,
-        base,
-        across - radius * Math.cos(angle),
-        base + radius * Math.sin(angle),
-        "#d5a35e",
-        1.4,
-      );
-    }
-  }
-  ellipse(axle - 5.04 * Math.cos(turn), level + 5.04 * Math.sin(turn), 1.6, 1.6, "#ffdaa0");
-  line(184, 741, 221, 736, "#392524", 5);
-  line(184, 739, 221, 734, "#ba8050", 1.6);
+  for (const side of [-1, 1]) strut(pen, 156, 687 + side * 12, axle, level + side * 6, 2.6);
+  bearing(pen, 156, 687, 14, -turn / 2, 6);
+  bearing(pen, axle, level, 8, -turn, 5);
+  bearing(pen, axle - 5.04 * Math.cos(turn), level + 5.04 * Math.sin(turn), 2.5);
+  strut(pen, 183, 741, 221, 736, 7, "oak");
   if (age > 6 && age < 16) {
     line(219, 735, 219, 742, "#f6be4c", 1.8);
     ellipse(219, 743, 4, 1.4, "#e69823");
   }
   if (age < 17.32) {
-    ellipse(219, 746, 8, 2, "#2723279e");
-    ellipse(219, 743, 6, 4, "#703c24");
-    for (let row = 0; row < 3; row++) line(214, 745 - row * 2, 224, 745 - row * 2, "#cf9453", 1);
+    const pot = casting("oil firkin", (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      for (let x = -37; x <= 37; x += 7)
+        pull(x, -30, x * 0.8, 32, 14, x < 0 ? "#9e6239" : "#54352a");
+      for (const y of [-25, -12, 22]) {
+        pull(-41, y, 42, y - 2, 11, "#423732");
+        pull(-39, y - 4, 19, y - 5, 5, "#cf9b57");
+      }
+    });
+    pen.drawImage(pot, 207, 731, 24, 24);
   }
 }
 function soundTide(fraction) {
