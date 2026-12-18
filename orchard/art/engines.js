@@ -43,155 +43,203 @@ function engineShell(kind, open) {
     ink = plate.getContext("2d");
   ink.scale(3, 3);
   ink.translate(110, 138);
-  const { path, disc, rod, wash } = ironwork(ink);
   let seed = 91;
   const random = () => {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const dark = "#171d26",
-    rim = "#e2bd85",
-    oxide = "#853e27",
-    brass = wash(0, -22, 0, 14, "#f8dda4", "#a45a33", "#503432");
-  const enamel = wash(0, -55, 0, 15, "#f1e1bb", "#bdbda5", "#87968e", "#424953", "#2b262a");
-  const red = wash(0, -75, 0, 9, "#f99d60", "#be4c2c", "#692e25", "#351f23");
-  const green = wash(0, -65, 0, 5, "#9ab4a4", "#45756e", "#234244", dark);
-  function stack(left, top) {
-    rod(left, -24, left, top, 9, dark);
-    rod(left - 2, -24, left - 2, top, 3, "#84614c");
-    for (const level of [top, top + 7, top + 26]) {
-      disc(left, level, 6, 2, dark);
-      disc(left, level - 1, 6, 1.4, "#a17856");
+  const pull = rake(ink, random);
+  const soot = "#302d30",
+    iron = "#474445",
+    moss = "#46534a",
+    brass = "#b58853",
+    lip = "#dbc08a";
+  // Load successive courses from the shadow up, letting short strokes
+  // cross the seam between the cool side and the sunlit shoulder.
+  function course(x, y, end, base, width, colour) {
+    const span = end - x;
+    for (let i = 2; i < span - 1; i += 2.4) {
+      const b = y + ((base - y) * i) / span;
+      const h =
+        width *
+        (0.51 + 0.08 * random()) *
+        Math.min(1, Math.sqrt((Math.min(i, span - i) * 3) / width));
+      const lean = Math.sin(i / 8) * 1.3;
+      pull(x + i - lean, b - h, x + i + lean, b + h, 5 + random() * 3, colour);
     }
-    disc(left, top - 1, 4, 1, "#191a20");
-  }
-  stack(47, -76);
-  stack(58, -64);
-  path("M-75 -21L54 -28L84 -11L70 11L-48 17L-77 5Z", dark);
-  for (let index = 0; index < 6; index++) {
-    const left = -52 + index * 20;
-    rod(left, 8, left + 14, -8, 4, "#80513a");
-    rod(left, 6, left + 14, -10, 1, rim);
-  }
-  for (const level of [-21, -15, -9])
-    path(`M-66 ${level}Q-78 39 26 ${level + 21}T73 ${level}`, dark, 3);
-  if (kind === "sower") {
-    for (const left of [-32, 6, 44]) {
-      path(`M${left - 21} -62h42l-8 48 -12 20h-6l-10 -19Z`, green);
-      disc(left, -62, 22, 7, rim);
-      disc(left, -63, 21, 6, "#583c30");
-      for (let index = 0; index < 92; index++)
-        disc(
-          left + random() * 34 - 17,
-          -63 + random() * 6 - 5,
-          1.7,
-          1,
-          random() < 0.5 ? "#bb813a" : "#f2ca6d",
-        );
-      for (const level of [-52, -27]) path(`M${left - 17} ${level}q18 7 34 0`, brass, 3);
-      rod(left - 14, -53, left - 8, -16, 1.5, "#bdd6b795");
-    }
-  } else if (kind === "dredger") {
-    for (const level of [0, 8]) {
-      const frame = `M-72 ${level}L36 ${-103 + level}L84 ${level - 14}Z`;
-      path(frame, dark, 8);
-      path(frame, red, 5);
-      path(frame, rim, 1);
-    }
-    for (let index = 0; index < 7; index++) {
-      const top = -94 + index * 12;
-      rod(36 - index * 13, top, 36 + index * 6, top + 7, 3, "#733e2e");
-    }
-    disc(36, -99, 10, 10, dark);
-    disc(36, -99, 7, 7, brass);
-    path("M-61 -22L55 -46L90 -35L79 2L-60 7Z", green);
-    for (let index = 0; index < 9; index++) rod(19 + index * 7, -30, 16 + index * 7, -7, 3, dark);
-  } else {
-    const tank = "M-42 -16Q-58 -57 -29 -64Q13 -72 55 -52C88 -40 89 -4 63 4L-37 6Z";
-    path(tank, dark, 4);
-    path(tank, enamel);
-    ink.save();
-    ink.clip(new Path2D(tank));
-    path("M-48 -35Q25 -48 87 -28L86 -12Q41 -29 -49 -20Z", red);
-    for (const left of [-17, 17, 50, 65]) {
-      path(`M${left} -67q24 21 9 75`, "#36281fc9", 2.5);
-      path(`M${left + 1} -67q24 21 9 75`, "#fff1c3ab", 0.7);
-      for (let index = 0; index < 12; index++)
-        disc(left + 1 + index * 0.86 + 7 * Math.sin(index * 0.25), -59 + index * 5, 0.7, 0.7, dark);
-    }
-    for (let index = 0; index < 58; index++) {
-      const left = random() * 123 - 43,
-        top = -51 + random() * 38;
-      rod(left, top, left + random(), top + random() * 18, random() * 2, "#7e341f59");
-      disc(left, top, random() * 2, random() * 1.7, "#612e23ac");
-    }
-    ink.restore();
-    path("M-30 -63Q6 -72 53 -52", "#fff4cb", 1.7);
-    for (const left of [-22, -6, 10, 26, 42]) rod(left, -61, left, -77 + left * 0.12, 1.7, dark);
-    path("M-22 -80Q18 -80 42 -72", dark, 2);
-    path("M-22 -81Q18 -81 42 -73", rim, 0.8);
-    for (let index = 0; index < 9; index++)
-      rod(42 + index * 1.7, -13, 46 + index * 1.7, -21, 1.1, dark);
-    path("M-10 -52L8 -52L3 -48L-5 -48Z", "#643127");
-    ink.font = "bold 10px Georgia";
-    ink.fillStyle = "#fff0cc";
-    ink.fillText("17", -6, -30);
-  }
-  path("M-81 -13L-74 -52L-52 -62L-25 -52L-28 -5L-63 0Z", dark, 4);
-  path("M-81 -13L-74 -52L-52 -62L-25 -52L-28 -5L-63 0Z", kind === "dredger" ? red : green);
-  path(
-    "M-79 -26L-74 -50L-55 -55L-33 -49L-35 -25L-58 -22Z",
-    wash(-63, -56, -58, -23, "#b6ded7", "#517482", "#1b3540", "#e49b45"),
-  );
-  for (const left of [-69, -56, -43]) {
-    rod(left, -54, left - 3, -22, 3, dark);
-    rod(left - 1, -54, left - 4, -22, 0.8, rim);
-  }
-  path("M-82 -51L-65 -64L-39 -64L-21 -56L-29 -50L-56 -54Z", dark, 3);
-  path("M-82 -52L-65 -65L-39 -65L-21 -57L-29 -51L-56 -55Z", brass);
-  path("M-85 -21L-63 -15L-29 -19", rim, 1.4);
-  for (const left of [-77, -66]) {
-    disc(left, -16, 5, 5, dark);
-    disc(left, -17, 3.4, 3.3, "#c87937");
-    disc(left - 1, -18, 2.3, 2, "#ffefad");
-  }
-  for (let index = 0; index < 8; index++) {
-    const left = 37 + index * 3;
-    rod(left, 9, left - 5, 22, 1.3, "#8e5941");
-  }
-  if (!open) {
-    path("M-18 8Q-17 -27 7 -25Q34 -25 36 5L25 13L-15 14Z", dark, 4);
-    path("M-18 8Q-17 -27 7 -25Q34 -25 36 5L25 13L-15 14Z", red);
-    path("M-17 6Q-8 -39 25 -17", rim, 1.2);
-    for (let level = -10; level < 8; level += 4) rod(-6, level, 18, level - 1, 1.8, dark);
-  }
-  for (let index = 0; index < 48; index++) {
-    const left = -72 + random() * 40,
-      top = -61 - random() * 6;
-    const length = random() * 17;
-    rod(left, top, left + 3, top - length, 0.6, "#655d39");
-    for (let stem = 0; stem < 7; stem++)
-      disc(
-        left + random() * 8 - 4,
-        top + random() * 5 - 3,
-        random() * 3,
-        1.6,
-        ["#35402c", "#64713a", "#92924a"][stem % 3],
+    for (let i = 0; i < 9; i++) {
+      const t = random() * 0.85,
+        dy = (random() - 0.5) * width * 0.88;
+      const a = x + (end - x) * t,
+        b = y + (base - y) * t + dy;
+      pull(
+        a,
+        b,
+        a + Math.min(13, span * 0.13) * random(),
+        b + (random() - 0.45) * width * 0.62,
+        width * (0.08 + random() * 0.23),
+        ["#e7c89640", "#693e2975", "#28353c57"][i % 3],
       );
-    if (index % 4 === 0) disc(left + 3, top - length, 1.5, 1.25, index % 8 ? "#edd7a1" : "#c64622");
+    }
   }
-  ink.globalCompositeOperation = "source-atop";
-  for (let index = 0; index < 16500; index++) {
-    const left = random() * 190 - 95,
-      top = random() * 151 - 115;
-    rod(
-      left,
-      top,
-      left + random() * 2,
-      top - random() * 1.3,
-      random() * 1.2,
-      ["#24162840", "#fce5b731", "#52444540"][index % 3],
-    );
+  function stack(x, y) {
+    pull(x, -26, x - 2, y, 12, soot);
+    pull(x - 2, -31, x - 5, y, 6, "#735345");
+    pull(x - 4, -49, x - 6, y, 2, brass);
+    for (const level of [y, y + 6, y + 26]) {
+      pull(x - 10, level, x + 6, level + 1, 5, iron);
+      pull(x - 10, level - 2, x + 1, level - 1, 2, "#c9a06b");
+    }
+    pull(x - 8, y - 2, x + 4, y - 2, 2.5, soot);
+  }
+  stack(53, -85);
+  stack(67, -71);
+  course(-83, -9, 91, -14, 35, soot);
+  course(-71, 9, 77, 4, 17, "#413536");
+  for (let x = -57; x < 72; x += 16) {
+    pull(x, 8, x + 10, -6, 7, "#6f4c39");
+    pull(x - 1, 6, x + 5, -4, 2, brass);
+  }
+  if (kind === "reaper") {
+    // A battered cream cistern, in three riveted sections.
+    course(-44, -26, 89, -22, 47, "#4b4140");
+    course(-38, -46, 77, -41, 32, "#8d8c78");
+    course(-33, -58, 58, -56, 21, "#b7ac88");
+    course(-22, -66, 40, -64, 8, "#ddc99b");
+    course(-43, -34, 83, -29, 16, "#90472e");
+    pull(-34, -40, 55, -37, 3, "#c47446");
+    for (const x of [-16, 17, 47, 69]) {
+      const y = x > 50 ? -47 : -63;
+      pull(x, y, x + 6, y + 14, 5, "#54443b");
+      pull(x + 6, y + 12, x + 5, -5, 5, "#483936");
+      pull(x - 2, y, x + 4, y + 13, 2, lip);
+      pull(x + 3, y + 13, x + 3, -26, 1.6, "#ba8963");
+      for (let j = 0; j < 4; j++) pull(x + 3, y + 15 + j * 9, x + 6, y + 14 + j * 9, 1.6, lip);
+    }
+    course(-12, -70, 27, -69, 9, "#5e4d42");
+    pull(-10, -74, 22, -73, 3, brass);
+    pull(-5, -40, -1, -42, 1.6, lip);
+    pull(-1, -42, -2, -31, 2, lip);
+    pull(1, -42, 10, -42, 2, lip);
+    pull(9, -42, 4, -32, 2, lip);
+    pull(43, -60, 64, -52, 3, "#e6c895");
+    pull(72, -44, 79, -17, 4, "#5b4036");
+    for (let x = 23; x < 42; x += 4) {
+      pull(x, -35, x + 1, -25, 2, "#793623");
+      pull(x, -35, x + 2, -36, 1.6, "#d69964");
+    }
+  } else if (kind === "sower") {
+    for (const x of [48, 10, -28]) {
+      for (let i = 0; i < 10; i++) {
+        const y = -10 - i * 6;
+        course(
+          x - 9 - i * 1.7,
+          y,
+          x + 9 + i * 1.6,
+          y + 3,
+          11,
+          ["#383639", "#414944", "#425650", "#51655a", "#688173"][Math.floor(i / 2)],
+        );
+      }
+      pull(x - 20, -61, x - 9, -15, 5, "#a19e76");
+      pull(x + 20, -61, x + 10, -18, 7, "#333b3d");
+      for (const y of [-64, -48, -26]) {
+        const width = -y * 0.29 + 6;
+        pull(x - width, y, x + width, y + 2, 5, "#765338");
+        pull(x - width, y - 2, x + 4, y, 2, lip);
+      }
+      course(x - 23, -66, x + 24, -65, 9, "#483833");
+      for (let i = 0; i < 26; i++) {
+        const a = random() * 34 - 17,
+          b = -69 + Math.abs(a) * 0.22 - random() * 6;
+        pull(x + a - 3, b, x + a + 3, b - 1, 3, ["#ac6631", "#d39547", "#edc479"][i % 3]);
+      }
+    }
+  } else {
+    // A cantilevered timber jib with a hanging cable and counterweight.
+    strut(ink, 60, -22, 38, -103, 18, "oak");
+    strut(ink, 35, -100, -53, -79, 13, "oak");
+    strut(ink, 47, -63, 3, -92, 9);
+    pull(-48, -77, -52, -38, 2.3, soot);
+    pull(-44, -78, -47, -40, 1.5, iron);
+    for (const x of [31, 43, 55]) pull(x, -91, x + 25, -28, 2, "#534537");
+    bearing(ink, 37, -99, 13, 0, 6);
+    bearing(ink, -47, -81, 8);
+    course(-52, -18, 95, -22, 42, "#36403f");
+    course(-45, -34, 85, -40, 19, "#4f645d");
+    course(-37, -43, 73, -50, 7, "#8b8366");
+    for (let x = 20; x < 76; x += 8) {
+      pull(x, -35, x - 4, -12, 5, soot);
+      pull(x + 2, -33, x, -20, 1.6, brass);
+    }
+  }
+  pull(-24, -60, -24, -7, 9, "#3e3631");
+  pull(-21, -50, -22, -12, 2, brass);
+  course(-85, -21, -21, -23, 40, soot);
+  course(-82, -25, -23, -26, 27, kind === "dredger" ? "#984e34" : moss);
+  course(-79, -40, -26, -43, 29, "#283637");
+  for (const x of [-74, -58, -42]) {
+    pull(x, -51, x - 3, -29, 12, "#4f6866");
+    pull(x - 3, -49, x - 7, -40, 4, "#91a698");
+    pull(x - 7, -31, x + 3, -33, 3, "#ca8948");
+    pull(x + 7, -56, x + 4, -25, 4, soot);
+    pull(x + 5, -52, x + 3, -38, 1.4, brass);
+  }
+  course(-86, -53, -20, -56, 12, "#614735");
+  course(-80, -59, -26, -62, 9, "#957447");
+  pull(-83, -57, -52, -60, 2, lip);
+  pull(-85, -23, -30, -24, 3, brass);
+  pull(-82, -52, -85, -13, 5, iron);
+  pull(-84, -49, -86, -26, 1.4, brass);
+  pull(-33, -53, -36, -9, 6, soot);
+  pull(-34, -51, -37, -12, 1.6, brass);
+  for (const x of [-76, -63]) {
+    bearing(ink, x, -15, 6);
+    pull(x - 4, -16, x + 4, -17, 6, "#e89942");
+    pull(x - 3, -17, x + 2, -18, 3, "#fff1bf");
+  }
+  pull(32, 3, 79, -1, 8, soot);
+  pull(32, 0, 70, -3, 2, brass);
+  for (let x = 39; x < 65; x += 5) pull(x, 4, x - 7, 23, 2, "#805540");
+  // The dark cast lip stays put when the cover peels back.
+  for (let j = 0; j < 12; j++) {
+    const a = (j * Math.PI) / 12,
+      b = a + 0.31;
+    const x = 7 + Math.cos(a) * 27,
+      y = 4 - Math.sin(a) * 28;
+    const end = 7 + Math.cos(b) * 27,
+      base = 4 - Math.sin(b) * 28;
+    pull(x, y, end, base, 8, "#34292a");
+    pull(x - 1, y - 3, end - 1, base - 3, 2.4, j < 6 ? "#9c6d49" : "#ca9d60");
+  }
+  for (const x of [-77, -65, -53, -41, -29, 41, 54, 67]) {
+    pull(x, -5, x + 4, -6, 3, soot);
+    pull(x, -7, x + 2, -7, 1.4, "#bc905c");
+  }
+  pull(-75, 1, -21, 3, 3, "#977452");
+  pull(-69, 4, -35, 5, 3, "#543d36");
+  pull(40, -3, 74, -6, 2, "#af8352");
+  const gardenSeed = seed;
+  if (!open) {
+    course(-19, 3, 34, 2, 19, "#472d29");
+    course(-16, -5, 32, -7, 19, "#773c2f");
+    course(-8, -15, 21, -17, 9, "#9e5335");
+    pull(-6, -18, 16, -20, 1.8, brass);
+    pull(-12, -10, -15, 7, 4, "#bf7044");
+    pull(24, -11, 29, 6, 5, "#542f2b");
+    bearing(ink, -16, 7, 4);
+    for (let y = -12; y < 8; y += 5) {
+      pull(-7, y, 21, y - 2, 3, soot);
+      pull(-6, y + 2, 11, y + 1, 1.2, brass);
+    }
+  }
+  seed = gardenSeed;
+  for (let i = 0; i < 32; i++) {
+    const x = -74 + random() * 42,
+      y = -62 - random() * 8;
+    pull(x, y + 5, x + 3, y - 6, 6, ["#394331", "#586039", "#8d8642"][i % 3]);
+    if (i % 4 === 0) pull(x, y, x + 5, y - 12, 2, "#ac9b57");
+    if (i % 5 === 0) pull(x, y - 9, x + 6, y - 12, 3, i % 2 ? lip : "#c35b36");
   }
   enginePaint.set(key, plate);
   return plate;
@@ -228,11 +276,7 @@ function enginePose(pack, clock, remaining) {
 
 function drawEngine(ink, pack, left, base, clock, remaining) {
   ink.save();
-  const { disc, rod, path } = ironwork(ink);
   const { sin, cos, PI } = Math;
-  const dark = "#201e26",
-    wood = "#714334",
-    gold = "#daa364";
   const { size, turn, stride, fall, impact, brace, sway, height, tilt } = enginePose(
     pack,
     clock,
@@ -242,6 +286,12 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
   ink.scale(size, size);
   const spin =
     (pack.spent ? pack.fall + 9 * fall : clock) * (pack.engine === "sower" ? 0.09 : 0.15);
+  function shadow(x, y, width, height, colour) {
+    ink.beginPath();
+    ink.ellipse(x, y, width, height, 0, 0, 2 * PI);
+    ink.fillStyle = colour;
+    ink.fill();
+  }
   function wheel(across, level, radius, rotation) {
     bearing(ink, across, level, radius + 2, rotation, 8);
   }
@@ -263,7 +313,7 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
       const reach = Math.sqrt(Math.max(0, 63 ** 2 - length ** 2 / 4));
       const knee = (foot + hip) / 2 + (side * drop * reach) / length,
         level = (ground + top) / 2 - (side * run * reach) / length;
-      disc(foot, near ? 6 : -13, 20, 3.6, "#1c1c22a0");
+      shadow(foot, near ? 6 : -13, 20, 3.6, "#1c1c22a0");
       beam(hip, top, knee, level, 12, near);
       beam(knee, level, foot, ground - 5, 8, near);
       strut(ink, knee - side * 9, level, foot - side * 6, ground - 7, 4);
@@ -277,7 +327,7 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
       strut(ink, foot - 15, ground - 1, foot + 12, ground - 1, 7);
     }
   }
-  disc(8, 0, 111, 14, "#1d212742");
+  shadow(8, 0, 111, 14, "#1d212742");
   legs(false);
   ink.save();
   ink.translate(sway, height);
@@ -306,19 +356,25 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
       const angle = spin + (index * PI) / 3,
         across = nose + cos(angle) * 15,
         top = level + sin(angle) * 15;
-      rod(across - 21, top - 7, across + 12, top + 4, 2.6, wood);
-      rod(across - 21, top - 8, across + 12, top + 3, 0.8, gold);
+      strut(ink, across - 21, top - 7, across + 12, top + 4, 4, "oak");
     }
   } else if (pack.engine === "dredger") {
-    ink.translate(nose, level);
-    path("M-19 -18L18 -10L9 15L-25 11L-7 3Z", dark);
-    path("M-16 -16L14 -9L8 10L-12 8L-3 3Z", wood);
-    rod(-23, 11, 9, 15, 2, gold);
+    const scoop = casting("scoop", (ctx, _, noise) => {
+      const pull = rake(ctx, noise);
+      pull(-46, -46, 40, -22, 30, "#724a34");
+      pull(-36, -30, 30, 12, 38, "#413738");
+      pull(-14, -4, 29, 23, 28, "#6b5141");
+      pull(-58, 24, 36, 32, 15, "#51403a");
+      pull(-56, 18, 15, 25, 6, "#c5a270");
+      pull(-37, -52, 34, -33, 6, "#b58951");
+      pull(32, -23, 23, 31, 10, "#99653e");
+      pull(-52, 18, -27, 3, 6, "#886143");
+    });
+    ink.drawImage(scoop, nose - 28, level - 28, 56, 56);
   } else {
     for (let index = 0; index < 5; index++) {
       const across = nose - 13 + index * 6;
-      rod(across, level - 8, across - 5, level + 12 + 3 * sin(spin * 2 + index), 4, dark);
-      rod(across, level - 8, across - 4, level + 6, 1, gold);
+      strut(ink, across, level - 8, across - 5, level + 12 + 3 * sin(spin * 2 + index), 5);
     }
   }
   ink.restore();
