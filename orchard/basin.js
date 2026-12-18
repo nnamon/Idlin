@@ -472,25 +472,16 @@ function loseFieldKit(member) {
 }
 
 function chooseSite(world, member, town) {
-  const owner = town?.crew[member.index];
-  if (!owner?.plans?.some((p) => p.context === "site")) return;
-  const siteFor = (id) => world.sites.find((s) => s.id === id);
-  const choice = programs.decide(
-    owner,
-    "site",
-    town.tick,
-    { ticks: basinDeadline - world.tick, saved: member.saved, wounds: member.wounds },
-    (id) => {
-      const site = siteFor(id);
-      return !!site?.stock && timeForHarvest(world, { ...member, site });
-    },
-  );
-  if (choice !== "default") member.site = siteFor(choice);
-  programs.applied(
-    owner,
-    "site",
-    member.site.stock && timeForHarvest(world, member) ? member.site.id : "home",
-  );
+  if (town)
+    programs.chooseSite(
+      town.crew[member.index],
+      town.tick,
+      town.stores,
+      member,
+      world.sites,
+      basinDeadline - world.tick,
+      (site) => timeForHarvest(world, { ...member, site }),
+    );
 }
 function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;

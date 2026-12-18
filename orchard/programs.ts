@@ -48,10 +48,12 @@ const sensors = {
   bench: ["glass", "held", "fur"],
   style: ["destination", "friends", "level", "drill"],
   make: ["held", "orders", "iron"],
-  site: ["ticks", "saved", "wounds"],
+  site: ["ticks", "saved", "wounds", "stock"],
   hurt: ["hp", "friends", "ticks"],
 } as const;
-type Inputs<C extends Context> = Record<(typeof sensors)[C][number], number>;
+type Inputs<C extends Context> = {
+  [K in (typeof sensors)[C][number]]: K extends "stock" ? (id: string) => number : number;
+};
 type Plan = {
   context: Context;
   rows: string[];
@@ -59,7 +61,7 @@ type Plan = {
   last?: { rule: number; action: string; at: number; applied?: string };
 };
 export type Actor = { plans?: Plan[] };
-const cache = new Map<string, Program>();
+const cache = new Map<string, { program: Program; keys: string[] }>();
 const maxRows = 4;
 const condition = /^([a-z-]+) if ([a-z]+)(<=|>=|==|!=|<|>)(0|[1-9][0-9]{0,3})$/;
 function context(value: string): value is Context {
@@ -69,7 +71,7 @@ function allowed(c: Context, a: string) {
   return a === "default" || choices[c].includes(a);
 }
 
-// Four observations and four conditional rows fit the eight VM parameters.
+// Each row gets one observation and one eligibility flag. Two stock rows can name different goods.
 // The fallback has no later row to try, so check its eligibility after selection.
 // Only parsed numbers and comparison operators enter compiler source.
 function compile(plan: Plan) {
@@ -85,23 +87,25 @@ function compile(plan: Plan) {
   const key = JSON.stringify([c, rows, fallback]);
   const known = cache.get(key);
   if (known) return known;
-  const declarations = [...sensors[c].map((_, i) => "v" + i), ...rows.map((_, i) => "ok" + i)].map(
+  const declarations = [...rows.map((_, i) => "v" + i), ...rows.map((_, i) => "ok" + i)].map(
     (name) => "param " + name + " = 0",
   );
+  const keys: string[] = [];
   const lines = [];
   for (const [index, row] of rows.entries()) {
     const m = condition.exec(row);
     if (!m || !allowed(c, m[1]!)) return;
-    const sensor = sensors[c].findIndex((k) => k === m[2]);
-    if (sensor < 0) return;
-    lines.push("when ok" + index + " > 0 and v" + sensor + " " + m[3] + " " + m[4] + " -> work");
+    if (!sensors[c].some((k) => k === m[2]) || (m[2] === "stock" && m[1] === "default")) return;
+    keys.push(m[2]!);
+    lines.push("when ok" + index + " > 0 and v" + index + " " + m[3] + " " + m[4] + " -> work");
   }
   lines.push("otherwise -> work");
   const built = compileTactics([...declarations, ...lines].join("\n"));
   if (!built.ok || built.program.rules.length !== lines.length) return;
   if (cache.size >= 512) cache.delete(cache.keys().next().value!);
-  cache.set(key, built.program);
-  return built.program;
+  const compiled = { program: built.program, keys };
+  cache.set(key, compiled);
+  return compiled;
 }
 function actions(plan: Plan) {
   return [...plan.rows.map((row) => row.split(" ")[0]!), plan.fallback];
@@ -187,7 +191,7 @@ const examples: Record<Context, string> = {
   bench: "fit if glass>0",
   make: "weave if orders>0",
   style: "match if level>=1",
-  site: "silver if ticks>900",
+  site: "reeds if stock<4",
   hurt: "return if hp<5",
 };
 const decisions = Object.keys(choices).join(", ");
@@ -240,7 +244,7 @@ export function help(c: string) {
       choices[c].join(", ") +
       " or default. Check " +
       sensors[c].join(", ") +
-      "." +
+      (c === "site" ? " (city plus banked at that site)." : ".") +
       (c === "style"
         ? " Drill is 1 with company at a seed drill before its second swing from visit 6. Sword opens the guard."
         : c === "hunt"
@@ -296,6 +300,8 @@ export function hint(message: string, rows: number) {
       (op === "!else" ? "!else " + c + " " + choices[c][0] : example(c))
     );
   const sensor = test?.match(/^[a-z]+/)?.[0];
+  if (c === "site" && action === "default" && sensor === "stock")
+    return "Stock needs a named site. Try " + example(c);
   if (keyword === "if" && sensor && !sensors[c].some((k) => k === sensor))
     return "Check " + sensors[c].join(", ") + ". Try " + example(c);
   return "Use <, <=, ==, !=, >= or > with 0 to 9999 and no spaces. Try " + example(c);
@@ -318,13 +324,16 @@ export function decide<C extends Context>(
 ) {
   const plan = actor.plans?.find((p) => p.context === c);
   if (!plan) return "default";
-  const program = compile(plan);
-  if (!program) return "default";
+  const compiled = compile(plan);
+  if (!compiled) return "default";
   const options = actions(plan);
-  const params = sensors[c].map((k) => values[k as keyof Inputs<C>]);
+  const params = compiled.keys.map((key, i) => {
+    const value: number | ((id: string) => number) = values[key as keyof Inputs<C>];
+    return typeof value === "function" ? value(options[i]!) : value;
+  });
   for (const a of options) params.push(Number(a === "default" || legal(a)));
   const fallbackAllowed = params.pop();
-  const result = runDecision(program, Array(MEMORY_SLOTS).fill(0), () => 0, params);
+  const result = runDecision(compiled.program, Array(MEMORY_SLOTS).fill(0), () => 0, params);
   const matched = result.action && syscall(result.action.id)?.name === "work";
   const rule = matched && (result.rule < plan.rows.length || fallbackAllowed) ? result.rule + 1 : 0;
   const action = options[rule - 1] ?? "default";
@@ -350,6 +359,41 @@ function validResult(c: Context, value: string) {
 export function applied(actor: Actor, c: Context, action: string) {
   const last = actor.plans?.find((p) => p.context === c)?.last;
   if (last) last.applied = action;
+}
+
+type Deposit = { id: string; name: string; stock: number; banked: number };
+export function chooseSite<S extends Deposit>(
+  owner: Actor | undefined,
+  tick: number,
+  stores: Record<string, number> | undefined,
+  member: { site: S; saved: number; wounds: number },
+  sites: S[],
+  ticks: number,
+  reachable: (site: S) => boolean,
+) {
+  if (!owner?.plans?.some((p) => p.context === "site")) return;
+  const siteFor = (id: string) => sites.find((s) => s.id === id);
+  const choice = decide(
+    owner,
+    "site",
+    tick,
+    {
+      ticks,
+      saved: member.saved,
+      wounds: member.wounds,
+      stock(id) {
+        const site = siteFor(id);
+        // Rule thresholds stop at 9999. Keep larger stores inside the VM integer range.
+        return site ? Math.min(10000, (stores?.[site.name] ?? 0) + site.banked) : 0;
+      },
+    },
+    (id) => {
+      const site = siteFor(id);
+      return !!site?.stock && reachable(site);
+    },
+  );
+  if (choice !== "default") member.site = siteFor(choice)!;
+  applied(owner, "site", member.site.stock && reachable(member.site) ? member.site.id : "home");
 }
 
 export function carryHome(

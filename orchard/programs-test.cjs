@@ -155,6 +155,53 @@ function recovery(r) {
   assert.equal(r.packWorld(copy), r.packWorld(town));
   return checkpoint;
 }
+function stockRoute(api) {
+  const crew = readCrew().names,
+    who = "LuckyLuka_";
+  const town = api.valley(crew, true);
+  town.voyage = true;
+  const plan = town.crew.find((m) => m.name === who);
+  for (const command of [
+    "rule site reeds if stock<4",
+    "rule site salt if stock<6",
+    "rule site flax if stock<6",
+    "rule site pears if stock<10",
+    "else site copper",
+  ])
+    assert(api.programs.edit(plan, command));
+  const advance = (t, tick) => {
+    while (t.tick < tick) api.stepVoyage(t);
+  };
+  const scout = (t) => t.expedition.crew[plan.index];
+  advance(town, 2500);
+  assert.equal(scout(town).bundle, 4);
+  assert.equal(scout(town).site.banked, 0);
+  const save = api.packWorld(town);
+  const manual = api.unpackWorld(save, crew);
+  assert(api.fieldCommand(manual.expedition, who, "gather Iron", manual));
+  advance(manual, 2611);
+  assert.equal(scout(manual).site.id, "iron");
+  for (const t of [town, api.unpackWorld(save, crew)]) {
+    for (const [tick, destination, row] of [
+      [2611, "salt", 2],
+      [3136, "pears", 4],
+      [14488, "pears", 4],
+      [14979, "copper", 5],
+    ]) {
+      advance(t, tick);
+      assert.equal(scout(t).site.id, destination);
+      assert.equal(api.programs.inspect(t.crew[plan.index], "site").last.rule, row);
+      if (tick === 3136) {
+        assert.equal(scout(t).deliveries.Flax, undefined);
+        assert(t.expedition.sites.find((s) => s.id === "flax").banked >= 6);
+      }
+      if (tick === 14488) assert(t.stores.Reeds >= 4 && t.stores.Salt >= 6);
+    }
+    assert.equal(api.packWorld(t), api.packWorld(town));
+  }
+  return api.packWorld(town);
+}
+assert.equal(stockRoute(native), stockRoute(native.createRuntime(bundled)));
 assert.equal(recovery(native), recovery(native.createRuntime(bundled)));
 for (const reverse of [false, true]) {
   assert.equal(voyage(native, reverse), voyage(native.createRuntime(bundled), reverse));
@@ -168,7 +215,10 @@ for (const reverse of [false, true]) {
   const who = "tinytoaster";
   const runner = () =>
     native.unpackWorld(clock.snapshot(), crew).expedition.crew.find((m) => m.name === who);
+  assert(clock.chat("LuckyLuka_", "!rule site reeds if stock<4"));
   advance(2284);
+  assert.equal(clock.inspect("LuckyLuka_", "site").last.applied, "reeds");
+  assert(!clock.frame().includes("stock<4"));
   assert(clock.chat(who, "!mill"));
   assert(clock.chat(who, "!rule cargo recall if load>=8"));
   advance(3010);
@@ -313,6 +363,35 @@ for (const r of [require("./rules.ts"), bundled]) {
   ])
     assert.ok(p.edit(m, cmd));
   const facts = { ticks: 30, wounds: 0, saved: 0 };
+  const stocker = {};
+  assert(!p.edit(stocker, "rule site default if stock<4"));
+  assert(!p.edit(stocker, "rule cargo recall if stock<4"));
+  assert(p.edit(stocker, "rule site river-glass if stock<6"));
+  assert(p.edit(stocker, "rule site bog-oak if stock<9"));
+  assert(p.edit(stocker, "rule site salt if wounds==0"));
+  const river = { id: "river-glass", name: "River glass", stock: 16, banked: 2 };
+  const oak = { id: "bog-oak", name: "Bog oak", stock: 8, banked: 0 };
+  const salt = { id: "salt", name: "Salt", stock: 6, banked: 0 };
+  const member = { site: salt, saved: 0, wounds: 0 };
+  const pick = (stores, allowed = () => true) => {
+    p.chooseSite(stocker, 50, stores, member, [river, oak, salt], 500, allowed);
+    return member.site.id;
+  };
+  assert.equal(pick(undefined), "river-glass");
+  assert.equal(pick({ "River glass": 4 }), "bog-oak");
+  assert.equal(pick({ "River glass": 2 ** 32, "Bog oak": 9 }), "salt");
+  assert.equal(
+    pick({}, (s) => s !== river),
+    "bog-oak",
+  );
+  river.stock = 0;
+  assert.equal(pick({}), "bog-oak");
+  assert.equal(
+    pick({}, () => false),
+    "bog-oak",
+  );
+  assert.equal(p.inspect(stocker, "site").last.applied, "home");
+  assert.match(p.help("site").help, /stock.*banked/);
   assert.equal(
     p.decide(m, "site", 1, facts, (id) => id !== "silver"),
     "iron",

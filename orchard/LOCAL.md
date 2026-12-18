@@ -329,7 +329,7 @@ remove all eight ordered programs. Existing single orders stay in place.
 | bench    | Eligible for a fitting                         | glass, held, fur                   | bank, fit                         |
 | make     | After bench and freight bookings at departure  | held, orders, iron                 | glass, weave                      |
 | style    | Combat trail assignment or Basin departure     | destination, friends, level, drill | sword, bow, musket, briar, match  |
-| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds               | site ID                           |
+| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds, stock        | site ID                           |
 | cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level          | recall                            |
 | hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                 | return, resume                    |
 
@@ -419,6 +419,13 @@ plan runs.
   The choice is made once per assignment or outing. Editing a rule waits
   for the next trip. A legal manual style order overrides the choice.
   `default` keeps your current style. Quay and waterworks jobs skip this decision.
+- Try `!rule site reeds if stock<4` then `!rule site copper if stock<2`
+  to gather for Bindweed. Each row counts its own material in city
+  stores plus deliveries already banked by the crew this visit, before
+  spoilage and spending. Loads still on the road do not count. Two
+  gatherers can set out for the same shortfall. Use a named site for
+  stock. An unmatched plan keeps the usual route unless you set an
+  alternative such as `!else site salt`.
 - `!rule site silver if ticks>900` and `!else site iron` try Silver while
   there is time. Empty sites and trips that cannot fit before departure
   are skipped. Use a lowercase site name with hyphens, such as `bog-oak`

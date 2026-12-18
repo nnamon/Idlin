@@ -87,6 +87,23 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(34723, "held-briar", 53, /Bindweed/);
     return groups;
   }
+  if (process.argv.includes("--stock")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "LuckyLuka_");
+    for (const order of [
+      "rule site reeds if stock<4",
+      "rule site salt if stock<6",
+      "rule site flax if stock<6",
+      "rule site pears if stock<10",
+      "else site copper",
+    ])
+      trip.order(order);
+    trip.shot(2500, "reeds", 0);
+    trip.restart();
+    trip.shot(2615, "salt", 0);
+    trip.shot(3140, "pears", 0);
+    trip.shot(14495, "next", 0);
+    return groups;
+  }
   if (process.argv.includes("--starch")) {
     for (const starch of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
@@ -784,6 +801,7 @@ async function run() {
     [
       "returns",
       "bind",
+      "stock",
       "starch",
       "hoist",
       "reaper",
@@ -1034,6 +1052,7 @@ async function run() {
               prefix === "snare" ||
               prefix === "rattle" ||
               prefix === "returns" ||
+              prefix === "stock" ||
               prefix === "starch" ||
               prefix === "hoist" ||
               prefix === "bind" ||
