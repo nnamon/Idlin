@@ -558,7 +558,8 @@ three west moths per extra seat join it, up to the crew size or 56, whichever
 is smaller. Their saved contacts drive the both-banks warning. Loaded flights retain their
 saved arrival times. From tick 1930 through 2619 a citizen at home and out of delay
 adds one charge on the working stroke of a 24-tick winch cycle. At Engineering 25 the stroke gives two charges if the shield
-has fewer than eight and the reserve is empty. It earns XP once. The 20 deck
+has fewer than eight and the reserve is empty. Engineering 35 with a fitted lens
+gives two whenever at least two charges fit. It earns XP once. The 20 deck
 positions in `wardStations` use Basin coordinates. Extra winches fill the painted rails
 from the foredeck to the upper deck. The shield starts with
 room for 25 charges. `lensAvailable` checks the delivered totals at the

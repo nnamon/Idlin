@@ -448,6 +448,13 @@ for (let tick = 1; tick <= 161; tick++) {
   assert.equal(shieldStroke(expert, { ...low, charge: 8 }), 1);
   assert.equal(shieldStroke(expert, { ...low, reserve: 1 }), 1);
   assert.equal(shieldStroke(undefined, low), 1);
+  const focused = { charge: 27, capacity: 29, lens: true, reserve: 2 };
+  const veteran = { xp: { engineering: XP_TABLE[35] } };
+  assert.equal(shieldStroke({ xp: { engineering: XP_TABLE[35] - 1 } }, focused), 1);
+  assert.equal(shieldStroke(veteran, focused), 2);
+  assert.equal(shieldStroke(veteran, { ...focused, lens: false }), 1);
+  assert.equal(shieldStroke(veteran, { ...focused, charge: 28 }), 1);
+  assert.equal(shieldStroke(veteran, { ...low, capacity: 29, lens: true }), 2);
   for (const journeys of [0, 6, 12, 18, 24]) assert.deepEqual(nightwings(journeys), nightwings(0));
   for (const [journeys, wave, first] of [
     [30, 3, 2500],
@@ -476,6 +483,34 @@ for (let tick = 1; tick <= 161; tick++) {
   assert(native.orderWheel(town));
   advance(native, town, 61881);
   const save = native.packWorld(town);
+  // Visit fifteen with only the first flywheel. Give both crews the lens
+  // and its capacity. Suppress only the new stroke bonus in the control.
+  advance(native, town, 168465);
+  const field = town.expedition;
+  assert(native.fieldCommand(field, "LuckyLuka_", "gather Amber", town));
+  assert(native.fieldCommand(field, "OatmilkOtis", "gather Silver", town));
+  advance(native, town, 168464 + 1900);
+  assert(rules.ward.lensAvailable(field));
+  field.siege.lens = true;
+  const ordered = native.packWorld(town);
+  const control = native.createRuntime({
+    ...rules,
+    progression: {
+      ...rules.progression,
+      shieldStroke: (worker, siege) => shieldStroke(worker, { ...siege, lens: false }),
+    },
+  });
+  for (const api of [native, bundled, control]) {
+    const run = api.unpackWorld(ordered, names);
+    advance(api, run, 168464 + 2140);
+    const copy = api.unpackWorld(api.packWorld(run), names);
+    for (const city of [run, copy]) advance(api, city, 168464 + 2620);
+    assert.equal(api.packWorld(copy), api.packWorld(run));
+    const siege = run.expedition.siege;
+    assert.equal(siege.spent, 3);
+    assert.equal(siege.turned, api === control ? 178 : 180);
+    assert.equal(siege.spoiled, api === control ? 3 : 0);
+  }
   const ordinary = native.createRuntime({
     ...rules,
     progression: { ...rules.progression, shieldStroke: () => 1 },

@@ -400,7 +400,7 @@ export function cityHelp(
     lines.push(
       "!lens" +
         status +
-        " · +4 shield. Deliveries · " +
+        " · +4 shield. Engineering 35 doubles shield strokes. Deliveries · " +
         stock(lensCost, (name) => (field ? delivered(field, name) : 0)) +
         ".",
     );

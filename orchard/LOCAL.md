@@ -728,7 +728,9 @@ departure, up from 3. Tier IV fits a split clutch for 24 silver, 12 amber and 32
 It keeps 12 slots. With the shield empty, a heavy nightwing takes one
 stored stroke instead of two.
 At Engineering 25 a stroke gives two charges below eight shield charges
-with no reserve left. It still earns 60 XP with a flywheel. From visit six,
+with no reserve left. At Engineering 35, a fitted lens doubles shield strokes
+even above that threshold or with a reserve. Each stroke stops at capacity.
+A full shield still banks one stroke. Each earns 60 XP with a flywheel. From visit six,
 watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits
 9, 12, 15 and every third visit after that, Wave 1 rushes instead. Its hits
 land in the first six seconds of the attack. Gather Amber and Silver early

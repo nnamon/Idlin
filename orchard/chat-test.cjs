@@ -209,7 +209,10 @@ async function check(folder) {
   assert(!message(pete, "city", "!help city"));
   await flush();
   assert.equal(replies.at(-1)[0], pete);
-  assert.match(replies.at(-1)[1].hint, /Streamer orders.*!flywheel.*Tin 0\/6.*!lens ready.*Amber/s);
+  assert.match(
+    replies.at(-1)[1].hint,
+    /Streamer orders.*!flywheel.*Tin 0\/6.*!lens ready.*Engineering 35.*Amber/s,
+  );
   assert(message(pete, "gear", "!bag"));
   assert(!message(pete, "gear", "!bag"));
   assert(message(pete, "coat", "!item 1"));

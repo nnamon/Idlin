@@ -35,18 +35,17 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 
 export const strokeXP = 60;
 export const silverLevel = 30;
+export const lensLevel = 35;
 export const surgeLevel = 25;
 export const surgeThreshold = 8;
 export function shieldStroke(
   worker: Citizen | undefined,
-  siege: { charge: number; reserve?: number },
+  siege: { charge: number; reserve?: number; lens?: boolean; capacity?: number },
 ) {
-  return worker &&
-    !siege.reserve &&
-    siege.charge < surgeThreshold &&
-    engineeringLevel(worker) >= surgeLevel
-    ? 2
-    : 1;
+  if (!worker) return 1;
+  const level = engineeringLevel(worker);
+  if (siege.lens && level >= lensLevel && siege.charge + 2 <= (siege.capacity ?? 0)) return 2;
+  return !siege.reserve && siege.charge < surgeThreshold && level >= surgeLevel ? 2 : 1;
 }
 
 export function settleBasin(
@@ -189,7 +188,9 @@ export function ledger(member: Citizen) {
     if (trade === "engineering" && level >= 10)
       effect +=
         " · Shield ×2 below " + surgeThreshold + (level < surgeLevel ? " at " + surgeLevel : "");
-    if (trade === "engineering" && level >= silverLevel)
+    if (trade === "engineering" && level >= lensLevel)
+      effect = "+" + bonus + " s lift · Shield ×2 <" + surgeThreshold + " or lens";
+    else if (trade === "engineering" && level >= silverLevel)
       effect = "+" + bonus + " s lift · Shield ×2 <" + surgeThreshold + " · !help temper";
     if (trade === "hauling" && level >= 10)
       effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;

@@ -227,6 +227,21 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(97300 + 2620, "opening-end", 0);
     return groups;
   }
+  if (process.argv.includes("--lens")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "tinytoaster");
+    trip.advance(14489);
+    trip.flywheel();
+    trip.advance(168465);
+    trip.order("gather Amber", "LuckyLuka_");
+    trip.order("gather Silver", "OatmilkOtis");
+    trip.advance(168464 + 1900);
+    trip.lens();
+    trip.restart();
+    trip.shot(168464 + 2140, "lens-rush", 0);
+    trip.shot(168464 + 2620, "lens-end", 0);
+    trip.shot(168464 + 2651, "lens-skills", "skills", /Shield ×2 <8 or lens/);
+    return groups;
+  }
   if (process.argv.includes("--rush")) {
     const trip = run(require("./crew.cjs").readCrew().names, "SirNapsAlot");
     trip.advance(14488);
@@ -741,6 +756,7 @@ async function run() {
       "drill",
       "dredger",
       "pack",
+      "lens",
       "rush",
       "opening",
       "flank",
@@ -988,6 +1004,7 @@ async function run() {
               prefix === "silver" ||
               prefix === "reforge" ||
               prefix === "dash" ||
+              prefix === "lens" ||
               prefix === "opening" ||
               prefix === "reaper" ||
               prefix === "drill" ||
