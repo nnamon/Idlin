@@ -207,45 +207,38 @@ function drawSiege(world, clock) {
   pen.restore();
 }
 
-const irisLeaves = new Map();
-function irisLeaf(side, outer, lit) {
-  const key = side * (1 + Number(outer) + 2 * Number(lit));
-  if (irisLeaves.has(key)) return irisLeaves.get(key);
-  const plate = new OffscreenCanvas(112, 240);
-  const ink = plate.getContext("2d");
-  ink.translate(56, 220);
-  ink.scale(4, 4);
-  const { path, rod, disc, wash } = ironwork(ink);
-  const tip = outer ? -49 : -41;
-  const shape = `M0 1C${side * 6} -10 ${-side * 12} -23 ${side * 3} ${tip}Q${side * 2} ${tip + 8} ${side * 6} -28C${side * 10} -14 ${side * 2} -11 0 1Z`;
-  path(shape, "#211c29", 1.55);
-  path(shape, wash(-6, -20, 7, -19, "#283841", "#718784", "#ada991", "#495e5a", "#404044"));
-  scumble(ink, shape, -11, tip, 22, 52, 1.35);
-  const vein = `M0 0Q${side * 3} -12 0 -21T${side * 3} ${tip + 2}`;
-  path(vein, "#483637", 2.5);
-  path(vein, lit ? "#ffe4a1" : "#b88a51", 1.1);
-  for (const level of [-17, -22, -27, -32]) {
-    rod(0, level, side * 4, level - 4, 0.85, "#50463e");
-    rod(0, level + 1, side * 3.6, level - 2.7, 0.5, "#eee4c4");
-  }
-  disc(0, -13, 2.9, 4.9, "#33232a");
-  disc(0, -13, 2.1, 3.9, lit ? "#ffda82" : "#8a4428");
-  disc(-0.7, -14, 0.8, 1.5, lit ? "#fffce0" : "#ecad66");
-  const image = plate.transferToImageBitmap();
-  irisLeaves.set(key, image);
-  return image;
+function wardPart(key, paint) {
+  const tile = casting("ward " + key, (ink, dab, noise) => paint(ink, dab, rake(ink, noise)));
+  pen.drawImage(tile, -64, -64, 128, 128);
 }
+
+function irisLeaf(outer, lit) {
+  wardPart(`leaf ${outer} ${lit}`, (ink, dab, pull) => {
+    const tip = outer ? -49 : -41;
+    dab(`M0 1C6 -10 -12 -23 3 ${tip}L6 -29Q10 -18 0 1Z`, "#394344");
+    pull(-1, -10, -3, -27, 4, "#506868");
+    pull(-3, -24, 3, tip, 3, "#95a594");
+    pull(3, tip + 4, 5, -20, 4, "#776955");
+    pull(-2, -26, 2, tip + 2, 1.5, "#e3d5ab");
+    pull(1, -5, 5, -26, 3, "#99613a");
+    for (const y of [-18, -23, -28, -33]) {
+      pull(0, y, 5, y - 4, 2, "#594236");
+      pull(0, y + 1, 4, y - 2, 1, "#d2b984");
+    }
+    const gold = lit ? "#ffecad" : "#b67b45";
+    pull(0, -16, 2, tip + 2, 1.6, gold);
+    dab("M-3 -12L0 -19L3 -14L1 -8Z", lit ? "#ffba51" : "#803e26");
+    pull(-1, -11, 0, -17, 2, lit ? "#fffce0" : "#db9955");
+  });
+}
+
 function amberLens(siege, clock) {
-  const { path, rod, disc, wash } = ironwork(pen);
   const age = clock - wardStart;
-  const lift = smoothUnit(age / 21);
-  const level = 52 - lift * 82;
-  const dark = "#261e25";
+  const level = 52 - smoothUnit(age / 21) * 82;
   pen.save();
   pen.translate(687, 336);
   pen.scale(0.83, 0.83);
-  path("M-31 4L-22 -2L-15 -4H15L22 -2L31 4Z", dark);
-  rod(-22, -2, 22, -2, 1.3, "#a98859");
+  strut(pen, -30, 1, 30, 1, 7, "oak");
   if (!siege.spent) {
     pen.restore();
     return;
@@ -254,16 +247,11 @@ function amberLens(siege, clock) {
   pen.beginPath();
   pen.rect(-65, -100, 130, 100);
   pen.clip();
-  const brass = wash(-6, 0, 5, 0, "#4a2b25", "#d5ad6e", "#805338", "#29232b");
   for (const side of [-1, 1]) {
-    const buttress = `M${side * 19} 0Q${side * 8} -2 ${side * 6} ${level + 2}`;
-    path(buttress, dark, 3.4);
-    path(buttress, "#8b6643", 1.7);
-    path(`M${side * 17} -1Q${side * 7} -3 ${side * 5} ${level + 2}`, "#dfc18a", 0.6);
-    rod(0, level + 6, side * 10, -2, 1.2, "#433e32");
-    disc(side * 17, 0, 2.4, 2, dark);
+    strut(pen, side * 18, 0, side * 4, level + 3, 4);
+    bearing(pen, side * 18, 0, 3);
   }
-  path(`M-2 0V${level}H2V0Z`, brass);
+  strut(pen, 0, 1, 0, level, 6);
   pen.translate(0, level);
   for (const [slot, side] of [-1, 1, -1, 1].entries()) {
     const outer = slot < 2;
@@ -274,138 +262,110 @@ function amberLens(siege, clock) {
       (outer ? 1.23 : 0.56) * open + 0.068 * Math.sin(settle * 0.65) * Math.exp(-settle * 0.22);
     pen.save();
     pen.rotate(side * (0.06 + tilt));
-    pen.drawImage(irisLeaf(side, outer, siege.charge > wardCapacity + slot), -14, -55, 28, 60);
+    pen.scale(side, 1);
+    irisLeaf(outer, siege.charge > wardCapacity + slot);
     pen.restore();
   }
-  const lantern = "M-8 -8Q-6 -15 0 -18Q6 -15 8 -8L6 7L0 13L-6 7Z";
-  path(lantern, dark, 3.2);
-  path(lantern, brass);
-  path(
-    "M-6 -8L0 -13L6 -8L4 5L0 9L-4 5Z",
-    wash(-5, -8, 3, 7, "#6a3124", "#b96929", "#e1a457", "#813e23"),
-  );
+  wardPart("lantern", (_ink, dab, pull) => {
+    dab("M-9 -8L-5 -15L0 -19L8 -10L7 6L0 13L-7 6Z", "#714531");
+    pull(-8, -8, -1, -18, 3, "#c38d52");
+    pull(-5, -10, 4, -12, 3, "#dcaa6a");
+    pull(-2, -10, 1, 9, 9, "#c76f2f");
+    pull(-3, -8, -2, 5, 4, "#eab964");
+    pull(4, -9, 4, 7, 2, "#884028");
+    pull(-5, 6, 0, 11, 2, "#e6bf7c");
+  });
   if (siege.charge > wardCapacity) {
     const halo = pen.createRadialGradient(0, 0, 2, 0, 0, 21);
     halo.addColorStop(0, "#fff9c6e6");
     halo.addColorStop(0.36, "#ffb13e63");
     halo.addColorStop(1, "#f1952800");
-    disc(0, 0, 21, 21, halo);
+    pen.fillStyle = halo;
+    pen.fillRect(-21, -21, 42, 42);
   }
-  path("M-8 -8H8M-7 6H7M-3 -8L-2 6M3 -8L2 6", dark, 1.2);
-  path("M-8 -9H7M-6 5H6M-5 -12L0 -17", "#d2b789", 0.9);
-  disc(0, -18, 1.7, 2.4, "#c8985f");
+  for (const y of [-8, 6]) strut(pen, -9, y, 9, y, 2.6);
+  for (const side of [-1, 1]) strut(pen, side * 3, -8, side * 2, 6, 1.6);
+  bearing(pen, 0, -18, 2.4);
   pen.restore();
-  rod(-20, 0, 20, 0, 2.1, dark);
-  rod(-19, -1, 19, -1, 0.7, "#ac7e4c");
+  strut(pen, -21, 0, 21, 0, 3);
   pen.restore();
 }
 
 function quartzWheel(siege, clock, fraction) {
-  const { rod, path, disc, wash } = ironwork(pen);
   const lift = siege.fitted == null ? 1 : smoothUnit((clock - siege.fitted) / 19);
   const flash = 1 - smoothUnit((clock - (siege.released ?? -100)) / 6);
-  const shade = "#191e25";
   pen.save();
   pen.translate(623, 410);
   pen.scale(0.78, 0.78);
-  path("M-29 1L7 32H22L52 1Z", shade, 3.7);
-  path("M-25 2L8 30H21L35 3M-8 2L13 29L19 2M-15 12H26", "#876047", 2);
-  path("M-21 4L5 26M-11 11L21 11M19 4L14 27", "#c19560", 0.8);
-  rod(8, 5, 54, 1, 5, shade);
-  rod(8, 4, 54, 0, 2, "#a98153");
-  disc(8, 5, 6, 6, shade);
-  disc(8, 5, 4, 4, "#886039");
-  disc(7, 4, 1.8, 1.8, "#dbb579");
-  const oak = wash(-21, -20, 19, 4, "#281f23", "#986548", "#604033", "#321f21");
-  path("M-31 1L-24 -7H19L28 -2L28 3H-31Z", shade);
-  path("M-28 0L-22 -6H20L26 -2Z", oak);
-  rod(-24, -5, 20, -5, 1, "#be9265");
+  strut(pen, -27, 0, 12, 31, 8, "oak");
+  strut(pen, 14, 31, 49, 0, 8, "oak");
+  strut(pen, 12, 30, 7, 0, 6);
+  strut(pen, 8, 5, 54, 1, 6);
+  bearing(pen, 8, 5, 6);
+  strut(pen, -31, -2, 28, -2, 9, "oak");
   pen.beginPath();
   pen.rect(-40, -82, 80, 79);
   pen.clip();
   pen.translate(0, 28 - 65 * lift);
-  const tin = wash(-18, -24, 14, 21, "#ddd8b4", "#6b8580", "#27383f", "#907c61", "#392f2a");
-  for (const side of [-1, 1]) {
-    rod(0, 0, side * 20, 38, 8, shade);
-    rod(0, 0, side * 20, 38, 5, oak);
-    rod(-2, 0, side * 20 - 2, 38, 0.9, "#bb8858");
-  }
-  const rim = "M-23 0A23 23 0 1 0 23 0A23 23 0 1 0 -23 0";
-  pen.save();
-  pen.translate(3, 1);
-  path(rim, shade, 7);
-  path(rim, "#71503a", 3);
-  pen.restore();
-  path(rim, shade, 6);
-  path(rim, tin, 3.6);
-  path("M-21 4Q-23 -11 -9 -18M17 12Q11 21 2 21", "#ba9765", 0.8);
-  pen.save();
-  pen.rotate((((siege.angle ?? 0) + (siege.speed ?? 0) * fraction) * Math.PI) / 500);
-  for (let i = 0; i < 6; i++) {
-    path("M-2 -4Q1 -12 -3 -20M-1 -13L6 -20", shade, 4.5);
-    path("M-2 -4Q1 -12 -3 -20M-1 -13L6 -20", i === 3 ? "#866853" : "#946039", 2.4);
-    path("M-3 -5Q0 -12 -4 -20M-2 -14L4 -20", "#d6ae74", 0.76);
-    rod(5, -23, 6, -21, 1, shade);
-    rod(-8, -22, -5, -23, 0.8, "#af9066");
-    disc(0, -23, 1.2, 1.2, "#261e1d");
-    disc(-0.3, -23.5, 0.65, 0.65, "#c6ae86");
-    pen.rotate(Math.PI / 3);
-  }
-  pen.restore();
-  disc(0, 0, 8, 8, shade);
-  disc(0, 0, 6.5, 6.5, tin);
-  disc(0, 0, 4.4, 4.4, "#44332b");
-  disc(-1, -1, 2.5, 2.5, flash ? "#fff6ce" : "#b7884d");
-  path("M-27 -6Q-21 -35 3 -29Q21 -26 26 -9", shade, 7);
-  path("M-27 -7Q-21 -36 3 -30Q21 -27 26 -10", tin, 4);
-  if (town.flywheel === 5) {
-    const live = siege.charge >= orchardRules.ward.windingThreshold;
-    const copper = wash(-6, -21, 6, -12, "#452b24", "#b7633b", "#e6a268", "#8c442a", "#402426");
-    for (const side of [-1, 1]) {
-      pen.save();
-      pen.scale(side, 1);
-      pen.rotate(0.48);
-      path("M-8 -25L9 -24L7 -16L-7 -15Z", shade);
-      path("M-7 -24L8 -23L6 -17L-6 -16Z", copper);
-      for (let i = -5; i <= 6; i += 2) {
-        rod(i, -23, i - 1, -17, 1, "#633627");
-        rod(i + 0.7, -23, i + 0.2, -20, 0.9, live ? "#ffe2a5" : "#d79261");
-      }
-      path("M6 -16Q11 -12 10 -7", shade, 3);
-      path("M6 -17Q11 -12 10 -7", live ? "#f5bb69" : "#aa673b", 1.5);
-      pen.restore();
-    }
-  }
-  if (town.flywheel >= 4) {
-    // A pair of brass jaws around the hub, inside the twelve quartz lights.
-    for (const side of [-1, 1]) {
-      pen.save();
-      pen.scale(side, 1);
-      pen.translate(-2 * flash, 0);
-      path("M5 -14Q21 -6 14 9L6 15L5 10Q14 0 5 -9Z", shade);
-      path("M7 -11Q18 -4 13 8L7 12L7 10Q15 0 7 -9Z", oak);
-      path("M7 -11Q15 -7 15 1L12 -3L7 -9Z", flash ? "#fff6ce" : "#ebbc75");
-      disc(12, 4, 1.7, 1.7, tin);
-      pen.restore();
-    }
-  }
+  const crank = (((siege.angle ?? 0) + (siege.speed ?? 0) * fraction) * Math.PI) / 500;
+  for (const side of [-1, 1]) strut(pen, 0, 0, side * 20, 38, 8, "oak");
+  bearing(pen, 0, 0, 26, crank, 6);
   const slots = wheelSlots(town);
-  if (slots > 6) {
-    const arch = slots === 9 ? "M-19 -34Q0 -44 19 -34" : "M-35 -17A39 39 0 0 1 35 -17";
-    path(arch, shade, 6);
-    path(arch, tin, 3);
+  wardPart("sockets " + slots, (ink, _dab, pull) => {
+    for (const radius of slots > 6 ? [30, 39] : [30]) {
+      const span = radius === 39 && slots === 9 ? 0.53 : 1.22;
+      for (let i = 0; i < 18; i++) {
+        ink.save();
+        ink.rotate(span * (i / 8.5 - 1));
+        const w = (radius * span) / 10;
+        pull(-w, -radius, w, -radius + 0.5, 6, "#463a35");
+        pull(-w, -radius - 1, w, -radius, 3, i % 3 ? "#657770" : "#917357");
+        pull(-w, -radius - 2, w / 2, -radius - 2, 1, "#d4b788");
+        ink.restore();
+      }
+    }
+  });
+  for (const side of [-1, 1]) {
+    pen.save();
+    pen.scale(side, 1);
+    if (town.flywheel === 5) {
+      const live = siege.charge >= orchardRules.ward.windingThreshold;
+      pen.save();
+      pen.rotate(0.48);
+      wardPart("coil " + live, (_ink, dab, pull) => {
+        dab("M-9 -25L9 -24L7 -16L-7 -15Z", "#773e29");
+        for (let i = -6; i <= 6; i += 2) {
+          pull(i, -24, i - 1, -16, 1.7, "#b7643c");
+          pull(i, -24, i - 0.4, -20, 1.3, live ? "#ffe4a1" : "#dc9961");
+        }
+        pull(6, -17, 10, -8, 2.4, live ? "#f7c16b" : "#ae6541");
+      });
+      pen.restore();
+    }
+    if (town.flywheel >= 4) {
+      pen.translate(-2 * flash, 0);
+      wardPart("jaw " + Boolean(flash), (_ink, dab, pull) => {
+        dab("M5 -14Q21 -6 14 9L6 15L5 10Q14 0 5 -9Z", "#634133");
+        pull(6, -12, 14, -4, 4, flash ? "#fff6ce" : "#d7a459");
+        pull(14, -6, 13, 7, 4, "#98613d");
+        pull(14, 6, 6, 13, 3, "#b38954");
+      });
+      bearing(pen, 12, 4, 2);
+    }
+    pen.restore();
   }
   for (let i = 0; i < slots; i++) {
     const angle = (i < 6 ? i - 2.5 : i - 6 - (slots - 7) / 2) * 0.423;
     pen.save();
     pen.rotate(angle);
     if (i >= 6) pen.translate(0, -9);
-    path("M-4 -30L0 -35L4 -30L2 -26H-2Z", shade);
-    path("M-3 -30L0 -34L3 -30L1 -27H-2Z", i < siege.reserve ? "#8cd7ce" : "#45605f");
-    path("M-3 -30L0 -34L-1 -29Z", i < siege.reserve ? "#fffbdb" : "#829990");
+    const lit = i < siege.reserve;
+    wardPart("crystal " + lit, (_ink, dab, pull) => {
+      dab("M-4 -30L0 -35L4 -30L2 -26H-2Z", lit ? "#78c8be" : "#435755");
+      pull(-3, -29, 0, -34, 2.5, lit ? "#fffbdb" : "#849a93");
+    });
     pen.restore();
   }
-  const crank = (((siege.angle ?? 0) + (siege.speed ?? 0) * fraction) * Math.PI) / 500;
   const pinX = 6 * Math.cos(crank),
     pinY = 6 * Math.sin(crank);
   const slider = pinY + Math.sqrt(27 ** 2 - (8 - pinX) ** 2);
@@ -418,7 +378,8 @@ function quartzWheel(siege, clock, fraction) {
     const glow = pen.createRadialGradient(0, 0, 1, 0, 0, 25);
     glow.addColorStop(0, "#ffefc9ce");
     glow.addColorStop(1, "#7cf4d900");
-    disc(0, 0, 25, 25, glow);
+    pen.fillStyle = glow;
+    pen.fillRect(-25, -25, 50, 50);
   }
   pen.restore();
 }
