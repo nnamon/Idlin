@@ -1129,7 +1129,7 @@ in the same directory. The latter three follow one reaper hunt.
 ### Seed wheel
 
 The first seed wheel delivered from the Sun Steps sets `town.seedWheel`
-to `stored`. `pressFruit` installs it when a grower reaches the press at
+to `stored`. `pressFruit` in `press.ts` installs it when a grower reaches the press at
 shift tick 66. If neither berth has a grower it stays in storage. The
 first oil batch pays two flasks at shift tick 119 and sets `town.extraOil`.
 `bookGarden` clears that flag at the next departure. Resin still yields

@@ -17,6 +17,7 @@ export * as loot from "./loot.ts";
 export * as make from "./make.ts";
 export * as occupations from "./occupations.ts";
 export * as population from "./population.ts";
+export * as press from "./press.ts";
 export * as programs from "./programs.ts";
 export * as progression from "./progression.ts";
 export * as quay from "./quay.ts";
