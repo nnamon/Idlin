@@ -87,6 +87,22 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(34723, "held-briar", 53, /Bindweed/);
     return groups;
   }
+  if (process.argv.includes("--winding")) {
+    for (const fit of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "pixel_pete");
+      trip.order("rule site copper if stock<28");
+      for (const tick of [14489, 26223, 37974, 49964, 61882]) {
+        trip.advance(tick);
+        if (fit || tick < 61882) trip.flywheel();
+      }
+      trip.restart();
+      trip.advance(99419);
+      trip.restart();
+      trip.shot(99435, fit ? "winding-live" : "winding-base", 0);
+      trip.shot(99480, fit ? "winding-end" : "winding-control", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--stock")) {
     const trip = run(require("./crew.cjs").readCrew().names, "LuckyLuka_");
     for (const order of [
@@ -613,7 +629,7 @@ async function inspect({ who, item, stage }) {
   draw();
   if (field) {
     const u = visible.find((u) => u.member === selected);
-    field.focus = [u.left, u.base - 22];
+    field.focus = stage.startsWith("winding-") ? [646, 352] : [u.left, u.base - 22];
     field.zoom = 4;
     draw();
   }
@@ -680,6 +696,20 @@ async function inspect({ who, item, stage }) {
     forge.open = true;
     if (forge.querySelector("button")) throw Error("Public reforge control");
     await paint();
+  }
+  if (stage.startsWith("winding-")) {
+    const expected = {
+      "winding-live": 19,
+      "winding-base": 16,
+      "winding-end": 2,
+      "winding-control": 5,
+    }[stage];
+    const shown =
+      stage === "winding-live" || stage === "winding-base"
+        ? get("shield-status").textContent.includes(expected + "/25")
+        : get("cost").textContent.includes(expected + " spoiled");
+    if (!shown)
+      throw Error(stage + " " + get("shield-status").textContent + " " + get("cost").textContent);
   }
   if (stage.startsWith("drake-") && selected.stagger !== (stage === "drake-fire" ? 5 : 6))
     throw Error("Wrong stagger " + selected.stagger);
@@ -801,6 +831,7 @@ async function run() {
     [
       "returns",
       "bind",
+      "winding",
       "stock",
       "starch",
       "hoist",
@@ -1052,6 +1083,7 @@ async function run() {
               prefix === "snare" ||
               prefix === "rattle" ||
               prefix === "returns" ||
+              prefix === "winding" ||
               prefix === "stock" ||
               prefix === "starch" ||
               prefix === "hoist" ||

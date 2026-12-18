@@ -128,7 +128,7 @@ function fieldCounters(world, carried) {
     facts.push([
       "fitting",
       reserve + "/" + wheelSlots(town),
-      town.flywheel === 4 ? "Split clutch" : "Reserve",
+      town.flywheel === 5 ? "Copper winding" : town.flywheel === 4 ? "Split clutch" : "Reserve",
     ]);
   if (spoiled) facts.push([null, spoiled + " spoiled"]);
   if (spent) facts.push([null, spent + " spent"]);
@@ -187,7 +187,11 @@ function fieldControls(world) {
           ? "Q Cancel"
           : "Q " +
             name +
-            (tier === 4 ? " · 1 stroke per heavy" : "") +
+            (tier === 5
+              ? " · " + orchardRules.ward.windingEffect
+              : tier === 4
+                ? " · 1 stroke per heavy"
+                : "") +
             "  " +
             Object.entries(cost)
               .map(([key, n]) => n + " " + (key === "Bog oak" ? "oak" : key.toLowerCase()))

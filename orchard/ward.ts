@@ -303,7 +303,7 @@ export function aisle(x: number, y: number, upper: boolean): [number, number][] 
 
 // The first wheel was saved as a flag. Keep existing checkpoints byte-identical.
 type City = {
-  flywheel?: boolean | 2 | 3 | 4;
+  flywheel?: boolean | 2 | 3 | 4 | 5;
   stores?: Record<string, number>;
   expedition?: { tick: number; siege: { ordered?: boolean; fitted?: number; reserve?: number } };
 };
@@ -311,11 +311,14 @@ export const wardStart = 1930;
 export function wheelSlots(city: City) {
   return city.flywheel ? 3 + 3 * Math.min(3, Number(city.flywheel)) : 0;
 }
+export const windingThreshold = 12;
+export const windingEffect = "1 per heavy at " + windingThreshold + "+ shield";
 const wheels = [
   { name: "Flywheel", tier: true, cost: { Tin: 6, Quartz: 5, "Bog oak": 4 } },
   { name: "Flywheel II", tier: 2, cost: { Tin: 12, Quartz: 10, "Bog oak": 8 } },
   { name: "Flywheel III", tier: 3, cost: { Tin: 6, Quartz: 18, "Bog oak": 12 } },
   { name: "Flywheel IV", tier: 4, cost: { Silver: 24, Amber: 12, "Bog oak": 32 } },
+  { name: "Flywheel V", tier: 5, cost: { Copper: 28, Quartz: 10, Hemp: 32 } },
 ] as const;
 export function nextWheel(city: City) {
   return wheels[Number(city.flywheel || 0)];
@@ -372,10 +375,14 @@ export function cityHelp(
       .join(", ");
   const lines = [timing];
   if (order !== "!lens") {
-    if (!wheel) lines.push("Flywheel IV fitted · split clutch, 12 slots.");
+    if (!wheel) lines.push("Flywheel V fitted · split clutch, " + windingEffect + ".");
     else {
       const effect =
-        wheel.tier === 4 ? "1 stroke per heavy" : wheelSlots({ flywheel: wheel.tier }) + " slots";
+        wheel.tier === 5
+          ? windingEffect
+          : wheel.tier === 4
+            ? "1 stroke per heavy"
+            : wheelSlots({ flywheel: wheel.tier }) + " slots";
       const status = field?.siege.ordered ? " queued" : wheelAvailable(city) ? " ready" : "";
       lines.push(
         "!flywheel" +
@@ -481,18 +488,19 @@ export function impact(
   moth: { size: number; turned?: boolean },
   tick: number,
   stock: number,
-  split: boolean,
+  tier: City["flywheel"],
 ) {
-  const missing = moth.size - siege.charge;
+  const cost = tier === 5 && moth.size === 2 && siege.charge >= windingThreshold ? 1 : moth.size;
+  const missing = cost - siege.charge;
   // The split clutch turns a heavy moth with one stored stroke at an empty shield.
-  const draw = split && missing === 2 ? 1 : missing;
+  const draw = (tier === 4 || tier === 5) && missing === 2 ? 1 : missing;
   if (draw > 0 && siege.reserve && siege.reserve >= draw) {
     siege.reserve -= draw;
     siege.charge += missing;
     siege.released = tick;
   }
-  moth.turned = siege.charge >= moth.size;
-  siege.charge = Math.max(0, siege.charge - moth.size);
+  moth.turned = siege.charge >= cost;
+  siege.charge = Math.max(0, siege.charge - cost);
   if (moth.turned) siege.turned++;
   else {
     siege.breaches++;

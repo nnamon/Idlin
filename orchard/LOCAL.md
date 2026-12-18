@@ -749,6 +749,10 @@ XP. Each unit banked on that visit earns its carrier 80 Hauling XP on
 departure, up from 3. Tier IV fits a split clutch for 24 silver, 12 amber and 32 bog oak.
 It keeps 12 slots. With the shield empty, a heavy nightwing takes one
 stored stroke instead of two.
+Tier V winds copper around the hub for 28 Copper, 10 Quartz and 32 Hemp.
+Use `!rule site copper if stock<28` to gather the copper on an earlier visit.
+With at least 12 shield charges, a heavy nightwing takes one charge
+instead of two. Below 12 the usual cost returns. The split clutch stays fitted.
 At Engineering 25 a stroke gives two charges below eight shield charges
 with no reserve left. At Engineering 35, a fitted lens doubles shield strokes
 even above that threshold or with a reserve. Each stroke stops at capacity.

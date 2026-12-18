@@ -652,7 +652,8 @@ haul and the lens budget alone. A full shield diverts each working stroke
 to the reserve until all 6, 9 or 12 sockets are lit. At contact the clutch pays
 only the shortfall needed to turn a moth. A weak reserve is retained
 if the combined charge cannot stop it. The split clutch at tier IV turns a heavy moth with one
-stored stroke even at zero charge. Installation persists on the town.
+stored stroke even at zero charge. Tier V adds copper windings. At 12 or more
+charges a heavy hit takes one shield charge. Installation persists on the town.
 Speed, angle and stored strokes belong to the expedition. The painted
 crank pin follows the shaft and the sliding end keeps the rod 27 units long.
 

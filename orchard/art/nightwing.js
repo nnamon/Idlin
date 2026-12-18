@@ -358,7 +358,25 @@ function quartzWheel(siege, clock, fraction) {
   disc(-1, -1, 2.5, 2.5, flash ? "#fff6ce" : "#b7884d");
   path("M-27 -6Q-21 -35 3 -29Q21 -26 26 -9", shade, 7);
   path("M-27 -7Q-21 -36 3 -30Q21 -27 26 -10", tin, 4);
-  if (town.flywheel === 4) {
+  if (town.flywheel === 5) {
+    const live = siege.charge >= orchardRules.ward.windingThreshold;
+    const copper = wash(-6, -21, 6, -12, "#452b24", "#b7633b", "#e6a268", "#8c442a", "#402426");
+    for (const side of [-1, 1]) {
+      pen.save();
+      pen.scale(side, 1);
+      pen.rotate(0.48);
+      path("M-8 -25L9 -24L7 -16L-7 -15Z", shade);
+      path("M-7 -24L8 -23L6 -17L-6 -16Z", copper);
+      for (let i = -5; i <= 6; i += 2) {
+        rod(i, -23, i - 1, -17, 1, "#633627");
+        rod(i + 0.7, -23, i + 0.2, -20, 0.9, live ? "#ffe2a5" : "#d79261");
+      }
+      path("M6 -16Q11 -12 10 -7", shade, 3);
+      path("M6 -17Q11 -12 10 -7", live ? "#f5bb69" : "#aa673b", 1.5);
+      pen.restore();
+    }
+  }
+  if (town.flywheel >= 4) {
     // A pair of brass jaws around the hub, inside the twelve quartz lights.
     for (const side of [-1, 1]) {
       pen.save();

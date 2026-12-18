@@ -130,6 +130,6 @@ function stepSiege(world, town) {
   }
   for (const moth of siege.flight) {
     if (moth.contact !== tick) continue;
-    orchardRules.ward.impact(siege, moth, tick, wardStock(world), town?.flywheel === 4);
+    orchardRules.ward.impact(siege, moth, tick, wardStock(world), town?.flywheel);
   }
 }

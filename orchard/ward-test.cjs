@@ -422,18 +422,22 @@ for (let tick = 1; tick <= 161; tick++) {
   const { XP_TABLE } = require("../packages/sim/src/skills.ts");
   const rules = require("./rules.ts");
   const { nightwings, rushWave, impact } = rules.ward;
-  for (const split of [false, true]) {
+  for (const tier of [undefined, true, 2, 3, 4, 5]) {
+    const split = tier >= 4;
     for (const size of [1, 2]) {
-      for (const charge of [0, 1, 2]) {
+      for (const charge of [0, 1, 2, 11, 12, 13]) {
         for (const reserve of [0, 1, 2]) {
           const shield = { charge, reserve, turned: 0, breaches: 0, spoiled: 0 };
           const moth = { size };
-          impact(shield, moth, 2120, 10, split);
+          impact(shield, moth, 2120, 10, tier);
           const cost = charge >= size ? 0 : split ? 1 : size - charge;
           const turned = cost <= reserve;
           assert.equal(moth.turned, turned);
           assert.equal(shield.reserve, turned ? reserve - cost : reserve);
-          assert.equal(shield.charge, Math.max(0, charge - size));
+          assert.equal(
+            shield.charge,
+            Math.max(0, charge - (tier === 5 && charge >= 12 ? 1 : size)),
+          );
           assert.equal(shield.spoiled, turned ? 0 : size);
           assert.equal(shield.released, turned && cost ? 2120 : undefined);
         }
@@ -477,6 +481,64 @@ for (let tick = 1; tick <= 161; tick++) {
   const advance = (api, town, to) => {
     while (town.tick < to) api.stepVoyage(town);
   };
+  const winding = native.valley(names, true);
+  winding.voyage = true;
+  assert(
+    native.programs.edit(
+      winding.crew.find((m) => m.name === "pixel_pete"),
+      "rule site copper if stock<28",
+    ),
+  );
+  for (const tick of [14489, 26223, 37974, 49964]) {
+    advance(native, winding, tick);
+    assert(native.orderWheel(winding));
+  }
+  advance(native, winding, 61881 + 1929);
+  const fourth = native.packWorld(winding);
+  for (const api of [native, bundled]) {
+    const run = api.unpackWorld(fourth, names);
+    const prior = { ...run.stores };
+    assert.equal(run.flywheel, 4);
+    assert.match(api.cityHelp(run), /Flywheel V.*12.*Copper.*Quartz.*Hemp/);
+    assert(api.orderWheel(run));
+    assert(api.orderWheel(run));
+    assert.deepEqual(run.stores, prior);
+    assert(!run.expedition.siege.ordered);
+    assert(api.orderWheel(run));
+    const pending = api.packWorld(run);
+    for (const [name, cost] of Object.entries({ Copper: 28, Quartz: 10, Hemp: 32 })) {
+      const short = api.unpackWorld(pending, names);
+      short.stores[name] = cost - 1;
+      const stock = { ...short.stores };
+      assert.throws(() => api.unpackWorld(api.packWorld(short), names), /Incompatible expedition/);
+      api.stepVoyage(short);
+      assert.deepEqual(short.stores, stock);
+      assert.equal(short.flywheel, 4);
+    }
+    const fitted = api.unpackWorld(pending, names);
+    api.stepVoyage(fitted);
+    assert.equal(fitted.flywheel, 5);
+    assert.deepEqual(fitted.stores, {
+      ...prior,
+      Copper: prior.Copper - 28,
+      Quartz: prior.Quartz - 10,
+      Hemp: prior.Hemp - 32,
+    });
+    assert.match(api.cityHelp(fitted), /Flywheel V fitted/);
+    const frame = api.packWorld(fitted, true);
+    assert.equal(api.packWorld(api.unpackWorld(frame, names, [], true), true), frame);
+    for (const t of [fitted, api.unpackWorld(fourth, names)]) {
+      advance(api, t, 97301);
+      if (t.flywheel === 5) assert(!api.orderWheel(t));
+      advance(api, t, 99435);
+      const fifth = t.flywheel === 5;
+      assert.equal(t.expedition.siege.charge, fifth ? 19 : 16);
+      const copy = api.unpackWorld(api.packWorld(t), names);
+      for (const city of [t, copy]) advance(api, city, 99920);
+      assert.equal(api.packWorld(t), api.packWorld(copy));
+      assert.equal(t.expedition.siege.spoiled, fifth ? 2 : 5);
+    }
+  }
   const town = native.valley(names, true);
   town.voyage = true;
   advance(native, town, 14488);
