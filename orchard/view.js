@@ -1342,7 +1342,12 @@ function deckPosition(left, base, member) {
       );
       if (start < 0 || top < 0 || Math.abs(start - top) !== 1) continue;
       const sign = transfer && town.phase === "unloading" ? -1 : 1;
-      lane = Math.sign(top - start) * sign * 6;
+      if (
+        sign !== -1 ||
+        flight.x !== 827 ||
+        !orchardRules.deck.descentFile(transfer, town.crew.length)
+      )
+        lane = Math.sign(top - start) * sign * 6;
       if (!on) {
         const outside = Math.min(
           distance([left, base], path.points[start]),
@@ -2568,6 +2573,14 @@ function draw() {
       town.phase !== "travel"
     )
       base -= 100 * smoothUnit((travel / member.road.length - 0.3) / 0.7);
+    if (member.transfer && town.phase === "unloading") {
+      const { previous, at } = member.transfer;
+      left += orchardRules.deck.descentShift(
+        member.transfer,
+        previous + (at - previous) * fraction,
+        town.crew.length,
+      );
+    }
     const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
     visible.push({ member, left, base, size, travel, guard, stair });

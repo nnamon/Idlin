@@ -7,19 +7,19 @@ function samples(run, r) {
     Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")),
     "Demo10",
   );
-  crowd.advance(5523);
+  crowd.advance(5449);
   crowd.order("bow");
-  crowd.shot(5818, "release", []);
+  crowd.shot(5744, "release", []);
   crowd.restart();
-  crowd.shot(5821, "impact", ["−3"]);
-  crowd.shot(5821, "peer", [], null, "Demo07");
-  crowd.shot(5821, "none", [], null, null);
-  crowd.shot(5838, "finish", ["Kill −3"], null, "Demo13");
+  crowd.shot(5747, "impact", ["−3"]);
+  crowd.shot(5747, "peer", [], null, "Demo07");
+  crowd.shot(5747, "none", [], null, null);
+  crowd.shot(5764, "finish", ["Kill −3"], null, "Demo13");
   const same = run(crowd.group.names, "Demo02");
-  same.shot(7459, "together", ["−6"]);
-  same.shot(7459, "last", ["Kill −2"], null, "Demo46");
+  same.shot(7295, "together", ["−6"]);
+  same.shot(7295, "last", ["Kill −2"], null, "Demo36");
   const melee = run(names, "pixel_pete");
-  melee.shot(747, "melee", ["−3"]);
+  melee.shot(734, "melee", ["−3"]);
   const probe = r.valley(names, true);
   probe.voyage = true;
   const archer = probe.crew.find((m) => m.name === "moss_and_mud");
@@ -33,8 +33,8 @@ function samples(run, r) {
   crit.shot(2797, "critical", ["Crit −5"]);
   // Only the road shell breaks. A Basin engine has a single health pool.
   const road = run(names, "xXxKittyKatxXx");
-  road.shot(7451, "shell", ["Break −2"]);
-  road.shot(7659, "core", ["Kill −4"]);
+  road.shot(7445, "shell", ["Break −2"], null, "frogsong_");
+  road.shot(7653, "core", ["Kill −4"]);
   run(names, "Ravenclaw_Rae").shot(2653, "sower", ["Kill −2"]);
   const copper = run(names, "OatmilkOtis");
   copper.advance(2284);

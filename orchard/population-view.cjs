@@ -29,7 +29,7 @@ function stages(names) {
   if (names.length === 64) {
     samples.set("flood", 672);
     samples.set("hunt", 781);
-    samples.set("loot", 5797);
+    samples.set("loot", 5723);
   }
   if (process.argv.includes("--quay"))
     return new Map(

@@ -333,7 +333,12 @@ for (const rules of [require("./rules.ts"), bundle]) {
     hunt.voyage = true;
     advance(hunt, 6900);
     for (const m of hunt.crew) r.programs.edit(m, "rule style briar if drones==1");
-    advance(hunt, 7849);
+    while (hunt.journeys < 2 || hunt.phase !== "landing") {
+      assert(hunt.tick < 7700);
+      r.stepVoyage(hunt);
+    }
+    const arrival = hunt.tick;
+    advance(hunt, arrival + 346);
     const state = r.packWorld(hunt);
     const resumed = r.unpackWorld(state, crowd);
     const squad = resumed.packs[0];
@@ -348,8 +353,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
       corrupt(invalid.town.packs[0]);
       assert.throws(() => r.unpackWorld(JSON.stringify(invalid), crowd));
     }
-    advance(hunt, 7900);
-    advance(resumed, 7900);
+    advance(hunt, arrival + 397);
+    advance(resumed, arrival + 397);
     assert(squad.spent);
     assert.equal(r.packWorld(hunt), r.packWorld(resumed));
   }
@@ -589,7 +594,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  const together = 7433;
+  while (t.journeys < 2 || t.phase !== "landing") {
+    assert(t.tick < 7200);
+    r.stepVoyage(t);
+  }
+  const together = t.tick + 314;
   advance(t, together - 1);
   assert(rules.frost.shattered(t.packs[2]));
   for (const fired of [true, false]) {

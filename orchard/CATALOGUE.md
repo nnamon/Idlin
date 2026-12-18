@@ -410,6 +410,11 @@ A shorter trip can take five or four ticks of separation if needed.
 When none fits before the longest walk ends, it leaves without waiting.
 For larger crews, reserve four ticks and extend boarding as needed.
 Keep 16 units clear on the ramp when the upper stair fills.
+Above 40 walkers, the descent can use both sides of the ramp. Reserve
+16 units within each file and stagger the files by at least 8 units.
+The berth determines the side. The two files separate on deck and
+converge on the work roads after the last plank. On the 100-seat
+wide quay test, unloading takes 280 ticks at 24 ms each.
 Only people still at their origin can be rescheduled. The save stores
 remaining ticks in `transfer.wait`. Older saves leave immediately.
 Keep the lower head at (785,402) and the upper foot at (697,402) in

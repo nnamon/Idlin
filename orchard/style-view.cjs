@@ -24,9 +24,9 @@ module.exports = (run) => {
     );
     crowd.advance(4935);
     if (!manual) crowd.order("rule style bow if destination==3");
-    crowd.advance(5523);
+    crowd.advance(5449);
     if (manual) crowd.order("bow");
-    for (const tick of [5818, 5821, 5838]) crowd.shot(tick, tag + "crowd-" + tick, 0);
+    for (const tick of [5744, 5747, 5764]) crowd.shot(tick, tag + "crowd-" + tick, 0);
   }
   const sword = run(names, "xXxKittyKatxXx");
   sword.advance(20070);

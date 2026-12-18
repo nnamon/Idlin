@@ -317,6 +317,34 @@ function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number, 
     }
   }
 }
+// Upper berths share the stair. Alternate the lower berth columns so both
+// files draw from the full length of the deck, even on a partial rank.
+export function descentFile(trip: Trip, population: number) {
+  if (population <= 40 || rampHead(trip) < 2) return 0;
+  const [x, y] = trip.path.points.at(-1)!;
+  return y < 310 || Math.floor((x - 145) / 32) % 2 === 0 ? -1 : 1;
+}
+
+// The planks widen at the hinge. Ease out of the rank on deck and
+// back onto each work road without changing the saved distance.
+export function descentShift(trip: Trip, at: number, population: number) {
+  const file = descentFile(trip, population);
+  if (!file) return 0;
+  const head = rampHead(trip);
+  const { stops, length } = trip.path;
+  const top = stops[head]!,
+    bend = stops[head - 1]!,
+    foot = stops[head - 2]!;
+  if (at >= length || at <= 0) return 0;
+  const high = file * 12;
+  const middle = file * 13 - 9;
+  const low = file * 9 + 2;
+  if (at > top) return high * Math.max(0, 1 - (at - top) / Math.min(44, length - top));
+  if (at > bend) return middle + ((high - middle) * (at - bend)) / (top - bend);
+  if (at > foot) return low + ((middle - low) * (at - foot)) / (bend - foot);
+  return low * Math.max(0, 1 - (foot - at) / Math.min(40, foot));
+}
+
 // Everyone going ashore starts together. The first free slot at the ramp
 // head can be a fraction of a stride away, so compare actual arrival
 // distances after rounding each walker's delay up to whole ticks.
@@ -324,25 +352,30 @@ function shortenDescent(trips: Trip[], ticks: (trip: Trip) => number) {
   const finish = Math.max(...trips.map((t) => ticks(t) + (t.wait ?? 0)));
   const pending = trips.flatMap((trip) => {
     const due = deckSlot({ ...trip, wait: 0 }, -1);
-    return due === null ? [] : [{ trip, due }];
+    return due === null ? [] : [{ trip, due, file: descentFile(trip, trips.length) }];
   });
-  let free = 0;
+  const free = [0, 0, 0];
   const plan = new Map<Trip, number>();
   while (pending.length) {
     let earliest = Infinity;
     let index = 0;
     let wait = 0;
-    for (const [i, { due }] of pending.entries()) {
-      const delay = Math.max(0, Math.ceil((free - due) / stride));
+    for (const [i, { due, file }] of pending.entries()) {
+      const delay = Math.max(0, Math.ceil((free[file + 1]! - due) / stride));
       const arrival = due + delay * stride;
       if (arrival >= earliest) continue;
       earliest = arrival;
       index = i;
       wait = delay;
     }
-    const { trip } = pending.splice(index, 1)[0]!;
+    const { trip, file } = pending.splice(index, 1)[0]!;
     plan.set(trip, wait);
-    free = earliest + rampGap;
+    // Stagger neighbours across the planks. A single-file approach
+    // reserves both sides until the walker clears the merge.
+    for (const lane of [-1, 0, 1]) {
+      const gap = file * lane === -1 ? rampGap / 2 : rampGap;
+      free[lane + 1] = Math.max(free[lane + 1]!, earliest + gap);
+    }
   }
   if (trips.every((t) => ticks(t) + (plan.get(t) ?? 0) < finish))
     for (const [trip, wait] of plan) trip.wait = wait;

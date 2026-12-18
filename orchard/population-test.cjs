@@ -16,17 +16,26 @@ const roster = (size) =>
 const unique = (values) =>
   assert.equal(new Set(values.map((v) => JSON.stringify(v))).size, values.length);
 
-function checkGangway(crew) {
+const { descentFile, descentShift } = require("./deck.ts");
+function checkGangway(crew, unloading = false) {
   const ramp = [];
   for (const { transfer: trip } of crew) {
     if (!trip) continue;
     const { points, stops } = trip.path;
     const head = points.findIndex(([x, y]) => x === 785 && y === 402);
     if (head < 2 || trip.at < stops[head - 2] || trip.at > stops[head]) continue;
-    ramp.push(Math.round(stops[head] * 1e6) - Math.round(trip.at * 1e6));
+    const along = Math.round(stops[head] * 1e6) - Math.round(trip.at * 1e6);
+    const file = unloading ? descentFile(trip, crew.length) : 0;
+    const [x, y] = native.position(trip.path, trip.at);
+    const left = x + (unloading ? descentShift(trip, trip.at, crew.length) : 0);
+    for (const other of ramp) {
+      const separate = file * other.file === -1;
+      assert.ok(Math.abs(along - other.along) >= (separate ? 8e6 : 16e6), "Crowded gangway");
+      if (separate)
+        assert.ok(Math.hypot(left - other.left, y - other.y) >= 13, "Overlapping files");
+    }
+    ramp.push({ along, file, left, y });
   }
-  ramp.sort((a, b) => a - b);
-  for (let i = 1; i < ramp.length; i++) assert.ok(ramp[i] - ramp[i - 1] >= 16e6, "Crowded gangway");
 }
 
 function crossing(r) {
@@ -124,7 +133,7 @@ function voyage(size, initial, visits) {
     for (const { r, t } of runs) r.stepVoyage(t, joined ? [] : late);
     const t = runs[0].t;
     if (t.crew.length > 20 && (t.phase === "boarding" || t.phase === "unloading"))
-      checkGangway(t.crew);
+      checkGangway(t.crew, t.phase === "unloading");
     if (!joined && t.crew.length === size) {
       joined = true;
       stages.clear();
@@ -413,10 +422,15 @@ function shelf(r) {
   const names = roster(64);
   const town = r.valley(names, true);
   town.voyage = true;
-  while (town.tick < 5848) r.stepVoyage(town);
+  while (town.journeys < 1 || town.phase !== "landing") {
+    assert(town.tick < 5600);
+    r.stepVoyage(town);
+  }
+  const landing = town.tick;
+  while (town.tick < landing + 325) r.stepVoyage(town);
   let resumed;
   const feet = (m) => r.shorePoint(m, m.progress);
-  for (; town.tick < 5910; ) {
+  for (; town.tick < landing + 387; ) {
     const before = town.crew.map((m) => (m.role === 5 ? feet(m) : null));
     r.stepVoyage(town);
     const party = town.crew.filter((m) => m.role === 5 && m.progress > 0);
@@ -432,7 +446,7 @@ function shelf(r) {
         }
     }
     if (resumed) r.stepVoyage(resumed);
-    if (town.tick !== 5887) continue;
+    if (town.tick !== landing + 364) continue;
     const walker = party.find((m) => m.sidestep && m.progress !== m.prior);
     assert(walker);
     for (const frame of [false, true]) {
@@ -584,7 +598,7 @@ function wideQuay(initial) {
     }
     if (town.expedition) basin = true;
     if (town.phase === "unloading") {
-      checkGangway(town.crew);
+      checkGangway(town.crew, true);
       descent++;
     }
     if (!first && tick % 1000 && tick !== 5600 && tick !== 5900) continue;
@@ -595,7 +609,7 @@ function wideQuay(initial) {
   }
   assert(joined && basin && !town.expedition);
   assert.equal(town.phase, "landing");
-  if (initial === 100) assert.equal(descent, 422);
+  if (initial === 100) assert.equal(descent, 280);
 }
 
 // On this route the longest walk first clears the ramp one tick earlier.

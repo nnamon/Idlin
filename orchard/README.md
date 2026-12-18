@@ -524,7 +524,9 @@ longest walks first. Once dispatch closes with fewer than 360 ticks left,
 returned hunters in those crews can board while others finish ashore
 if the city has drive ready. When unloading starts, the scheduler also tries
 filling each ramp slot with whoever can reach it first. It uses that
-order only if the last walker finishes sooner.
+order only if the last walker finishes sooner. Above 40 walkers the
+descent uses two staggered files. The upper stair feeds one file and
+lower berth columns alternate between them. Boarding stays single file.
 Rebuild `dist/rules.js` after changes with
 `docker compose run --rm dev node packages/client/orchard.mjs`.
 `orders.js` checks
