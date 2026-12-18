@@ -21,6 +21,7 @@ async function check(folder) {
   const say = (text, id = text) => inbound({ type: "message", account: one, id, text });
   assert(say("Ready to go"));
   assert(!say("Duplicate", "Ready to go"));
+  assert(!say("!status"));
   assert(say("!where"));
   assert(say("!trail"));
   assert(say("!rule hunt stay if ticks>137"));
@@ -106,6 +107,41 @@ async function check(folder) {
     dispatch({ type: "message", account, id, text, session, role: "streamer", display: "Spoof" });
   owner.checkpoint();
   const before = fs.readFileSync(file, "utf8");
+  const statusFile = path.join(folder, "status");
+  const inspect = () => openVoyage(crew.names, statusFile, undefined, crew);
+  const trip = inspect();
+  for (const [tick, name, expected] of [
+    [749, "pixel_pete", "Hunting · Incoming strike"],
+    [
+      2501,
+      "brb_snacks",
+      "Basin · Facing the furnace drake · Incoming strike · Sword · 0/5 wounds · Amber · 0 banked",
+    ],
+    [4100, "LuckyLuka_", "Basin · Delivering pears · 0/5 wounds · 3 carried · 9 banked"],
+  ]) {
+    while (trip.currentTick() < tick) trip.step();
+    trip.checkpoint();
+    const savedTrip = fs.readFileSync(statusFile, "utf8");
+    const account = citizens.find((c) => c.name === name).id;
+    for (const current of [trip, inspect()]) {
+      const frame = current.frame(),
+        snapshot = current.snapshot();
+      const send = orderInput(crew, current, transport);
+      const ask = (text) => send({ type: "message", account, id: text, text });
+      assert(ask("!status"));
+      assert(!ask("!status"));
+      assert(!ask("!status pixel_pete"));
+      await flush();
+      assert.deepEqual(replies.splice(0), [
+        [account, { accepted: true, hint: expected }],
+        [account, { accepted: false, hint: "Send !status to check your own citizen." }],
+      ]);
+      assert.deepEqual(room, []);
+      assert.equal(current.frame(), frame);
+      assert.equal(current.snapshot(), snapshot);
+      assert.equal(fs.readFileSync(statusFile, "utf8"), savedTrip);
+    }
+  }
   assert(message(one, "a", "Meet me at the quay"));
   assert(!message(one, "a", "again"));
   for (const text of [

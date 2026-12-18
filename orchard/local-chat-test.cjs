@@ -171,7 +171,16 @@ async function check() {
       (await page.locator("#feed p:not(.private)").allInnerTexts()).join(""),
       /Plated padded coat|lightning res/,
     );
+    await choose("LuckyLuka_");
+    await send("!status");
+    await wait("feed", "3 carried · 9 banked");
+    await shot("status");
+    assert.doesNotMatch(
+      (await page.locator("#feed p:not(.private)").allInnerTexts()).join(""),
+      /!status|3 carried/,
+    );
     await choose("tinytoaster");
+    assert.doesNotMatch(await get("feed").innerText(), /!status|3 carried/);
     await send("!stock bind");
     await wait("feed", "!rule site copper if stock<2");
     await send("!stock reeds");
@@ -294,7 +303,7 @@ async function check() {
     assert(lines.some((line) => line.text === "!lens"));
     assert.doesNotMatch(
       JSON.stringify(lines),
-      /ticks>137|local:|!help|!bag|!stock|!skills|Next:|Bindweed|!rule|Only the streamer|Plated|session|handle/,
+      /ticks>137|local:|!status|3 carried|!help|!bag|!stock|!skills|Next:|Bindweed|!rule|Only the streamer|Plated|session|handle/,
     );
     assert(!JSON.stringify(lines).includes(app.chat.token));
     const screen = await browser.newPage({ viewport: { width: 1280, height: 720 } });

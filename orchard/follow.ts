@@ -232,3 +232,29 @@ export function fieldDanger(world: Field, member: Member, town: Town) {
   }
   return member.wounds && member.run > 0 ? member.wounds + "/5 wounds" : "";
 }
+
+type Worker = Hunter & { index: number; action: string; load?: number };
+type Voyage = Town & { tick: number; packs: Pack[]; expedition?: Field | null };
+
+export function status(town: Voyage, worker: Worker, cargo: string[]) {
+  const field = town.expedition;
+  if (!field) {
+    const danger = trailDanger(town, worker);
+    const load = worker.load && cargo[worker.role] ? worker.load + " " + cargo[worker.role] : "";
+    if (load && worker.action.startsWith("Carrying "))
+      return ["Carrying " + load, danger].filter(Boolean).join(" · ");
+    return [worker.action, danger, load].filter(Boolean).join(" · ");
+  }
+  const scout = field.crew[worker.index];
+  if (!scout) return "Waiting to board";
+  const parts = ["Basin", fieldActivity(scout, field)];
+  const danger = fieldDanger(field, scout, town);
+  if (danger === "Incoming strike" || danger === "Targeted") parts.push(danger);
+  if (scout.state === "fight" || scout.state === "hurt") {
+    parts.push(scout.style);
+    const detail = fieldDetail(scout, field, town);
+    if (detail !== scout.site.name) parts.push(detail);
+  }
+  parts.push(scout.wounds + "/5 wounds", fieldDelivery(scout));
+  return parts.join(" · ");
+}

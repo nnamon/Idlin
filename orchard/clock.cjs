@@ -24,6 +24,7 @@ const founderLights = [
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
   cityHelp,
+  citizenStatus,
   programs,
   clothDyes,
   inventory,
@@ -184,6 +185,10 @@ function localClock(
     // The adapter supplies the sender. A message cannot select a different citizen.
     inventory(sender, message) {
       const member = town.crew.find((m) => m.name === sender);
+      if (member && /^!status(?: |$)/.test(message))
+        return message === "!status"
+          ? { accepted: true, hint: citizenStatus(town, member) }
+          : { accepted: false, hint: "Send !status to check your own citizen." };
       if (member && /^!skills(?: |$)/.test(message)) return programs.skillReply(member, message);
       return (
         member && inventory(member, !!town.expedition?.crew[member.index]?.lostKit, message, town)

@@ -220,7 +220,7 @@ export function help(c: string) {
     return {
       accepted: true,
       help:
-        "!skills, !bag, !item N, !stock. Recipes: !help reel, fletch, temper, reforge, bind, starch or hoist. Try !help city or !help style. Decisions: " +
+        "!status, !skills, !bag, !item N, !stock. Recipes: !help reel, fletch, temper, reforge, bind, starch or hoist. Try !help city or !help style. Decisions: " +
         decisions +
         ".",
       example: example("style"),
