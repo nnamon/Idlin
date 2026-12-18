@@ -1833,13 +1833,55 @@ function paintBanks(winter = false, reach = 0) {
       });
       return fill;
     }
-    function pipe(points, size = 5) {
-      path(points, "#191b21", size + 2);
-      path(points, "#875033", size);
-      brush.save();
-      brush.translate(-size * 0.18, -size * 0.25);
-      path(points, "#e2ad69", size * 0.2);
-      brush.restore();
+    // Keep the grain independent of the garden and the towns behind it.
+    let grain = 3729;
+    function wear() {
+      grain = (Math.imul(grain, 1664525) + 1013904223) >>> 0;
+      return grain / 4294967296;
+    }
+    const contour = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    function pipe(points, size = 5, wood = false) {
+      const pull = rake(brush, wear);
+      contour.setAttribute("d", points);
+      const length = contour.getTotalLength(),
+        at = (t) => contour.getPointAtLength(t);
+      const face = wood
+        ? ["#6f4b37", "#80563d", "#916442"]
+        : ["#68514a", "#794933", "#53615a", "#755644"];
+      for (let layer = 0; layer < 3; layer++) {
+        for (let t = 0; t < length; ) {
+          const next = t + Math.min(11, size * 2 + 2) * (0.64 + wear() * 0.55);
+          const a = at(t - 2),
+            b = at(next + 2);
+          const offset = [0.16, -0.09, -0.34][layer] * size;
+          if (layer < 2 || wear() > 0.27)
+            pull(
+              a.x + offset,
+              a.y + offset,
+              b.x + offset,
+              b.y + offset,
+              size * [1.14, 0.75, 0.18][layer],
+              layer === 0
+                ? "#352e31"
+                : layer === 1
+                  ? face[Math.floor(wear() * face.length)]
+                  : wear() > 0.5
+                    ? "#be9367"
+                    : "#a78a6a",
+            );
+          t = next;
+        }
+      }
+      if (size < 4) return;
+      for (let t = 9; t < length - 2; t += 22 + wear() * 25) {
+        const a = at(t),
+          b = at(t + 1);
+        local(a.x, a.y, 1, () => {
+          brush.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+          pull(0, -size * 0.7, 0, size * 0.71, 3.5, "#3c3333");
+          pull(-1, -size * 0.66, -1, size * 0.25, 1.7, "#a28a66");
+        });
+      }
     }
     function ivyBank(left, base, width, rise, roses = false) {
       const leaf = ["#142d2a", "#264438", "#446044", "#647540", "#909046"];
@@ -2364,29 +2406,45 @@ function paintBanks(winter = false, reach = 0) {
         tenement(left, base, 32, 36 + rand(28), roofs[index]);
         ivyBank(left + 4, base, 32, 13);
       }
-      for (let step = 0; step < 18; step++)
-        stroke(759 + step * 12, 316 - step * 5.6, 759 + step * 12, 300 - step * 5.6, iron, 2);
-      stroke(759, 300, 965, 204, iron, 3);
-      stroke(759, 299, 965, 203, "#dcb783", 1);
+      const pull = rake(brush, wear);
+      for (let n = 0; n < 18; n++) {
+        const x = 759 + n * 12,
+          y = 316 - n * 5.6;
+        pull(x, y + 1, x - 0.4, y - 19, n % 3 ? 2 : 3.6, "#373638");
+        pull(x - 1, y - 8, x - 1, y - 18, 1, "#ae885a");
+      }
+      pipe("M758 299L966 202", 3.4, true);
       for (const [left, base] of [
         [801, 304],
         [910, 251],
       ]) {
         local(left, base, 0.86, () => {
-          path("M-25 0L-6 -104H5L23 -19H8L-1 -74L-14 -4Z", iron);
-          path("M-20 -4L-4 -99M17 -19L2 -99", "#bd8754", 2);
-          path("M-30 -81L92 -128L93 -120L-28 -70Z", iron);
-          for (let step = 0; step < 11; step++)
-            path(`M${-28 + step * 11} ${-80 - step * 4.2}l6 6 5 -10`, "#c78e56", 1.6);
-          path("M-28 -80L-2 -112L91 -128", iron, 1.6);
-          if (left === 801) {
-            path("M89 -119V-51M94 -121V-51", iron, 1.6);
-            patch(91, -51, 5, 6, iron);
-            patch(91, -52, 2, 3, gold);
-            path("M91 -48q-6 12 4 7", iron, 2.6);
+          // Heel, kingpost and oak jib. The outer block rides the lower face.
+          pipe("M-23 0L-3 -103", 10, true);
+          pipe("M22 -15L-2 -102", 8, true);
+          pipe("M-19 -29L9 -64", 6, true);
+          pipe("M-7 -15L-2 -125", 8, true);
+          pipe("M-31 -75Q-16 -94 -2 -123Q40 -118 92 -129", 2);
+          pipe("M-28 -72L90 -124", 11, true);
+          pipe("M-6 -54L40 -101", 6, true);
+          pipe("M-24 -78L89 -129", 4, true);
+          for (const [x, y, r] of [
+            [-3, -89, 9],
+            [-3, -121, 4],
+            [90, -125, 6],
+          ]) {
+            bearing(brush, x, y, r);
           }
-          slab(-26, -71, 23, 20, "#633d30");
-          slab(-22, -68, 16, 8, "#e9b96d");
+          for (let n = 0; n < 5; n++)
+            pull(-30, -74 + n * 4, -10, -75 + n * 4, 5, n % 2 ? "#594941" : "#786251");
+          pull(-27, -77, -26, -53, 4, "#37363a");
+          pull(-15, -78, -14, -55, 4, "#393339");
+          if (left === 801) {
+            pull(89, -124, 89, -50, 1.8, "#41383a");
+            pull(94, -124, 94, -50, 1.5, "#4b3930");
+            bearing(brush, 91, -51, 6);
+            pipe("M91 -48Q84 -35 96 -42", 3);
+          }
         });
       }
       for (const [left, base, rise] of [
@@ -3153,8 +3211,8 @@ function paintBanks(winter = false, reach = 0) {
             const body = orchard
               ? "M-117 0H110V19Q37 30 -28 43L-78 49Q-109 45 -117 0Z"
               : "M-108 0H119L96 60L64 44L56 28L-108 18Z";
-            path(body, "#121825", 6);
-            path(body, wash(0, 52, "#322834", orchard ? "#36524b" : "#594139", "#11232c"));
+
+            path(body, orchard ? "#35473f" : "#493739");
             brush.save();
             brush.clip(new Path2D(body));
             if (orchard) {
@@ -3164,9 +3222,7 @@ function paintBanks(winter = false, reach = 0) {
               }
               for (const level of [22, 34, 45]) {
                 const rim = `M-122 ${level - 6}Q-83 ${level + 12} 113 ${level - 26}`;
-                path(rim, "#1c2228", 5);
-                path(rim, "#956b46", 2.4);
-                path(rim, "#ecbf74", 0.7);
+                pipe(rim, 4);
               }
             } else {
               for (let inlet = -97; inlet < 82; inlet += 19) {
@@ -3206,10 +3262,7 @@ function paintBanks(winter = false, reach = 0) {
                 }
               }
             } else {
-              path(
-                "M82 2L91 28L97 39L107 23L121 0Z",
-                metal(82, 118, "#282730", "#906441", "#3e3333", "#171f28"),
-              );
+              path("M82 2L91 28L97 39L107 23L121 0Z", "#60483a");
               for (let top = 6; top < 33; top += 7) patch(96, top, 1.6, 1.6, gold);
             }
             return;
@@ -3237,13 +3290,11 @@ function paintBanks(winter = false, reach = 0) {
             brush.save();
             brush.scale(side, 1);
             const trim = "M0 37Q33 36 58 31Q86 25 103 56L108 58";
-            path(trim, "#211d25", 7);
-            path(trim, "#a06b42", 3);
-            path(trim, "#dda965", 0.95);
+            pipe(trim, 5);
             path("M13 28Q23 13 42 22Q58 28 74 16Q62 29 36 26Q22 23 13 28Z", "#be804e");
             path("M20 26Q26 16 34 18L42 20M47 22Q57 17 63 18", "#e3b46c", 1);
             for (let bolt = 0; bolt < 6; bolt++) patch(13 + bolt * 15, 12, 1.25, 1.25, gold);
-            path("M91 7L105 52L111 54V7Z", metal(89, 111, "#9f6b3c", "#4d3a33", "#171d26"));
+            path("M91 7L105 52L111 54V7Z", "#704d3b");
             stroke(90, 6, 104, 50, "#d7a266", 1.25);
             brush.restore();
           }
@@ -3259,9 +3310,8 @@ function paintBanks(winter = false, reach = 0) {
           );
           stroke(-4, 28, 4, 28, "#ffe2a7", 1.3);
         });
-      path("M102 413H778L765 427H113Z", wash(413, 427, "#a2704b", "#38252a", "#151b24"));
-      stroke(103, 414, 777, 414, "#e4b875", 2);
-      stroke(112, 423, 768, 423, "#905939", 1.7);
+      pipe("M103 418H777", 12, true);
+      pipe("M112 424H769", 4);
       for (const [left, width, rise] of [
         [106, 78, 32],
         [247, 45, 16],
@@ -3278,12 +3328,12 @@ function paintBanks(winter = false, reach = 0) {
       const width = 24;
       for (let bay = 0; bay < bays; bay++)
         local(start + width * bay, base, 1, () => {
-          path("M0 0V-14H24V0M2 0Q2 -10 12 -11Q22 -10 22 0M12 0V-11", iron, 1.7);
-          stroke(0, -15, 24, -15, "#daaf77", 1.4);
-          if (bay % 2 === 0) {
-            stroke(0, 2, 0, -17, iron, 3.2);
-            patch(0, -18, 2.1, 2.1, gold);
-          }
+          const pull = rake(brush, wear);
+          pull(0, 1, 0, -18, bay % 2 ? 2.7 : 4, "#303539");
+          pipe("M1 1Q5 -20 22 -5L23 1", 2.3);
+          pull(12, 0, 12, -13, 2, "#41413c");
+          pipe("M-1 -15H25", 3, true);
+          if (bay % 2 === 0) pull(-2, -18, 3, -19, 3, "#b59667");
         });
     }
     rail(104, 303, 5);
@@ -3323,22 +3373,12 @@ function paintBanks(winter = false, reach = 0) {
     path("M272 410L279 380H586L592 410C580 481 285 481 272 410Z", "#000");
     brush.restore();
     const lip = "M272 410C285 480 580 480 592 410";
-    path(
-      lip + "L586 431C547 501 315 501 278 431Z",
-      wash(424, 486, "#281f29", "#643e31", "#1e3537", "#112127"),
-    );
-    for (const [drop, tone, size] of [
-      [17, "#0d1924", 6],
-      [16, "#ad7742", 2.5],
-      [15, "#edbd76", 0.84],
-      [6, "#74472c", 3],
-      [0, "#30242a", 7],
-      [0, "#bd8751", 3.5],
-      [-1, "#ffe1a0", 1],
-    ]) {
+    path(lip + "L586 431C547 501 315 501 278 431Z", "#28403c");
+    const plank = rake(brush, wear);
+    for (const drop of [16, 0]) {
       brush.save();
       brush.translate(0, drop);
-      path(lip, tone, size);
+      pipe(lip, drop ? 4 : 7, true);
       brush.restore();
     }
     for (let index = 0; index <= 22; index++) {
@@ -3347,19 +3387,18 @@ function paintBanks(winter = false, reach = 0) {
       const left =
           272 * back ** 3 + 855 * back * back * part + 1740 * part * part * back + 592 * part ** 3,
         base = 410 + 210 * part * back;
-      stroke(left, base + 3, left, base + 14, iron, 3);
-      stroke(left - 0.6, base + 3, left - 0.6, base + 13, gold, 0.75);
+      plank(left, base + 1, left + 0.5, base + 17, 4, "#362e2c");
+      plank(left - 1, base + 4, left - 0.7, base + 12, 1.6, "#a4865f");
       patch(left, base + 6, 1.3, 1.3, "#eac389");
       if (index > 7 && index < 15) continue;
-      stroke(left, base, left, base - 13, iron, 2.6);
+      plank(left, base + 1, left - 0.5, base - 15, 3, "#383438");
       patch(left, base - 14, 1.65, 1.65, gold);
     }
     for (const side of [-1, 1]) {
       brush.save();
       brush.translate(432, 0);
       brush.scale(side, 1);
-      path("M160 396Q153 425 83 442L83 456", iron, 3.6);
-      path("M160 395Q153 424 83 441", "#e8ba78", 1.3);
+      pipe("M160 396Q153 425 83 442L83 456", 3.8, true);
       ivyBank(95, 448, 42, 18, true);
       ivyBank(130, 435, 26, 14);
       brush.restore();
