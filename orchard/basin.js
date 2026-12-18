@@ -560,7 +560,7 @@ function stepBasin(world, town) {
           world.shots.push({
             shooter: member.name,
             ...(crit ? { crit } : {}),
-            damage,
+            damage: damage + (member.style === "Bow" ? loot.cover(member, site.target) : 0),
             ...shotGear(member),
             style: member.style,
             site,

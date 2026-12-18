@@ -430,3 +430,96 @@ function reel(rules) {
 }
 assert.equal(reel(require("./rules.ts")), reel(bundle));
 console.log("Field reel and charm banked 11 Quartz twelve ticks earlier in both builds");
+
+function kestrel(rules) {
+  const r = createRuntime(rules),
+    l = rules.loot,
+    who = "joshyboy88";
+  let t = r.valley(names, true);
+  t.voyage = true;
+  for (const m of t.crew) assert(r.programs.edit(m, "else style bow"));
+  const advance = (api, city, at) => {
+    while (city.tick < at) api.stepVoyage(city);
+  };
+  advance(r, t, 32400);
+  const owner = () => t.crew[8],
+    bow = () => owner().loot.find((p) => p.id === 53);
+  const cmd = "fletch 53 keep 2",
+    order = (text) => r.issueOrder(t, who, text);
+  const keep = bow().item.lines[1],
+    before = r.packWorld(t),
+    paid = t.setGlass;
+  const clock = require("./clock.cjs").localClock(names, before, null, undefined, true);
+  assert.match(clock.inventory(who, "!item 53").help, /!fletch 53 keep 1.*!stock fletch/);
+  assert.match(clock.inventory(who, "!stock fletch").hint, /Kestrel.*Flax 54\/4.*Salt 72\/6/);
+  for (const bad of ["fletch 53 keep 3", "bind 53 keep 2", "fletch 053 keep 2", "fletch 32 keep 1"])
+    assert(!order(bad));
+  for (const stores of [
+    { Flax: 3, Salt: 6 },
+    { Flax: 4, Salt: 5 },
+  ])
+    assert(!l.rig({ ...t, stores }, owner(), cmd));
+  assert(!l.rig(t, { ...owner(), stash: 2 }, cmd));
+  assert(!l.rig({ ...t, expedition: {} }, owner(), cmd));
+  assert(!l.fittings({ ...bow(), state: "worn" }).length);
+  assert(!l.fittings({ ...bow(), offer: "quietkoala" }).length);
+  assert.equal(r.packWorld(t), before);
+  assert(order(cmd));
+  assert(!order(cmd));
+  assert(clock.chat(who, "!" + cmd));
+  assert.match(clock.inventory(who, "!item 53").help, /Kestrel.*another fighter/);
+  assert.deepEqual(
+    [owner().stash, t.setGlass, t.stores.Flax, t.stores.Salt],
+    [4, paid + 3, 50, 66],
+  );
+  assert.deepEqual(bow().item.lines, [keep]);
+  const made = r.packWorld(t);
+  assert.equal(clock.snapshot(), made);
+  bow().item.base = "thorn_switch";
+  assert.throws(() => r.unpackWorld(r.packWorld(t), names));
+  t = r.unpackWorld(made, names);
+  assert(order("give 53 quietkoala"));
+  assert(r.issueOrder(t, "quietkoala", "accept 53"));
+  assert(
+    r
+      .unpackWorld(r.packWorld(t), names)
+      .crew.find((m) => m.name === "quietkoala")
+      .loot.some((p) => p.id === 53 && p.item.unique === "kestrel"),
+  );
+  t = r.unpackWorld(made, names);
+  assert(order("wear 53"));
+  for (const i of [0, 8]) assert(r.programs.edit(t.crew[i], "else site lead"));
+  advance(r, t, 38844);
+  const start = r.packWorld(t);
+  const plain = createRuntime({ ...rules, loot: { ...l, cover: () => 0 } });
+  for (const api of [r, plain]) {
+    const city = api.unpackWorld(start, names);
+    api.stepVoyage(city);
+    const field = city.expedition,
+      archer = field.crew[8],
+      target = archer.site.target;
+    assert.equal(field.tick, 872);
+    assert.equal(l.cover(archer, target), 6);
+    for (const other of [null, archer, { ...target, state: "back" }, { ...target, site: {} }])
+      assert.equal(l.cover(archer, other), 0);
+    assert.equal(l.cover({ ...archer, style: "Sword" }, target), 0);
+    assert.equal(l.cover({ ...archer, loot: [] }, target), 0);
+    assert.equal(field.shots.find((shot) => shot.shooter === who).damage, api === plain ? 5 : 11);
+    const saved = api.packWorld(city),
+      copy = api.unpackWorld(saved, names);
+    for (const game of [city, copy]) {
+      advance(api, game, 38848);
+      assert.equal(game.expedition.crew[8].site.hp, api === plain ? 5 : 0);
+      advance(api, game, 38862);
+      assert.equal(game.expedition.crew[8].site.fall, api === plain ? 889 : 875);
+    }
+    assert.equal(api.packWorld(city), api.packWorld(copy));
+    const recalled = api.unpackWorld(saved, names);
+    assert(api.fieldCommand(recalled.expedition, target.name, "recall", recalled));
+    advance(api, recalled, 38848);
+    assert.equal(recalled.expedition.crew[8].site.hp, api === plain ? 5 : 0);
+  }
+  return start;
+}
+assert.equal(kestrel(require("./rules.ts")), kestrel(bundle));
+console.log("Kestrel cover held through recall and reload in both builds");

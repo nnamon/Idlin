@@ -3445,6 +3445,7 @@ function showRewards(ledger, pieces, aboard) {
   if (piece.item.unique === "reel") note("Gather in " + loot.reelTicks + " ticks instead of 26.");
   if (piece.item.unique === "buckram")
     note("Trail stagger −" + loot.buckramGain + " ticks (min 3).");
+  if (piece.item.unique === "kestrel") note(loot.coverEffect);
   if (piece.item.unique === "bindweed")
     note("Briar · Hold a charge for " + loot.bindHold + " ticks.");
   if (piece.item.unique === "hoist")

@@ -340,14 +340,14 @@ const bindweed = Object.freeze({
   slot: "weapon",
   family: "briar",
 } as const);
+const crafted = [
+  reel,
+  buckram,
+  bindweed,
+  Object.freeze({ id: "kestrel", name: "Kestrel", slot: "weapon", family: "bow" } as const),
+];
 export const uniqueOf = (id: string) =>
-  id === "reel"
-    ? reel
-    : id === "buckram"
-      ? buckram
-      : id === "bindweed"
-        ? bindweed
-        : UNIQUES.find((u) => u.id === id);
+  crafted.find((u) => u.id === id) ?? UNIQUES.find((u) => u.id === id);
 
 /** How many lines of each kind a rarity may have, and how many it rolls. */
 const RULES: Readonly<

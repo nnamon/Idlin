@@ -92,6 +92,28 @@ function samples(load, court, jewel, make, glass) {
     }
     return groups;
   }
+  if (process.argv.includes("--fletch")) {
+    const names = require("./crew.cjs").readCrew().names;
+    for (const crafted of [false, true]) {
+      const trip = run(names, "joshyboy88");
+      for (const name of names) trip.order("else style bow", name);
+      trip.advance(32200);
+      if (crafted) {
+        trip.shot(32200, "recipe", 53, /Kestrel.*!fletch 53 keep 2/s);
+        trip.order("fletch 53 keep 2");
+        trip.shot(32220, "crafted", 53, /Kestrel.*another fighter/s);
+      }
+      trip.order("wear 53");
+      trip.order("else site lead");
+      trip.order("else site lead", "LuckyLuka_");
+      const release = crafted ? 38845 : 38782;
+      trip.advance(release);
+      trip.restart();
+      trip.shot(release, crafted ? "cover" : "ordinary", 0);
+      trip.shot(release + 3, crafted ? "covered-hit" : "ordinary-hit", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--bind")) {
     const names = require("./crew.cjs").readCrew().names;
     const trip = run(names, "xXxKittyKatxXx");
@@ -936,6 +958,7 @@ async function run() {
     [
       "returns",
       "reel",
+      "fletch",
       "bind",
       "winding",
       "stock",
@@ -980,7 +1003,13 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
-    if (prefix === "reel" || prefix === "hoist" || prefix === "bind" || prefix === "starch")
+    if (
+      prefix === "fletch" ||
+      prefix === "reel" ||
+      prefix === "hoist" ||
+      prefix === "bind" ||
+      prefix === "starch"
+    )
       await require("./stash-view.cjs").controls(
         browser,
         folder,
@@ -1203,6 +1232,7 @@ async function run() {
               prefix === "reel" ||
               prefix === "starch" ||
               prefix === "hoist" ||
+              prefix === "fletch" ||
               prefix === "bind" ||
               prefix === "silver" ||
               prefix === "reforge" ||

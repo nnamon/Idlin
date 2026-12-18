@@ -232,7 +232,8 @@ function huntItem(item: Item) {
     if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
     if (item.unique === "hoist" || item.unique === "buckram")
       return item.base === "padded_coat" && allowed.has(item.lines[0]!.line);
-    if (item.unique !== "blot" && item.unique !== "bindweed") return false;
+    if (item.unique !== "kestrel" && item.unique !== "blot" && item.unique !== "bindweed")
+      return false;
   }
   const base = baseOf(item.base)!;
   if (base.slot === "weapon")
@@ -593,7 +594,24 @@ export const reelTicks = 14;
 export function gatherTicks(member: Pick<Member, "loot">) {
   return member.loot?.some((p) => p.state === "worn" && p.item.unique === "reel") ? reelTicks : 26;
 }
+export const coverDamage = 6;
+export const coverEffect =
+  "Bow · +" + coverDamage + " when a Basin foe targets another fighter at release.";
+export function cover(
+  member: Member & { site: object; state: string },
+  target?: { site: object; state: string } | null,
+) {
+  if (!target || target === member || target.state !== "fight" || target.site !== member.site)
+    return 0;
+  return activeWeapon(member)?.item.unique === "kestrel" ? coverDamage : 0;
+}
 const rigging = {
+  fletch: {
+    unique: "kestrel",
+    name: "Kestrel",
+    materials: { Flax: 4, Salt: 6 },
+    effect: coverEffect,
+  },
   reel: {
     unique: "reel",
     name: "Field reel",
@@ -677,6 +695,7 @@ export function fittings(piece: Piece, starch = false) {
   )
     return [];
   if (starch && item.base !== "padded_coat") return [];
+  const family = baseOf(item.base)?.family;
   const verb =
     item.base === "charm"
       ? "reel"
@@ -684,9 +703,11 @@ export function fittings(piece: Piece, starch = false) {
         ? starch
           ? "starch"
           : "hoist"
-        : baseOf(item.base)?.family === "briar"
-          ? "bind"
-          : null;
+        : family === "bow"
+          ? "fletch"
+          : family === "briar"
+            ? "bind"
+            : null;
   if (!verb) return [];
   return item.lines.flatMap((line, i) =>
     verb === "reel" && !line.line.endsWith("_res")
@@ -714,7 +735,7 @@ export function rig(
   member: Customer,
   command: string,
 ) {
-  const match = /^(?:hoist|bind|starch|reel) ([1-9][0-9]*) keep [12]$/.exec(command);
+  const match = /^(?:hoist|bind|starch|reel|fletch) ([1-9][0-9]*) keep [12]$/.exec(command);
   if (!match || glass.locked(town, member)) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
   if (!piece) return false;

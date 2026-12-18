@@ -161,6 +161,13 @@ async function check(folder) {
   assert.equal(replies.at(-2)[0], toolmaker);
   assert.match(replies.at(-2)[1].help, /resistance.*14 ticks/);
   assert.match(replies.at(-1)[1].hint, /!help reel/);
+  assert(message(toolmaker, "bow-help", "!help fletch"));
+  assert(!message(toolmaker, "bow-refused", "!fletch 53 keep 2"));
+  await flush();
+  assert.equal(replies.at(-2)[0], toolmaker);
+  assert.match(replies.at(-2)[1].help, /4 Flax and 6 Salt.*another fighter/);
+  assert.equal(replies.at(-2)[1].example, "!fletch 53 keep 2");
+  assert.match(replies.at(-1)[1].hint, /!help fletch/);
   assert(message(maker, "starch-help", "!help starch"));
   assert(!message(maker, "starch-refused", "!starch 43 keep 2"));
   await flush();

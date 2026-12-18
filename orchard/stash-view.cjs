@@ -43,6 +43,8 @@ module.exports.controls = async (
     r.fieldCommand(t.expedition, "tinytoaster", "mill", t);
   }
   const reel = hoist === "reel";
+  const fletch = hoist === "fletch";
+  if (fletch) for (const m of t.crew) r.programs.edit(m, "else style bow");
   const bind = hoist === "bind";
   if (bind) for (const m of t.crew) r.programs.edit(m, "else style briar");
   if (reforge) {
@@ -50,7 +52,8 @@ module.exports.controls = async (
     r.programs.edit(pete, "else site copper");
     r.programs.edit(pete, "else bench bank");
   }
-  while (t.tick < (bind || reel ? 32400 : hoist ? 21548 : reforge ? 6550 : 31982)) r.stepVoyage(t);
+  while (t.tick < (fletch ? 32200 : bind || reel ? 32400 : hoist ? 21548 : reforge ? 6550 : 31982))
+    r.stepVoyage(t);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
@@ -65,11 +68,13 @@ module.exports.controls = async (
     selected = town.crew.find(
       (m) =>
         m.name ===
-        (hoist === "bind" || hoist === "reel"
-          ? "xXxKittyKatxXx"
-          : hoist
-            ? "dunkmaster3000"
-            : "pixel_pete"),
+        (hoist === "fletch"
+          ? "joshyboy88"
+          : hoist === "bind" || hoist === "reel"
+            ? "xXxKittyKatxXx"
+            : hoist
+              ? "dunkmaster3000"
+              : "pixel_pete"),
     );
     draw();
     toggleOrders(true);
@@ -80,7 +85,13 @@ module.exports.controls = async (
       !orders
         .querySelector("small")
         .textContent.startsWith(
-          hoist === "reel" ? "#57 " : hoist === "bind" ? "#53 " : hoist ? "#43 " : "#1 ",
+          hoist === "reel"
+            ? "#57 "
+            : hoist === "bind" || hoist === "fletch"
+              ? "#53 "
+              : hoist
+                ? "#43 "
+                : "#1 ",
         );
       i++
     )
@@ -109,7 +120,33 @@ module.exports.controls = async (
   }
   if (hoist) {
     await page.locator(".hoist summary").click({ timeout: 3000 });
-    await page.locator(".hoist button").first().click({ timeout: 3000 });
+    await page
+      .locator(".hoist button")
+      .nth(fletch ? 1 : 0)
+      .click({ timeout: 3000 });
+    if (fletch) {
+      if (
+        !(await page.evaluate(
+          () => town.stores.Flax === 54 && town.stores.Salt === 72 && selected.stash === 7,
+        ))
+      )
+        throw Error("Early fletching charge");
+      await page.locator("#orders").screenshot({ path: "orchard/dist/fletch-confirm.png" });
+      await page
+        .getByRole("button", { name: "Spend 3 glass + 4 Flax + 6 Salt?", exact: true })
+        .click({ timeout: 3000 });
+      await page.waitForFunction(
+        () =>
+          selected.loot.find((p) => p.id === 53).item.unique === "kestrel" &&
+          town.stores.Flax === 50 &&
+          town.stores.Salt === 66 &&
+          selected.stash === 4,
+        null,
+        { timeout: 3000 },
+      );
+      await page.close();
+      return;
+    }
     if (reel) {
       if (
         !(await page.evaluate(

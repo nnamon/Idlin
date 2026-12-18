@@ -582,6 +582,13 @@ these during travel between landings, outside the Basin.
 - `!discard 1` permanently removes a stored piece.
 
 You can wear a coat, a charm, a tool, one weapon, a mantle, a sash, a cloak and a jewel.
+During travel, `!fletch 53 keep 2` turns a stored level 10+ magic Bow
+into Kestrel. It keeps line 2 and removes line 1. Check `!stock fletch`
+for the three glass, four Flax and six Salt. Wear the bow and use Bow
+style. If a Basin enemy targets another fighter when you loose an arrow,
+it deals six extra damage, even if that fighter recalls before impact.
+The bonus applies after critical damage and only in the Basin.
+
 During travel, `!bind 53 keep 1` turns stored magic Briar weapon #53
 (level 10 or higher) into Bindweed. Keep the chosen line and lose the
 other. This costs 3 personal glass, 4 city Reeds and 2 Copper. Equip it

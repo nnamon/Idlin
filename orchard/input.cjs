@@ -267,6 +267,14 @@ function orderInput(crew, owner, output = {}) {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
+        if (message === "!help fletch") {
+          response = {
+            accepted: true,
+            help: "During travel, keep one line on a stored Lv 10+ magic Bow. Spend 3 glass, 4 Flax and 6 Salt. Kestrel adds 6 damage if a Basin foe targets another fighter at release.",
+            example: "!fletch 53 keep 2",
+          };
+          return true;
+        }
         if (message === "!help reel") {
           response = {
             accepted: true,
@@ -355,6 +363,8 @@ function orderInput(crew, owner, output = {}) {
             "Choose a resistance on a stored magic charm during travel. Try !help reel.";
         else if (!accepted && /^!starch(?: |$)/.test(message))
           response.hint = "Check the coat, line and materials during travel. Try !help starch.";
+        else if (!accepted && /^!fletch(?: |$)/.test(message))
+          response.hint = "Check the stored Bow, line and stock during travel. Try !help fletch.";
         else if (!accepted && /^!bind(?: |$)/.test(message))
           response.hint =
             "Check the stored Briar weapon, line and materials during travel. Try !help bind.";
