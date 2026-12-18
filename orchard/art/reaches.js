@@ -275,35 +275,48 @@ function paintReach(region, tools) {
         });
     });
   }
-  function castPipe(route, gauge, bounds) {
-    for (const [width, color, lift] of [
-      [1.2, "#1c2227", 0],
-      [1, "#573a30", 0],
-      [0.64, "#945237", -0.14],
-      [0.28, "#486361", -0.27],
-      [0.08, "#dfb57c", -0.38],
-    ]) {
-      local(0, gauge * lift, 1, () => path(route, color, width * gauge));
-    }
-    const tube = new Path2D(route);
-    brush.save();
-    brush.lineWidth = gauge * 0.97;
-    const transform = brush.getTransform();
-    for (let mark = 0; mark < bounds[2] * 14; mark++) {
-      const across = bounds[0] + rand(bounds[2]),
-        level = bounds[1] + rand(bounds[3]);
-      const point = new DOMPoint(across, level).matrixTransform(transform);
-      if (brush.isPointInStroke(tube, point.x, point.y))
-        patch(
-          across,
-          level,
-          rand(3),
-          rand(1.9),
-          pick(["#201d228f", "#cd875a90", "#a5b2976b", "#273932ad"]),
-          rand(2),
+
+  const drag = rake(brush, rand);
+  // Work in short overlapping pulls. Keep the light on the upper left
+  // as the iron turns down into the bank.
+  function castPipe(points, gauge) {
+    for (let i = 1; i < points.length; i++) {
+      const [x, y] = points[i - 1],
+        [u, v] = points[i];
+      const length = Math.hypot(u - x, v - y),
+        dx = (u - x) / length,
+        dy = (v - y) / length;
+      const side = dx > dy ? 1 : -1;
+      const count = Math.ceil(length / (gauge * 1.6)),
+        span = length / count;
+      for (let j = 0; j < count; j++) {
+        const a = j * span,
+          b = a + span;
+        function lay(start, end, offset, width, paint) {
+          const h = offset * gauge * side;
+          drag(
+            x + dx * start + dy * h,
+            y + dy * start - dx * h,
+            x + dx * end + dy * h,
+            y + dy * end - dx * h,
+            width * gauge,
+            paint,
+          );
+        }
+        lay(a - span * 0.29, b + span * 0.23, 0, 1.04, "#342e30");
+        lay(a - span * 0.26, b + span * 0.2, 0.06, 0.79, pick(["#644237", "#573d36", "#584038"]));
+        lay(a - span * 0.18, b + span * 0.16, 0.15, 0.54, pick(["#845139", "#985d3c", "#785036"]));
+        lay(
+          a - rand(span * 0.2),
+          b,
+          0.28,
+          0.29,
+          pick(["#59706a", "#81735b", "#9c7650", "#63756c"]),
         );
+        lay(a, b - rand(span * 0.55), 0.38, 0.09, pick(["#cda673", "#9ead96", "#b4825c"]));
+        lay(a + rand(span * 0.4), b, -0.21, 0.12, "#413738ac");
+      }
     }
-    brush.restore();
   }
   function outfall() {
     const scale = ["#3f3532", "#765040", "#b06c3b", "#d19c66", "#e7c996"];
@@ -336,7 +349,16 @@ function paintReach(region, tools) {
       [1490, 464],
     ])
       spray(left, top, 17, 6, ["#32382a", "#54603c", "#888249"], 79, 4, -0.15);
-    castPipe("M1486 410Q1456 403 1456 431V444", 16, [1447, 398, 45, 53]);
+    castPipe(
+      [
+        [1486, 410],
+        [1470, 408],
+        [1460, 413],
+        [1456, 425],
+        [1456, 444],
+      ],
+      16,
+    );
     patch(1456, 444, 10, 4, "#b27852");
     patch(1456, 445, 8, 3, "#201f22");
     path("M1452 445Q1456 449 1451 457L1464 459Q1459 453 1460 445Z", "#b0c4beab");
@@ -371,22 +393,43 @@ function paintReach(region, tools) {
       }
       brush.restore();
     }
-    function rib(shape, width) {
-      path(shape, "#1b2025", width + 3);
-      path(shape, "#70402f", width);
-      local(-1, -1.5, 1, () => path(shape, "#ca8b58", width * 0.26));
-    }
     function tank(left, base, radius, height) {
       local(left, base, 1, () => {
-        const metal = brush.createLinearGradient(-radius, 0, radius, 0);
-        ["#242730", "#385252", "#749086", "#51675c", "#30474a", "#27292c"].forEach((ink, index) => {
-          metal.addColorStop(index / 5, ink);
-        });
         const belly = `M${-radius} 0v-${height}c0 -${radius * 0.64} ${radius * 2} -${radius * 0.64} ${radius * 2} 0V0q-${radius} ${radius * 0.47} -${radius * 2} 0Z`;
-        path(belly, metal);
-        patina(belly, -radius, -height - radius * 0.5, radius * 2, height + radius);
+
+        path(belly, "#313538");
+        brush.save();
+        brush.clip(new Path2D(belly));
+        const plates = [
+          "#454647",
+          "#465c56",
+          "#738170",
+          "#627767",
+          "#475c54",
+          "#394849",
+          "#343637",
+        ];
+        for (const [index, tone] of plates.entries()) {
+          const x = radius * (((index + 0.5) * 2) / plates.length - 1);
+          drag(x, -height - radius, x - 2, radius * 0.7, radius * 0.39, tone);
+          for (let y = -height - radius * 0.48; y < radius * 0.2; y += 8 + rand(13)) {
+            const seam = x + rand(radius * 0.24) - radius * 0.12;
+            drag(
+              seam,
+              y,
+              seam - 1,
+              y + 8 + rand(30),
+              2 + rand(7),
+              pick(["#ad693d83", "#34443ebd", "#afa68180", "#382d308f"]),
+            );
+          }
+        }
+        brush.restore();
         for (const level of [-height, -height * 0.6, -height * 0.24, 0]) {
-          rib(`M${-radius} ${level}q${radius} ${radius * 0.46} ${radius * 2} 0`, 3.5);
+          const hoop = [];
+          for (let i = -4; i <= 4; i++)
+            hoop.push([(radius * i) / 4, level + radius * 0.23 * (1 - (i * i) / 16)]);
+          castPipe(hoop, 4);
           for (let mark = -0.9; mark < 1; mark += 0.22)
             patch(radius * mark, level + radius * 0.23 * (1 - mark * mark) - 1, 1.1, 1, "#d6ac74");
         }
@@ -417,10 +460,33 @@ function paintReach(region, tools) {
       );
       patch(left - 15, base - 6, width * 0.7, 21, "#12182080", -0.08);
     }
-    castPipe("M24 721V795Q24 843 96 856L192 870", 16, [0, 705, 207, 180]);
+    castPipe(
+      [
+        [24, 721],
+        [24, 795],
+        [29, 817],
+        [44, 835],
+        [66, 848],
+        [96, 856],
+        [192, 870],
+      ],
+      16,
+    );
     tools.masonry(14, 728, 185, -16, 27);
     tank(44, 686, 51, 108);
-    castPipe("M42 554V541Q42 525 60 525H95Q117 525 117 546V632", 11, [32, 515, 96, 128]);
+    castPipe(
+      [
+        [42, 554],
+        [42, 540],
+        [47, 529],
+        [60, 525],
+        [95, 525],
+        [111, 530],
+        [117, 546],
+        [117, 632],
+      ],
+      11,
+    );
     const shed = "M82 728V640L151 584L205 636V736L146 748Z";
     path(shed, wash(592, 741, "#c19064", "#92624c", "#4d342d", "#26272a"));
     brush.save();
@@ -447,7 +513,15 @@ function paintReach(region, tools) {
     for (let line = 0; line < 11; line++)
       stroke(45 + line * 5.7, 641 + line, 105 + line * 5, 579, "#8e8a72", 1.6);
     patina(roof, 44, 576, 114, 78);
-    rib("M40 642L105 654L156 576L214 642", 6);
+    castPipe(
+      [
+        [40, 642],
+        [105, 654],
+        [156, 576],
+        [214, 642],
+      ],
+      7,
+    );
     path("M49 647L105 657V747L49 729Z", "#282a2a");
     for (const across of [57, 73, 89]) {
       const level = 663 + (across - 57) * 0.21;
@@ -459,7 +533,18 @@ function paintReach(region, tools) {
         stroke(across, level + shift, across + 10, level + shift + 2, "#241e21", 2);
     }
     path("M115 746V691A41 41 0 0 1 197 691V737Z", wash(648, 743, "#0d1920", "#382a28", "#171e23"));
-    rib("M112 744V689A44 44 0 0 1 200 689V737", 5);
+    castPipe(
+      [
+        [112, 744],
+        [112, 689],
+        ...Array.from({ length: 8 }, (_, i) => [
+          156 - 44 * cos(((i + 1) * PI) / 8),
+          689 - 44 * sin(((i + 1) * PI) / 8),
+        ]),
+        [200, 737],
+      ],
+      6,
+    );
     for (let pane = 0; pane < 9; pane++) {
       const across = 132 + pane * 6,
         height = 20 + Math.min(pane, 8 - pane) * 4;
@@ -474,9 +559,26 @@ function paintReach(region, tools) {
       );
     }
     mist(156, 628, 43, 40, "#f48b395c");
-    rib("M127 632H185M123 644H190", 3);
+    for (const y of [632, 644])
+      castPipe(
+        [
+          [125, y],
+          [188, y],
+        ],
+        4,
+      );
     tank(156, 744, 26, 39);
-    castPipe("M23 694V733Q23 761 52 759L131 746", 10, [10, 685, 131, 86]);
+    castPipe(
+      [
+        [23, 694],
+        [23, 733],
+        [29, 752],
+        [40, 758],
+        [52, 759],
+        [131, 746],
+      ],
+      10,
+    );
     for (const [left, base] of [
       [24, 714],
       [59, 749],
@@ -669,11 +771,19 @@ function paintReach(region, tools) {
       }
       local(-51, -62, 1, () => wheel(57, true));
       castPipe(
-        "M-52 -62H-148Q-166 -62 -166 -44V-29Q-166 -13 -189 -13L-241 -4",
+        [
+          [-52, -62],
+          [-148, -62],
+          [-161, -58],
+          [-166, -44],
+          [-166, -29],
+          [-171, -18],
+          [-189, -13],
+          [-241, -4],
+        ],
         18,
-        [-246, -74, 202, 86],
       );
-      for (const across of [-91, -101, -138]) stroke(across, -73, across, -51, "#322b2a", 5);
+      for (const across of [-91, -101, -138]) strut(brush, across, -73, across, -51, 6);
       for (const [across, top, span] of [
         [-118, -113, 36],
         [129, -148, 54],
@@ -1125,20 +1235,28 @@ function paintReach(region, tools) {
     field(519, 826, 136, 54, ["#4b4e35", "#907038", "#b98c4e", "#efd796"]);
     windingHall();
     for (let offset = 0; offset < 3; offset++) {
-      const level = 876 + offset * 29;
+      const level = 876 + offset * 29,
+        bend = 366 - offset * 33;
       castPipe(
-        `M-10 ${level + 42}L295 ${level}Q${395 - offset * 33} ${level - 14} ${395 - offset * 33} ${level + 67}V1104`,
+        [
+          [-10, level + 42],
+          [295, level],
+          [bend, level - 3],
+          [bend + 17, level + 4],
+          [bend + 26, level + 24],
+          [bend + 29, level + 67],
+          [bend + 29, 1104],
+        ],
         22,
-        [0, 851, 411, 245],
       );
       for (const start of [179, 248, 286])
-        stroke(
+        strut(
+          brush,
           start,
           level + (295 - start) * 0.14 - 13,
           start + 4,
           level + (295 - start) * 0.14 + 14,
-          "#28282a",
-          6,
+          8,
         );
     }
     field(1609, 961, 302, 88, ["#263731", "#675737", "#896439", "#cda257"]);
