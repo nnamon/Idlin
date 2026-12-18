@@ -7,6 +7,8 @@ import {
   aimLevel,
   braceLevel,
   braceTicks,
+  counterDamage,
+  counterLevel,
   dashBonus,
   dashExample,
   dashLevel,
@@ -234,7 +236,11 @@ export function help(c: string) {
             aimLevel +
             ": Bow +" +
             aimDamage +
-            " during Snare."
+            " during Snare. Hunting " +
+            counterLevel +
+            " gives Musket +" +
+            counterDamage +
+            " in the last second of a moving trail charge."
           : c === "lift"
             ? " At Engineering " +
               braceLevel +

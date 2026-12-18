@@ -276,6 +276,17 @@ function samples(load, court, jewel, make, glass) {
 
     return groups;
   }
+  if (process.argv.includes("--counter")) {
+    const names = require("./crew.cjs").readCrew().names;
+    const trip = run(names, "joshyboy88");
+    for (const name of names) trip.order("else style musket", name);
+    trip.shot(54872, "counter-hit", ["−26"]);
+    trip.shot(54873, "musket", "skills", /Hunting 35.*Musket \+6/s);
+    trip.advance(91330);
+    trip.restart();
+    trip.shot(91331, "counter-save", ["Kill −16"], null, "OatmilkOtis");
+    return groups;
+  }
   if (process.argv.includes("--aim")) {
     const trip = run(require("./crew.cjs").readCrew().names, "joshyboy88");
     trip.advance(35000);
@@ -696,6 +707,7 @@ async function run() {
       "opening",
       "flank",
       "recall",
+      "counter",
       "aim",
       "rattle",
       "reforge",

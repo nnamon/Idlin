@@ -161,6 +161,50 @@ function check(rules) {
     pack().contacts.find((hit) => hit.at === 35830 && hit.finish),
     { at: 35830, name: "joshyboy88", damage: 7, finish: true },
   );
+  const { counterShot } = rules.progression;
+  const gunner = volunteer(XP_TABLE[35]);
+  const attack = { charge: 10, rootUntil: 100 };
+  assert.equal(counterShot(volunteer(XP_TABLE[35] - 1), "Musket", attack, 100), 0);
+  assert.equal(counterShot(gunner, "Musket", attack, 99), 0);
+  for (const style of ["Bow", "Briar", "Sword", undefined])
+    assert.equal(counterShot(gunner, style, attack, 100), 0);
+  for (const charge of [0, 1, 10, 11])
+    assert.equal(
+      counterShot(gunner, "Musket", { charge }, 100),
+      charge === 1 || charge === 10 ? 6 : 0,
+    );
+  assert.match(p.help("hunt").help, /Hunting 35.*Musket \+6/);
+  t = r.valley(names, true);
+  t.voyage = true;
+  for (const m of t.crew) assert(p.edit(m, "else style musket"));
+  advance(54872);
+  assert.equal(t.packs[2].contacts.at(-1).damage, 26);
+  advance(91330);
+  const normal = createRuntime({
+    ...rules,
+    progression: { ...rules.progression, counterShot: () => 0 },
+  });
+  const save = r.packWorld(t);
+  const exposed = normal.unpackWorld(save, names);
+  const resumed = r.unpackWorld(save, names);
+  const xp = () => t.crew.find((m) => m.name === "OatmilkOtis").xp.hunting;
+  const before = xp();
+  for (const tick of [91331, 91332]) {
+    advance(tick);
+    r.stepVoyage(resumed);
+    normal.stepVoyage(exposed);
+    assert.equal(r.packWorld(resumed), r.packWorld(t));
+  }
+  assert.deepEqual(t.packs[2].contacts.at(-1), {
+    at: 91331,
+    name: "OatmilkOtis",
+    damage: 16,
+    finish: true,
+  });
+  assert.equal(xp() - before, 16 * 4 + rules.progression.guardXP);
+  assert.equal(exposed.packs[2].contacts.at(-1).damage, 14);
+  assert.equal(exposed.crew.find((m) => m.name === "tinytoaster").knock, 91332);
+  assert.notEqual(t.crew.find((m) => m.name === "tinytoaster").knock, 91332);
   return finish;
 }
 const bundled = Function(

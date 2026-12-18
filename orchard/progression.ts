@@ -118,6 +118,23 @@ export function aimedShot(
     ? aimDamage
     : 0;
 }
+export const counterLevel = 35;
+export const counterDamage = 6;
+export const counterTicks = 10;
+export function counterShot(
+  hunter: Citizen,
+  style: string | undefined,
+  pack: { charge: number; rootUntil?: number },
+  tick: number,
+) {
+  return style === "Musket" &&
+    pack.charge > 0 &&
+    pack.charge <= counterTicks &&
+    tick >= (pack.rootUntil ?? 0) &&
+    huntingLevel(hunter) >= counterLevel
+    ? counterDamage
+    : 0;
+}
 export const guardXP = 4500;
 export const riskXP = 1200;
 const ranks = [10, 20, 30, 40, 50, 60, 70, 80, 90, 93, 96, 99];
@@ -178,21 +195,26 @@ export function ledger(member: Citizen) {
       effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;
     if (trade === "hauling" && level >= packLevel)
       effect += level >= recallLevel ? " · !recall full pace" : " · Recall at " + recallLevel;
+    if (trade === "hunting" && level >= counterLevel)
+      effect =
+        "+" +
+        bonus +
+        " · Snare Bow +" +
+        aimDamage +
+        " · Charge ≤" +
+        counterTicks / 10 +
+        "s Musket +" +
+        counterDamage;
+    else if (trade === "hunting" && level >= snareLevel)
+      effect += " · Bow +" + aimDamage + " in Snare" + (level < aimLevel ? " at " + aimLevel : "");
     const [name, threshold, benefit, command] = abilities[trade];
     const ability =
       name + (level >= threshold ? " ready" : " at " + threshold) + " · 1 glass · " + benefit;
+
     return [
       trades[trade] + " " + level,
       next,
-      !bonus
-        ? "Level 10 · " + effect
-        : trade === "hunting" && level >= snareLevel
-          ? effect +
-            " · Bow +" +
-            aimDamage +
-            " in Snare" +
-            (level < aimLevel ? " at " + aimLevel : "")
-          : effect,
+      !bonus ? "Level 10 · " + effect : effect,
       ability,
       command,
     ];

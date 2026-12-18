@@ -377,6 +377,9 @@ plan runs.
   At Hunting 30 your Bow hits deal 4 extra damage during those three
   seconds, even if another hunter set the snare. The arrow must land
   before the timer runs out. Briar cannot extend the bonus.
+  At Hunting 35 a Musket hit deals 6 extra damage in the last second
+  of a trail charge. The shot must land while the charge is counting down.
+  Snare and Briar pause the countdown and the bonus.
 - Friends counts others in the fight before anyone changes direction.
   Load is cargo before the first kill pays out. Ticks run at ten per
   second. Held counts fitted glass even in a stored kit, and fur is the mantle material rank.
