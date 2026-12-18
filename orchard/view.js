@@ -3408,6 +3408,8 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "bindweed")
+    note("Briar · Hold a charge for " + loot.bindHold + " ticks.");
   if (piece.item.unique === "hoist")
     note("Basin · Tears on a lethal hit. Return with 1 HP. Pursuit can still kill.");
   if (piece.item.unique === "rattle")
@@ -3589,16 +3591,17 @@ function showRewards(ledger, pieces, aboard) {
       if (stream) option.textContent += " · " + price;
     });
     if (menu.childElementCount > 1) row.append(menu);
-    const rigs = loot.hoists(piece);
+    const rigs = loot.fittings(piece);
     if (rigs.length) {
       const rig = document.createElement("details");
       rig.className = "craft hoist";
       rig.name = "craft";
       const summary = document.createElement("summary");
-      const { glass, Hemp, Wool } = rigs[0].cost;
-      const price = glass + " glass + " + Hemp + " Hemp + " + Wool + " Wool";
-      summary.textContent = "Hoist · " + price;
-      rig.append(summary, "Survive one lethal Basin hit and retreat.");
+      const { glass, materials, name, effect } = rigs[0];
+      const stock = Object.entries(materials);
+      const price = [glass + " glass", ...stock.map(([key, n]) => n + " " + key)].join(" + ");
+      summary.textContent = name + " · " + price;
+      rig.append(summary, effect);
       for (const [index, r] of rigs.entries())
         craft(
           rig,
@@ -3606,7 +3609,7 @@ function showRewards(ledger, pieces, aboard) {
           "Rig line " + (index + 1),
           price,
           "Keep " + r.keep + (r.lose ? " · Lose " + r.lose : ""),
-          selected.stash >= glass && town.stores?.Hemp >= Hemp && town.stores?.Wool >= Wool,
+          selected.stash >= glass && stock.every(([key, n]) => town.stores?.[key] >= n),
         );
       row.append(rig);
     }

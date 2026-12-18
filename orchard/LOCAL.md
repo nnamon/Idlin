@@ -535,6 +535,12 @@ these during travel between landings, outside the Basin.
 - `!discard 1` permanently removes a stored piece.
 
 You can wear a coat, a charm, one weapon, a mantle, a sash, a cloak and a jewel.
+During travel, `!bind 53 keep 1` turns stored magic Briar weapon #53
+(level 10 or higher) into Bindweed. Keep the chosen line and lose the
+other. This costs 3 personal glass, 4 city Reeds and 2 Copper. Equip it
+and choose Briar to hold a charging enemy for 18 ticks on trails and in
+the Basin. A hit during an existing hold does not extend it.
+
 Choose `!sword` for blades, `!bow` for bows, `!musket` for guns or
 `!briar` for thorn switches and staves while style changes are available. A mismatched piece stays worn and can still be lost in the
 Basin. Its modifiers are inactive until the style matches.

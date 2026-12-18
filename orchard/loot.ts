@@ -229,7 +229,7 @@ function huntItem(item: Item) {
     if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
     if (item.unique === "hoist")
       return item.base === "padded_coat" && allowed.has(item.lines[0]!.line);
-    if (item.unique !== "blot") return false;
+    if (item.unique !== "blot" && item.unique !== "bindweed") return false;
   }
   const base = baseOf(item.base)!;
   if (base.slot === "weapon")
@@ -579,47 +579,69 @@ export function temper(
   return true;
 }
 
-const rigging = { glass: 3, Hemp: 4, Wool: 2 };
-export function hoists(piece: Piece) {
+export const bindHold = 18;
+const rigging = {
+  hoist: {
+    name: "Hoist",
+    materials: { Hemp: 4, Wool: 2 },
+    effect: "Survive one lethal Basin hit and retreat.",
+  },
+  bind: {
+    name: "Bindweed",
+    materials: { Reeds: 4, Copper: 2 },
+    effect: "Briar · Hold a charge for " + bindHold + " ticks.",
+  },
+};
+export function fittings(piece: Piece) {
   const { item } = piece;
   if (
     piece.state !== "stored" ||
     piece.offer ||
     !isRolled(item) ||
     item.rarity !== "magic" ||
-    item.base !== "padded_coat" ||
     item.level < uniqueLevel
   )
     return [];
+  const verb =
+    item.base === "padded_coat" ? "hoist" : baseOf(item.base)?.family === "briar" ? "bind" : null;
+  if (!verb) return [];
   return item.lines.map((line, i) => ({
-    command: "hoist " + piece.id + " keep " + (i + 1),
+    command: verb + " " + piece.id + " keep " + (i + 1),
     keep: rollText(line),
     lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
-    cost: rigging,
-    item: { ...item, rarity: "unique", unique: "hoist", lines: [line] } as Item,
+    ...rigging[verb],
+    glass: 3,
+    item: {
+      ...item,
+      rarity: "unique",
+      unique: verb === "bind" ? "bindweed" : "hoist",
+      lines: [line],
+    } as Item,
   }));
 }
-export function hoist(
+export function rig(
   town: Town & { stores?: Record<string, number>; setGlass: number },
   member: Customer,
   command: string,
 ) {
-  const match = /^hoist ([1-9][0-9]*) keep [12]$/.exec(command);
+  const match = /^(?:hoist|bind) ([1-9][0-9]*) keep [12]$/.exec(command);
   if (!match || glass.locked(town, member)) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
   if (!piece) return false;
-  const recipe = hoists(piece).find((r) => r.command === command);
+  const recipe = fittings(piece).find((r) => r.command === command);
   const { stores } = town;
   if (
     !recipe ||
     !stores ||
-    !(member.stash >= rigging.glass && stores.Hemp! >= rigging.Hemp && stores.Wool! >= rigging.Wool)
+    !(
+      member.stash >= recipe.glass &&
+      Object.entries(recipe.materials).every(([name, n]) => (stores[name] ?? 0) >= n)
+    )
   )
     return false;
-  member.stash -= rigging.glass;
-  town.setGlass += rigging.glass;
-  stores.Hemp! -= rigging.Hemp;
-  stores.Wool! -= rigging.Wool;
+  member.stash -= recipe.glass;
+  town.setGlass += recipe.glass;
+  for (const [name, n] of Object.entries(recipe.materials)) stores[name]! -= n;
   delete piece.plain;
   piece.item = recipe.item;
   return true;
@@ -793,11 +815,13 @@ export function validShot(shot: { crit?: true; style?: string; span?: number; ho
     !Array.isArray(shot) &&
     (shot.crit === undefined || shot.crit === true) &&
     (shot.span === undefined || (shot.style === "Musket" && [0, 1, 2].includes(shot.span))) &&
-    (shot.hold === undefined || (shot.style === "Briar" && holds.some((n) => n === shot.hold)))
+    (shot.hold === undefined ||
+      (shot.style === "Briar" && (shot.hold === bindHold || holds.some((n) => n === shot.hold))))
   );
 }
 export function holdTicks(member: Member, piece = weapon(member)) {
   if (styleOf(member) !== "Briar" || !piece || weaponStyle(piece) !== "Briar") return 5;
+  if (piece.item.unique === "bindweed") return bindHold;
   return holds[baseOf(piece.item.base)!.index];
 }
 
@@ -930,6 +954,7 @@ export function inventory(member: Member, lost: boolean, message: string) {
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
     const item = describe(piece);
     const lines = item.lines.map((line, i) => i + 1 + ". " + line);
+    if (piece.item.unique === "bindweed") lines.push(rigging.bind.effect.slice(0, -1));
     const level = isRolled(piece.item) ? [item.rarity + " Lv " + item.level] : [];
     return {
       accepted: true,

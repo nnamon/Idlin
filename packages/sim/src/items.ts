@@ -312,7 +312,15 @@ export const UNIQUES: readonly Unique[] = Object.freeze([
   Object.freeze({ id: "rattle", name: "The Rattle", slot: "charm" as const, family: null }),
   Object.freeze({ id: "last_call", name: "Last Call", slot: "charm" as const, family: null }),
 ]);
-export const uniqueOf = (id: string): Unique | undefined => UNIQUES.find((u) => u.id === id);
+// Crafted in Orchard only. Keep it outside the six-way random drop table.
+const bindweed = Object.freeze({
+  id: "bindweed",
+  name: "Bindweed",
+  slot: "weapon",
+  family: "briar",
+} as const);
+export const uniqueOf = (id: string) =>
+  id === "bindweed" ? bindweed : UNIQUES.find((u) => u.id === id);
 
 /** How many lines of each kind a rarity may have, and how many it rolls. */
 const RULES: Readonly<
@@ -485,7 +493,7 @@ export const canWear = (arms: number, item: Pick<Item, "level">): boolean => 2 *
 /** What the card and the news call the item: "Heavy long blade of Haste" for a magic one. */
 export function itemName(item: Item): string {
   const base = baseOf(item.base) as Base;
-  if (item.rarity === "unique") return (uniqueOf(item.unique) as Unique).name;
+  if (item.rarity === "unique") return uniqueOf(item.unique)!.name;
   if (item.rarity === "rare") return base.name;
   const words = (kind: "prefix" | "suffix"): string[] =>
     item.lines.flatMap((r) => {

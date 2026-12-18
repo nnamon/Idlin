@@ -48,7 +48,7 @@ function check(rules) {
   ])
     assert(!order(bad));
   for (const patch of [{ stash: 2 }, { booking: {} }])
-    assert(!rules.loot.hoist(t, { ...owner(), ...patch }, cmd));
+    assert(!rules.loot.rig(t, { ...owner(), ...patch }, cmd));
   for (const patch of [
     { stores: { Hemp: 3, Wool: 2 } },
     { stores: { Hemp: 4, Wool: 1 } },
@@ -56,7 +56,7 @@ function check(rules) {
     { expedition: {} },
     { commission: { client: owner() } },
   ])
-    assert(!rules.loot.hoist({ ...t, ...patch }, owner(), cmd));
+    assert(!rules.loot.rig({ ...t, ...patch }, owner(), cmd));
   for (const patch of [
     { offer: "quietkoala" },
     { state: "worn" },
@@ -64,7 +64,7 @@ function check(rules) {
     { item: { ...coat().item, level: 9 } },
     { item: { ...coat().item, rarity: "rare" } },
   ])
-    assert.deepEqual(rules.loot.hoists({ ...coat(), ...patch }), []);
+    assert.deepEqual(rules.loot.fittings({ ...coat(), ...patch }), []);
   assert.equal(r.packWorld(t), start);
   assert(order("hoist 43 keep 2"));
   assert.deepEqual(coat().item.lines, [lines[1]]);
@@ -145,12 +145,104 @@ function check(rules) {
   assert.equal(scout().state, "home");
   assert(!scout().hoisted);
   assert.equal(coat().state, "worn");
-  assert.equal(rules.loot.hoists({ ...coat(), state: "stored" }).length, 1);
+  assert.equal(rules.loot.fittings({ ...coat(), state: "stored" }).length, 1);
   assert.equal(scout().pendingHunting, xp);
+  return r.packWorld(t);
+}
+function bind(rules) {
+  const r = createRuntime(rules),
+    l = rules.loot;
+  const who = "xXxKittyKatxXx";
+  let t = r.valley(names, true);
+  t.voyage = true;
+  for (const m of t.crew) assert(r.programs.edit(m, "else style briar"));
+  const advance = (city, tick) => {
+    while (city.tick < tick) r.stepVoyage(city);
+  };
+  advance(t, 32400);
+  const owner = () => t.crew.find((m) => m.name === who);
+  const staff = () => owner().loot.find((p) => p.id === 53);
+  const reload = () => r.unpackWorld(r.packWorld(t), names);
+  const order = (id) => r.issueOrder(t, who, id);
+  const before = r.packWorld(t),
+    line = staff().item.lines[0],
+    paid = t.setGlass;
+  const cmd = "bind 53 keep 1";
+  const clock = require("./clock.cjs").localClock(names, before, null, undefined, true);
+  assert(clock.chat(who, "!" + cmd));
+  assert.match(clock.inventory(who, "!item 53").help, /Bindweed.*18 ticks/);
+  for (const id of ["bind 53 keep 2", "bind 053 keep 1", "hoist 53 keep 1", "bind 53"])
+    assert(!order(id));
+  for (const patch of [
+    { stores: { Reeds: 3, Copper: 2 } },
+    { stores: { Reeds: 4, Copper: 1 } },
+    { phase: "landing" },
+    { expedition: {} },
+    { commission: { maker: owner() } },
+  ])
+    assert(!l.rig({ ...t, ...patch }, owner(), cmd));
+  for (const patch of [{ stash: 2 }, { booking: {} }])
+    assert(!l.rig(t, { ...owner(), ...patch }, cmd));
+  for (const patch of [
+    { offer: "quietkoala" },
+    { state: "worn" },
+    { state: "stashed" },
+    { item: { ...staff().item, level: 9 } },
+    { item: { ...staff().item, rarity: "rare" } },
+  ])
+    assert.deepEqual(l.fittings({ ...staff(), ...patch }), []);
+  assert.equal(r.packWorld(t), before);
+
+  assert(order(cmd));
+  assert(!order(cmd));
+  assert.equal(t.setGlass, paid + 3);
+  assert.deepEqual([owner().stash, t.stores.Reeds, t.stores.Copper], [1, 68, 124]);
+  assert.deepEqual(staff().item.lines, [line]);
+  assert.equal(staff().item.unique, "bindweed");
+  const crafted = r.packWorld(t);
+  assert.equal(clock.snapshot(), crafted);
+  staff().item.base = "charm";
+  assert.throws(reload);
+  t = r.unpackWorld(crafted, names);
+  assert(order("give 53 quietkoala"));
+  assert(r.issueOrder(t, "quietkoala", "accept 53"));
+  assert(
+    reload()
+      .crew.find((m) => m.name === "quietkoala")
+      .loot.some((p) => p.id === 53 && p.item.unique === "bindweed"),
+  );
+  t = r.unpackWorld(crafted, names);
+  assert(order("wear 53"));
+  assert.equal(l.holdTicks({ ...owner(), style: "Bow" }), 5);
+  assert.equal(l.holdTicks({ ...owner(), style: "Briar" }), 18);
+  assert(!l.validShot({ style: "Briar", hold: 19 }));
+  assert(!l.validShot({ style: "Bow", hold: 18 }));
+  // Keep the same glass spend and assignments. Isolate the original switch hold.
+  const basic = createRuntime({
+    ...rules,
+    loot: {
+      ...l,
+      holdTicks(m) {
+        return l.weapon(m)?.id === 53 ? 9 : l.holdTicks(m);
+      },
+    },
+  });
+  const plain = reload();
+  while (plain.tick < 34723) basic.stepVoyage(plain);
+  advance(t, 34703);
+  assert(t.packs[2].shots.some((s) => s.arrival === 34704 && s.hold === 18));
+  const resume = reload();
+  for (const city of [t, resume]) advance(city, 34723);
+  assert.equal(r.packWorld(t), r.packWorld(resume));
+  assert.equal(plain.packs[2].rush, 34723);
+  assert.equal(plain.crew.find((m) => m.name === who).knock, 34723);
+  assert.notEqual(owner().knock, 34723);
+  assert.equal(t.packs[2].charge, 9);
   return r.packWorld(t);
 }
 const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + ";return orchardRules",
 )();
 assert.equal(check(require("./rules.ts")), check(bundle));
-console.log("Hoist saved #43 once on the Opal road in both builds.");
+assert.equal(bind(require("./rules.ts")), bind(bundle));
+console.log("Hoist rescued a scout and Bindweed delayed a charge in both builds.");

@@ -202,7 +202,7 @@ export function help(c: string) {
     return {
       accepted: true,
       help:
-        "Find gear with !bag and !item N. Recipes in !help temper, !help reforge and !help hoist. City orders in !help city. Try !help style. Decisions are " +
+        "Find gear with !bag and !item N. Recipes in !help temper, !help reforge, !help bind and !help hoist. City orders in !help city. Try !help style. Decisions are " +
         decisions +
         ".",
       example: example("style"),

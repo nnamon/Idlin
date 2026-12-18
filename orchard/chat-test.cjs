@@ -147,6 +147,13 @@ async function check(folder) {
   assert.equal(replies.at(-2)[0], host);
   assert.equal(replies.at(-2)[1].example, "!hoist 43 keep 1");
   assert.match(replies.at(-1)[1].hint, /!help hoist/);
+  const maker = citizens.find((c) => c.name === "pixel_pete").id;
+  assert(message(maker, "bind-help", "!help bind"));
+  assert(!message(maker, "bind-refused", "!bind 53 keep 1"));
+  await flush();
+  assert.equal(replies.at(-2)[0], maker);
+  assert.equal(replies.at(-2)[1].example, "!bind 53 keep 1");
+  assert.match(replies.at(-1)[1].hint, /!help bind/);
   assert.equal(room.length, 0);
   assert.equal(fs.readFileSync(file, "utf8"), before);
   const edit = "!rule hunt stay if ticks>137";

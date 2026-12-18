@@ -267,6 +267,14 @@ function orderInput(crew, owner, output = {}) {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
+        if (message === "!help bind") {
+          response = {
+            accepted: true,
+            help: "During travel, keep one line on a stored Lv 10+ magic Briar weapon. Bindweed holds a charge for 18 ticks. Spend 3 glass, 4 city Reeds and 2 Copper.",
+            example: "!bind 53 keep 1",
+          };
+          return true;
+        }
         if (message === "!help city") {
           response = { accepted: true, hint: owner.cityHelp() };
           return true;
@@ -326,6 +334,9 @@ function orderInput(crew, owner, output = {}) {
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
         if (city && streamer && owner.cityHelp) response.hint = owner.cityHelp(message, accepted);
+        else if (!accepted && /^!bind(?: |$)/.test(message))
+          response.hint =
+            "Check the stored Briar weapon, line and materials during travel. Try !help bind.";
         else if (!accepted)
           response.hint =
             city && !streamer

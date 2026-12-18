@@ -74,6 +74,19 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(2172 + 1935, "held", 0);
     return groups;
   }
+  if (process.argv.includes("--bind")) {
+    const names = require("./crew.cjs").readCrew().names;
+    const trip = run(names, "xXxKittyKatxXx");
+    for (const name of names) trip.order("else style briar", name);
+    trip.shot(32400, "recipe", 53, /Bindweed.*!bind 53 keep 1/s);
+    trip.order("bind 53 keep 1");
+    trip.shot(32401, "bound", 53, /Bindweed.*18 ticks/s);
+    trip.order("wear 53");
+    trip.advance(34703);
+    trip.restart();
+    trip.shot(34723, "held-briar", 53, /Bindweed/);
+    return groups;
+  }
   if (process.argv.includes("--hoist")) {
     for (const rig of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
@@ -699,6 +712,7 @@ async function run() {
   const prefix =
     [
       "returns",
+      "bind",
       "hoist",
       "drill",
       "dredger",
@@ -731,14 +745,14 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
-    if (prefix === "hoist")
+    if (prefix === "hoist" || prefix === "bind")
       await require("./stash-view.cjs").controls(
         browser,
         folder,
         load("runtime"),
         false,
         false,
-        true,
+        prefix,
       );
     if (prefix === "reforge")
       await require("./stash-view.cjs").controls(browser, folder, load("runtime"), false, true);
@@ -945,6 +959,7 @@ async function run() {
               prefix === "rattle" ||
               prefix === "returns" ||
               prefix === "hoist" ||
+              prefix === "bind" ||
               prefix === "silver" ||
               prefix === "reforge" ||
               prefix === "dash" ||
