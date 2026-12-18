@@ -79,8 +79,11 @@ type Walker = Assignment & {
   returnRoad?: unknown;
 };
 
-// On open ground each trail has its own approach. Blend from the quay
-// into the local normal, then fan into four firing positions at the end.
+function millFile(m: Walker) {
+  return m.role === 6 && (m.partySize ?? 0) > 22 && m.road.ice && !m.returnRoad;
+}
+
+// Blend from the quay into the local normal, then fan into four firing positions.
 export function openGround(m: Walker, travel: number, uphill = false): [number, number] {
   const road = m.road;
   const remaining = road.length - travel;
@@ -96,7 +99,10 @@ export function openGround(m: Walker, travel: number, uphill = false): [number, 
     road.stairStart === undefined
       ? 1
       : 0.54 + 0.46 * Math.min(1, Math.max(0, road.stairStart - at, at - road.stairEnd!) / 60);
-  const side = width * ((lane + (m.direction < 0 ? 10 : 0)) * (1 - fan) + m.lane * fan);
+  // The mill party winds in arrival order. Leave its laden file outside
+  // both incoming lines and merge gradually at the turning point.
+  const returning = millFile(m) && !m.recall ? 42 : 10;
+  const side = width * ((lane + (m.direction < 0 ? returning : 0)) * (1 - fan) + m.lane * fan);
   const [start, level] = road.points[0]!;
   const [qx, qy] =
     m.quaySlot !== undefined
@@ -279,6 +285,9 @@ export function stairTravel(m: Walker, travel: number) {
 // A pack can fall for several citizens on one tick. Let the rear rank
 // (nearest the quay) start back first when their road distances coincide.
 export function returnStep(crew: Walker[], member: Walker, step: number) {
+  // A finished mill worker can pass the hands still winding. Waiting for
+  // every later wave to turn first would strand the whole file.
+  if (millFile(member) && !member.recall) return step;
   // A recalled hunter turns alone. Take short steps between the ranks in
   // the clearing instead of waiting for the whole file to turn.
   if (member.recall) {
@@ -404,25 +413,27 @@ function delay(m: Walker) {
   const [x] = quayPlace(m.quaySlot!);
   return Math.max(0, Math.round((985 - x) / 6));
 }
-// Two quay files hold 22 citizens. A party spilling into another file
-// needs time to join the approach. The glass crew also stops to wind.
-function release(m: Walker, gap: number) {
-  if (!m.partySize) return m.wave * gap;
-  if (m.partySize > 22) {
-    // Four ranks can turn in the clearing. Wait a round trip before
-    // sending the next group down a trail with a queue on the quay.
-    const trip = Math.ceil((2 * (m.road.trail ?? m.road).length) / 5.2);
-    return m.wave * (m.role === 6 ? 5 : 7) + Math.floor(m.wave / 16) * trip;
-  }
-  return m.wave * Math.max(gap, m.role === 6 ? 3 : 2);
-}
 export function iceRelease(m: Walker, gap: number) {
-  // One narrow shelf before the lift opens, even with a short queue.
-  return release(m, m.partySize ? Math.max(7, gap) : gap);
+  if (!m.partySize) return m.wave * gap;
+  // Keep a single party on the narrow shortcut before the lift opens.
+  if (m.partySize > 22) {
+    const trip = Math.ceil((2 * (m.road.trail ?? m.road).length) / 5.2);
+    return m.wave * 7 + Math.floor(m.wave / 16) * trip;
+  }
+  return m.wave * Math.max(7, gap);
 }
 export function wait(m: Walker, gap: number) {
-  const order = release(m, gap);
-  if (!m.partySize || m.partySize > 22) return order;
+  if (!m.partySize) return m.wave * gap;
+  if (m.partySize > 22) {
+    // Allow six ticks between arrivals at the fork. Rear ranks spend
+    // part of that interval walking from their places. Keep at least
+    // seven ticks between pairs even when the quay files wrap around.
+    const release = Math.max(Math.floor((7 * m.wave) / 2), 6 * m.wave - 2 - delay(m));
+    // Beyond a full 30-hand mill crew, allow another three ticks per turn.
+    const winding = m.role === 6 ? Math.max(0, m.wave - 30) * 3 : 0;
+    return release + winding;
+  }
+  const order = m.wave * Math.max(gap, m.role === 6 ? 3 : 2);
   // Give the upper hunt 36 ticks (18 hunters at two ticks each). The
   // slower glass file follows 16 ticks later, leaving 28 of the initial
   // 80 dispatch ticks for the back row to leave.

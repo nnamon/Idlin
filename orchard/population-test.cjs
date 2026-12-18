@@ -267,8 +267,8 @@ function owner() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-function crowdedTrail(r, destination) {
-  const names = roster(64);
+function crowdedTrail(r, destination, size) {
+  const names = roster(size);
   let town = r.valley(names, true);
   town.voyage = true;
   for (const m of town.crew) {
@@ -277,14 +277,19 @@ function crowdedTrail(r, destination) {
   }
   r.assignments(town);
   const hunters = town.crew.filter((m) => m.role >= 5);
-  assert.equal(hunters.length, 59);
+  assert.equal(hunters.length, size - 5);
   assert(hunters.every((m) => m.role === 5 + destination));
   const out = new Set();
+  const order = hunters.toSorted((a, b) => a.wave - b.wave).map((m) => m.index);
   while (town.phase !== "boarding" && town.tick < 4000) {
     r.stepVoyage(town);
     for (const m of town.crew) if (m.role >= 5 && m.progress > 0) out.add(m.name);
+    assert(
+      order.slice(0, out.size).every((i) => out.has(town.crew[i].name)),
+      "later wave left first",
+    );
     if (town.tick === 991) {
-      assert.equal(out.size, destination === 1 ? 15 : 11);
+      assert(out.size >= 20, "second group still waiting");
       const save = r.packWorld(town);
       town = r.unpackWorld(save, names);
       assert.equal(save, r.packWorld(town));
@@ -292,8 +297,49 @@ function crowdedTrail(r, destination) {
   }
   assert.equal(town.phase, "boarding");
   assert.equal(town.lost, 0);
-  assert(out.size >= 12 && out.size <= 16);
+  assert(out.size >= (destination === 1 ? 40 : 30));
 }
+
+function fullDispatch(r) {
+  const names = roster(100);
+  const town = r.valley(names, true);
+  town.voyage = true;
+  const scouts = town.crew.filter((m) => m.partySize);
+  assert.equal(scouts.length, 88);
+  const order = [5, 6, 7].map((role) =>
+    scouts.filter((m) => m.role === role).sort((a, b) => a.wave - b.wave),
+  );
+  const crossed = new Map();
+  let resumed;
+  while (town.tick < 7000 && !(town.journeys === 1 && town.phase === "boarding")) {
+    r.stepVoyage(town);
+    if (town.journeys === 0 && town.phase === "landing") {
+      for (const m of scouts) if (m.progress >= 210 && !crossed.has(m)) crossed.set(m, town.tick);
+    }
+    if (resumed) r.stepVoyage(resumed);
+    else if (
+      town.journeys === 1 &&
+      town.crew.some((m) => m.role === 6 && m.load && m.direction < 0 && m.progress > 0) &&
+      town.crew.some((m) => m.winding)
+    ) {
+      resumed = r.unpackWorld(r.packWorld(town), names);
+    }
+  }
+  assert.equal(crossed.size, scouts.length);
+  for (const party of order) {
+    const times = party.map((m) => crossed.get(m));
+    assert.deepEqual(
+      times,
+      times.toSorted((a, b) => a - b),
+    );
+  }
+  assert(resumed, "no loaded return beside a working mill");
+  assert.equal(town.phase, "boarding");
+  assert.equal(town.lost, 0);
+  assert(r.packWorld(resumed) === r.packWorld(town));
+  return worldHash(town);
+}
+assert.equal(fullDispatch(native), fullDispatch(browser));
 
 // Carriers leave the ice while the far rank is still turning home.
 function shelf(r) {
@@ -579,7 +625,8 @@ for (const r of [native, browser]) {
   partyOrder(r);
   loadedReturn(r);
   dispatch(r);
-  for (const destination of [0, 1, 2]) crowdedTrail(r, destination);
+  for (const size of [64, 100])
+    for (const destination of [0, 1, 2]) crowdedTrail(r, destination, size);
   crossing(r);
 }
 owner();

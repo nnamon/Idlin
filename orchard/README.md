@@ -57,7 +57,9 @@ damage, one second of lift time or a tenth of a second saved unloading,
 respectively. Hunting grants another point at levels 93, 96 and 99.
 Beating the first machine or bank guard earns each fighting scout 4500
 Hunting XP before the elite fight. Choose Kit to return to equipment.
-Assignments are settled at arrival. The card keeps recent delivery and
+Assignments are settled at arrival. Parties larger than 22 leave at least seven
+ticks between pairs. Hands who finish winding at the winter mill can carry
+glass back while the rest of the crew works. The card keeps recent delivery and
 credit messages ahead of the request.
 
 ## Portable broadcast
