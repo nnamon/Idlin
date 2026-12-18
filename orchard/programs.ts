@@ -201,6 +201,12 @@ function example(c: Context) {
 }
 
 export function help(c: string) {
+  if (c === "stock")
+    return {
+      accepted: true,
+      help: "Check a material with !stock river-glass or !stock flour. For costs use bind, hoist or starch. Banked goods can still spoil.",
+      example: "!stock starch",
+    };
   if (c === "temper")
     return {
       accepted: true,
@@ -211,7 +217,7 @@ export function help(c: string) {
     return {
       accepted: true,
       help:
-        "Find gear with !bag and !item N. Recipes in !help temper, !help reforge, !help bind, !help starch and !help hoist. City orders in !help city. Try !help style. Decisions are " +
+        "Gear !bag, !item N. Supplies !stock. Recipes in !help temper, !help reforge, !help bind, !help starch and !help hoist. City orders in !help city. Try !help style. Decisions are " +
         decisions +
         ".",
       example: example("style"),
@@ -362,6 +368,13 @@ export function applied(actor: Actor, c: Context, action: string) {
 }
 
 type Deposit = { id: string; name: string; stock: number; banked: number };
+export function stockTotal(
+  stores: Record<string, number> | undefined,
+  name: string,
+  banked: number,
+) {
+  return (stores?.[name] ?? 0) + banked;
+}
 export function chooseSite<S extends Deposit>(
   owner: Actor | undefined,
   tick: number,
@@ -384,7 +397,7 @@ export function chooseSite<S extends Deposit>(
       stock(id) {
         const site = siteFor(id);
         // Rule thresholds stop at 9999. Keep larger stores inside the VM integer range.
-        return site ? Math.min(10000, (stores?.[site.name] ?? 0) + site.banked) : 0;
+        return site ? Math.min(10000, stockTotal(stores, site.name, site.banked)) : 0;
       },
     },
     (id) => {

@@ -24,6 +24,7 @@ import {
 } from "../packages/sim/src/items.ts";
 import { createRng, nextInt } from "../packages/sim/src/rng.ts";
 import * as court from "./court.ts";
+import { sites } from "./destinations.ts";
 import * as glass from "./glass.ts";
 import * as jewels from "./jewels.ts";
 import * as programs from "./programs.ts";
@@ -585,6 +586,7 @@ export function trailStagger(member: Member, ticks: number, element: Element) {
   const stiff = worn(member).some((p) => p.item.unique === "buckram");
   return stagger(member, ticks - (stiff ? buckramGain : 0), element);
 }
+const rigGlass = 3;
 const rigging = {
   starch: {
     name: "Buckram",
@@ -602,6 +604,53 @@ const rigging = {
     effect: "Briar · Hold a charge for " + bindHold + " ticks.",
   },
 };
+type Supplies = {
+  stores?: Record<string, number>;
+  expedition?: { sites: { name: string; banked: number }[]; mill: { banked: number } };
+};
+function stockReply(town: Supplies, glass: number, message: string) {
+  if (message === "!stock") return programs.help("stock");
+  const key = message.slice(7).toLowerCase().replaceAll(" ", "-");
+  const { stores, expedition: field } = town;
+  const stored = (name: string) => stores?.[name] ?? 0;
+  const banked = (name: string) =>
+    name === "Flour"
+      ? (field?.mill.banked ?? 0)
+      : (field?.sites.find((site) => site.name === name)?.banked ?? 0);
+  if (Object.hasOwn(rigging, key)) {
+    const recipe = rigging[key as keyof typeof rigging];
+    const lines = [recipe.name, "Your glass " + glass + "/" + rigGlass];
+    let suggestion = "";
+    for (const [name, cost] of Object.entries(recipe.materials)) {
+      const pending = banked(name);
+      if (!suggestion && programs.stockTotal(stores, name, pending) < cost) {
+        const site = sites.find((s) => s.name === name);
+        suggestion = site
+          ? "Try !rule site " + site.id + " if stock<" + cost
+          : "Gather Barley and send !mill";
+      }
+      lines.push(
+        name + " " + stored(name) + "/" + cost + (pending ? " (+" + pending + " banked)" : ""),
+      );
+    }
+    if (suggestion) lines.push(suggestion);
+    return { accepted: true, hint: lines.join(" · ") };
+  }
+  const name = key === "flour" ? "Flour" : sites.find((site) => site.id === key)?.name;
+  if (!name) return { accepted: false, hint: "Unknown material or recipe. Try !help stock." };
+  const pending = banked(name);
+  const total = programs.stockTotal(stores, name, pending);
+  return {
+    accepted: true,
+    hint:
+      name +
+      " · " +
+      stored(name) +
+      " stored" +
+      (field ? " + " + pending + " banked · " + total + " before settlement" : ""),
+  };
+}
+
 export function fittings(piece: Piece, starch = false) {
   const { item } = piece;
   if (
@@ -627,7 +676,7 @@ export function fittings(piece: Piece, starch = false) {
     keep: rollText(line),
     lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
     ...rigging[verb],
-    glass: 3,
+    glass: rigGlass,
     item: {
       ...item,
       rarity: "unique",
@@ -961,7 +1010,13 @@ export function describe(piece: Piece) {
 }
 
 // A Basin loss clears the scout's gear before the owner's bag settles.
-export function inventory(member: Member, lost: boolean, message: string) {
+export function inventory(
+  member: Member & { stash?: number },
+  lost: boolean,
+  message: string,
+  town: Supplies = {},
+) {
+  if (/^!stock(?: |$)/.test(message)) return stockReply(town, member.stash ?? 0, message);
   const pieces = (member.loot ?? []).filter((p) => !lost || p.state !== "worn");
   const serial = /^!item ([1-9][0-9]*)$/.exec(message);
   const label = (p: Piece) =>

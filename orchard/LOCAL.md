@@ -116,7 +116,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-Read-only `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
+Read-only `!stock`, `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
 can be repeated after restart and never displace saved order receipts.
 
 The first accepted order upgrades older custom saves to at least version 4. The owner
@@ -505,6 +505,14 @@ your stored river glass. Invalid orders leave your rule alone. Send
 the Basin.
 
 ### Reforging resistance
+
+Send `!stock starch`, `!stock bind` or `!stock hoist` to compare your
+glass and city stores with the recipe cost. The reply is private.
+For one material, try `!stock river-glass` or `!stock flour`. During a
+Basin visit the total includes banked deliveries, as in a site rule.
+Those deliveries can still spoil or be spent before the city leaves.
+Only stored goods can pay for crafting. If the crew still needs an ingredient,
+the reply suggests a gathering rule or a trip to the mill. It never changes your rules.
 
 During travel, open a stored coat or charm in Loot and expand Reforge.
 For example, `!reforge 1 1 fire` changes the first line of #1 to fire

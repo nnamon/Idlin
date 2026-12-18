@@ -231,6 +231,15 @@ async function check(folder) {
   assert.match(replies.at(-3)[1].help, /Bag 2\/6.*#1 .*#3 /);
   assert.match(replies.at(-2)[1].help, /lightning res/);
   assert.match(replies.at(-1)[1].hint, /No such item/);
+  assert(message(pete, "materials", "!stock bind"));
+  assert(!message(pete, "materials", "!stock bind"));
+  assert(!message(pete, "throttle", "!stock"));
+  await flush();
+  assert.equal(replies.at(-1)[0], pete);
+  assert.match(
+    replies.at(-1)[1].hint,
+    /Bindweed.*Your glass .*Reeds 0\/4.*banked.*Copper 0\/2.*!rule site copper if stock<2/,
+  );
   assert.equal(room.length, 0);
   assert.equal(fs.readFileSync(file, "utf8"), saved);
   assert.equal(owner.snapshot(), snapshot);

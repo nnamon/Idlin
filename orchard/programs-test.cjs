@@ -226,11 +226,25 @@ for (const reverse of [false, true]) {
   assert.equal(clock.inspect(who, "cargo").last, undefined);
   advance(3862);
   assert.equal(runner().bundle, 12);
+  assert.match(clock.inventory(who, "!stock flour").hint, /0 stored .* 0 banked/);
   assert(runner().recall);
   assert.equal(clock.inspect(who, "cargo").last.applied, "recall");
   assert(!clock.frame().includes("load>=8"));
   advance(3985);
   assert.equal(runner().deliveries.Flour, 12);
+  const lookup = () => clock.inventory(who, "!stock starch");
+  assert.match(lookup().hint, /Flour 0\/8 .*12 banked/);
+  const copy = require("./clock.cjs").localClock(crew, clock.snapshot(), null, undefined, true);
+  assert.deepEqual(copy.inventory(who, "!stock starch"), lookup());
+  assert.deepEqual(
+    clock.inventory(who, "!stock River glass"),
+    clock.inventory(who, "!stock river-glass"),
+  );
+  for (const key of ["constructor", "__proto__", "unknown", "bind LuckyLuka_"])
+    assert(!clock.inventory(who, "!stock " + key).accepted);
+  advance(4935);
+  assert.match(lookup().hint, /Flour 12\/8/);
+  assert.doesNotMatch(lookup().hint, /banked/);
 }
 for (const r of [require("./rules.ts"), bundled]) {
   const p = r.programs;
