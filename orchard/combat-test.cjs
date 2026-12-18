@@ -324,6 +324,36 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(r.packWorld(melee), r.packWorld(resumed));
   }
   {
+    const crowd = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
+    assert.deepEqual(
+      [9, 10, 22, 23, 30, 31].map((n) => rules.frost.drones(n).length),
+      [2, 4, 4, 6, 6, 4],
+    );
+    const hunt = r.valley(crowd, true);
+    hunt.voyage = true;
+    advance(hunt, 6900);
+    for (const m of hunt.crew) r.programs.edit(m, "rule style briar if drones==1");
+    advance(hunt, 7849);
+    const state = r.packWorld(hunt);
+    const resumed = r.unpackWorld(state, crowd);
+    const squad = resumed.packs[0];
+    assert.equal(squad.flankers.length, 6);
+    assert(squad.shots.some((s) => s.spirit === 5 && !s.hit));
+    for (const corrupt of [
+      (p) => (p.shots[0].spirit = 6),
+      (p) => (p.flankers[5].max = 36),
+      (p) => p.flankers.pop(),
+    ]) {
+      const invalid = JSON.parse(state);
+      corrupt(invalid.town.packs[0]);
+      assert.throws(() => r.unpackWorld(JSON.stringify(invalid), crowd));
+    }
+    advance(hunt, 7900);
+    advance(resumed, 7900);
+    assert(squad.spent);
+    assert.equal(r.packWorld(hunt), r.packWorld(resumed));
+  }
+  {
     const roster = require("./crew.cjs").readCrew().names;
     const swords = r.valley(roster, true);
     swords.voyage = true;

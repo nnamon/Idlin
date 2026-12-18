@@ -34,6 +34,13 @@ export function herd(hunters: number): Spirit[] {
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
+export function drones(hunters: number): Spirit[] {
+  // Above 30, yardWait sends hunters in separate waves down the return lane.
+  const count = hunters > 22 && hunters <= 30 ? 6 : hunters >= 10 ? 4 : 2;
+  const max = count === 2 ? 6 : 24;
+  return Array.from({ length: count }, () => ({ health: max, max, aim: -1, windup: 0 }));
+}
+
 export function sharedHealth(pack: Pack) {
   return pack.flankers?.[0]?.max === 6 ? 12 : 0;
 }
@@ -64,9 +71,10 @@ export function hazard(pack?: Pack) {
 export function choose(pack: Pack, index: number) {
   const pair = pack.spirits ?? pack.flankers;
   if (!pair) return;
-  const first = index % 2;
-  if (pair[first]!.health) return first;
-  if (pair[1 - first]!.health) return 1 - first;
+  for (let i = 0; i < pair.length; i++) {
+    const slot = (index + i) % pair.length;
+    if (pair[slot]!.health) return slot;
+  }
 }
 
 export function burst<T extends Hunter>(
@@ -98,13 +106,22 @@ export function advance<T extends Hunter>(
     if (!spirit.health || (pack.nova && spirit.cast !== undefined)) continue;
     if (
       // Once the amber warning appears, a late arrival cannot steal the bolt.
-      (pack.flankers || (moths && spirit.windup > 16)) &&
+      ((pair.length === 2 && pack.flankers) || (moths && spirit.windup > 16)) &&
       spirit.aim >= 0 &&
       i === 1 &&
       hunters.length > 1 &&
       pair[0]!.aim === spirit.aim
     )
       spirit.aim = hunters.find((h) => h.index !== pair[0]!.aim)!.index;
+    // Spread the salvo before the coils light. Keep the last 16 ticks on one target.
+    if (
+      pair.length > 2 &&
+      spirit.windup > 16 &&
+      pair.some((s, j) => j < i && s.health && s.aim === spirit.aim)
+    ) {
+      const free = hunters.find((h) => !pair.some((s) => s.health && s.aim === h.index));
+      if (free) spirit.aim = free.index;
+    }
     const target = hunters.find((h) => h.index === spirit.aim);
     if (!target) {
       spirit.aim = hunters[i % Math.max(1, hunters.length)]?.index ?? -1;
@@ -112,7 +129,7 @@ export function advance<T extends Hunter>(
         ? pack.nova
           ? 20 + i * 21
           : pack.engine
-            ? 22 + i * 11
+            ? 22 + i * (pair.length > 2 ? 5 : 11)
             : pack.flankers
               ? 14 + i * 7
               : moths
@@ -227,6 +244,12 @@ export function validate(
     const moths = site === "keeper" && pack.guard === "keeper";
     const brood = site === "drake" && pack.guard === "drake";
     const herd = pack.flankers !== undefined;
+    const squad =
+      site === "reaper" &&
+      pack.engine === "reaper" &&
+      herd &&
+      Array.isArray(pair) &&
+      (pair.length === 4 || pair.length === 6);
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
       (herd
@@ -236,14 +259,18 @@ export function validate(
           pack.guard
         : !brood && !moths && pack.guard !== "veil") ||
       !Array.isArray(pair) ||
-      pair.length !== 2
+      (!squad && pair.length !== 2)
     )
       throw Error("Invalid frost pack");
     for (const s of pair) {
       if (
         !s ||
-        (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || pack.nova || pack.thorns || moths || machine) && s.max !== 6) ||
+        (squad
+          ? s.max !== 24
+          : herd
+            ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
+            : ![6, 8, 10].includes(s.max)) ||
+        ((pack.leech || pack.nova || pack.thorns || moths || (machine && !squad)) && s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
@@ -266,6 +293,6 @@ export function validate(
     }
   }
   for (const event of [...(pack.shots ?? []), ...(pack.contacts ?? [])])
-    if (event.spirit !== undefined && (!pair || !valid(event.spirit, 1)))
+    if (event.spirit !== undefined && (!pair || !valid(event.spirit, pair.length - 1)))
       throw Error("Invalid frost target");
 }

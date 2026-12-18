@@ -345,9 +345,12 @@ full 18 ticks force a retreat. The fuse cools after four seconds. Armour
 and fire resistance reduce stagger. Use `!rule style bow if carts==1` to stay clear.
 Finish both carts with ranged hits for an extra rare roll on the core.
 
-At Calder Works two shock drones guard the reaper. Their coils glow blue
-before they fire. Briar delays the drone it hits. Lightning protection cuts
-the stun. Destroy both before either fires for an extra rare roll on the core.
+At Calder Works two shock drones guard the reaper against small parties.
+Ten or more hunters draw four reinforced drones. A single wave of 23 to 30
+draws six. Larger parties arrive in separate waves and face four. Blue sparks
+trace the squad’s aim before it fires. Lightning protection cuts the stun.
+Use `!rule style briar if drones==1` to delay each drone you hit.
+Destroy the squad before the first shot for an extra rare roll on the core.
 
 At the dredger stop in Rimewater, two lynxes hunt with the silver elder.
 Each bite can restore two health to the attacking cat. Cleats block the

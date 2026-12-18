@@ -2371,7 +2371,9 @@ function roadCombat(clock, targets) {
           (pack.guard !== "veil" && pack.spirits) ||
           (pack.engine && pack.flankers)) &&
         !pack.rank
-          ? 68
+          ? pack.flankers?.length > 2
+            ? 130
+            : 68
           : ((pack.nova || pack.thorns) && !pack.rank) || orchardRules.frost.haste(pack)
             ? 42
             : 0),

@@ -382,6 +382,11 @@ function assignments(town) {
     front.flankers = orchardRules.frost.herd(parties[0].length);
     front.health = packCapacity(front, 0, town.journeys);
   }
+  const front = town.packs[0];
+  if (front.waiting && front.engine === "reaper" && front.flankers) {
+    front.flankers = orchardRules.frost.drones(parties[0].length);
+    front.health = packCapacity(front, 0, town.journeys);
+  }
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
     const role = member.role;
@@ -501,7 +506,8 @@ function newPacks(journeys = 0, age = journeys, hunters) {
     packs[2].flankers = orchardRules.frost.brood(0);
   }
   if (engine) packs[0].engine = engine;
-  if (engine === "reaper" || engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
+  if (engine === "reaper") packs[0].flankers = orchardRules.frost.drones(hunters ?? 0);
+  if (engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
   if (guard === "drake" || guard === "keeper") packs[2].spirits = orchardRules.frost.brood(0);
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));

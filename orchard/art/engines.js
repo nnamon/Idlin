@@ -380,6 +380,14 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
   ink.restore();
 }
 
+const dronePositions = [
+  [31, 39],
+  [145, 52],
+  [87, 80],
+  [207, 33],
+  [19, 104],
+  [162, 112],
+];
 function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
   const powder = pack.engine === "sower";
   const body = casting(powder ? "powder cart" : "shock drone", (ink, _dab, noise) => {
@@ -423,8 +431,8 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
   for (const [i, drone] of pack.flankers.entries()) {
     const age = clock - (drone.fall ?? Infinity);
     const fall = smoothUnit(age / 9);
-    const x = left + (powder ? (i ? 61 : 24) : i ? 145 : 31);
-    const y = base + (powder ? (i ? 9 : 47) : i ? 52 : 39) + remaining * (i ? 0.08 : 0);
+    const x = left + (powder ? (i ? 61 : 24) : dronePositions[i][0]);
+    const y = base + (powder ? (i ? 9 : 47) : dronePositions[i][1]) + remaining * (i ? 0.08 : 0);
     const height = y - 21 + fall * 15;
     if (targets) targets[i + 2] = [x, height];
     if (age >= 11) continue;
@@ -500,6 +508,26 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
       lamp.addColorStop(1, "#167ce700");
       ellipse(x, height - 17, 36, 36, lamp);
       const victim = town.crew[drone.aim];
+      if (pack.flankers.length > 2 && charge && victim?.fighting) {
+        const [tx, ty] = shorePoint(victim, victim.progress);
+        pen.save();
+        pen.globalAlpha *= charge;
+        const spark = pen.createRadialGradient(0, 0, 0, 0, 0, 6);
+        spark.addColorStop(0, "#edffff");
+        spark.addColorStop(0.4, "#58d3ffb8");
+        spark.addColorStop(1, "#2293ff00");
+        for (let n = 0; n < 6; n++) {
+          const t = (n / 6 + clock * 0.08) % 1;
+          pen.save();
+          pen.translate(
+            x + (tx * facing - x) * t,
+            height - 17 + (ty - height - 7) * t - 25 * Math.sin(Math.PI * t),
+          );
+          ellipse(0, 0, 6, 6, spark);
+          pen.restore();
+        }
+        pen.restore();
+      }
       if (since < 4 && victim?.fighting && victim.knock === drone.cast) {
         const [tx, ty] = shorePoint(victim, victim.progress);
         let px = x,
