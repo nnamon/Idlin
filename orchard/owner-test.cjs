@@ -62,7 +62,7 @@ function checkCadence() {
             ? town.packs[0].waiting
               ? 50
               : 100
-            : { boarding: 32, field: 100, travel: 50, unloading: 32 }[stage];
+            : { boarding: 32, field: 100, travel: 32, unloading: 32 }[stage];
         periods.add(ms);
         mock.timers.tick(ms - 1);
         assert.equal(live.currentTick(), town.tick);
@@ -73,7 +73,7 @@ function checkCadence() {
       }
       if (stage === "landing") assert.deepEqual([...periods], [50, 100]);
       if (stage === "travel") {
-        assert.equal(total - start, 21500);
+        assert.equal(total - start, 13760);
         restart.stop();
         assert.equal(restart.snapshot(), live.snapshot());
       }

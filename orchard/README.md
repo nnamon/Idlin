@@ -374,7 +374,7 @@ press X to shut the discharge on the way past. The hunter stops for
 1.8 seconds. Nine ticks later the runoff stops slowing the far party.
 Press X again before reaching the pipe to cancel.
 
-On the viaduct after a Basin trip, select a citizen and press Z to order
+On the road after a Basin trip, select a citizen and press Z to order
 pear cordial. The glasshouse needs three pears, one salt and two reeds.
 Z cancels until bottling starts. I shows the flask in storage once filled.
 Hover over it to see the grower. Following credits them on the next loaded
@@ -431,9 +431,9 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
-runs while its input stays open. Boarding and unloading take 32 ms per step.
-The first lift setup and travel run at twenty ticks per second. The 430-step
-trip takes 21.5 seconds. Combat, open lifts and Alder Basin run at ten ticks
+runs while its input stays open. Boarding, travel and unloading take 32 ms per step.
+The 430-step trip takes 13.76 seconds. The first lift setup runs at twenty
+ticks per second. Combat, open lifts and Alder Basin run at ten ticks
 per second. The owner reads one
 JSON object per line. For example, during an ordinary stop,
 

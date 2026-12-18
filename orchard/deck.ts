@@ -18,8 +18,8 @@ export function stepMillis(world: {
   boar?: { group: { work?: { engaged?: boolean } | null }[] } | null;
 }) {
   if (world.expedition) return 100;
-  if (world.phase === "boarding" || world.phase === "unloading") return 32;
-  if (world.phase === "travel") return 50;
+  if (world.phase === "boarding" || world.phase === "unloading" || world.phase === "travel")
+    return 32;
   if (
     world.phase === "landing" &&
     !world.open &&

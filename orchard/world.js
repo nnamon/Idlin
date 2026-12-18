@@ -2680,7 +2680,7 @@ function advanceTown(town, arrivals) {
     town.post = null;
     town.boar = null;
     town.ahead = waitingPacks(regionIndex(town, 1), town.journeys + 1);
-    town.notice = ["Iron Quay", "Crossing the viaduct"];
+    town.notice = ["Iron Quay", "On the high road"];
     for (const member of town.crew) {
       loot.bank(member);
       const held = fitted(member);

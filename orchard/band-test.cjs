@@ -13,7 +13,7 @@ function inspect() {
   const field = circuitControls?.field;
   const world = field ?? town;
   if (!field && town.phase === "travel") {
-    const seconds = Math.ceil((430 - town.travel) / 20);
+    const seconds = Math.ceil(((430 - town.travel) * 32) / 1000);
     const expected = "0:" + String(seconds).padStart(2, "0");
     if (get("miles").textContent.trim() !== expected)
       throw Error("Wrong landing countdown " + expected);

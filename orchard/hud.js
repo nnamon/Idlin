@@ -354,7 +354,7 @@ function tickerTag(text) {
     ];
   if (text.startsWith("Recovered ")) return ["tool", text.slice(10)];
   // The departure notice is part of the saved voyage.
-  if (text === "Crossing the viaduct") return ["back", "highlands"];
+  if (text === "On the high road" || text === "Crossing the viaduct") return ["back", "highlands"];
   if (text.startsWith("Crossing the ")) return ["back", text.slice(13)];
   if (text.startsWith("Forged ")) return ["fitting", "+1"];
   if (text.startsWith("Refined ")) return ["fuel", "+1"];
