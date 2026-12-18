@@ -122,6 +122,18 @@ function run(rules) {
   while (!basin.expedition?.crew.some((s) => s.jewel) && basin.tick < 20000) r.stepVoyage(basin);
   const scout = basin.expedition.crew.find((s) => s.jewel);
   const clasp = basin.crew[scout.index].loot.find((p) => p.item === scout.jewel).id;
+  const uninspected = r.packWorld(basin);
+  const ledger = (m) => Object.fromEntries(r.fieldInventory(basin, basin.expedition, m));
+  const label = "#" + clasp + " " + jewels.name(scout.jewel);
+  const worn = ledger(scout).Worn.find(([name]) => name === label);
+  assert.equal(worn[2], scout.jewel);
+  const lost = ledger({ ...scout, loot: [], jewel: null, lostKit: { [label]: 1 } });
+  assert.equal(lost["Lost gear"][0][2], scout.jewel);
+  const stone = jewel("drake", "amber");
+  const legacy = { ...scout, loot: undefined, jewel: stone, jewels: { drake: stone } };
+  assert(ledger(legacy).Worn.some(([name]) => name === jewels.name(stone)));
+  assert.equal(legacy.jewels.drake, stone);
+  assert.equal(r.packWorld(basin), uninspected);
   for (const order of ["storeJewel", "jewel", "store " + clasp, "setAmber", "setOpal"])
     assert.equal(r.issueOrder(basin, scout.name, order), false, order);
   assert.equal(r.packWorld(r.unpackWorld(r.packWorld(basin), names)), r.packWorld(basin));

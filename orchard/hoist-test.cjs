@@ -12,6 +12,7 @@ function check(rules) {
   };
   const owner = () => t.crew.find((m) => m.name === who);
   const coat = () => owner().loot.find((p) => p.id === 43);
+  const rows = (member) => Object.fromEntries(r.fieldInventory(t, t.expedition, member));
   const scout = () => t.expedition.crew[owner().index];
   const order = (cmd) => r.issueOrder(t, who, cmd);
   const cmd = "hoist 43 keep 1";
@@ -96,6 +97,10 @@ function check(rules) {
   road(26208);
   advance(26840);
   assert.equal(scout().state, "fallen");
+  const fallen = rows(scout());
+  assert.deepEqual(fallen.Plan, [["Recover aboard", 1]]);
+  assert(!fallen.Worn.some(([label]) => label.startsWith("#43 ")));
+  assert(fallen["Lost gear"].some(([label]) => /^#43 .* · Level 10$/.test(label)));
   assert(!clock().inventory(who, "!item 43").accepted);
   t = r.unpackWorld(start, names);
   assert(order(cmd));
@@ -135,6 +140,14 @@ function check(rules) {
     assert(scout().run > 0);
   }
   const returning = r.packWorld(t);
+  const kit = rows(scout());
+  assert.deepEqual(kit.Plan, [["Return to the city", 1]]);
+  assert(kit.Worn.some(([label]) => label.startsWith("#43 ")));
+  assert.deepEqual(kit["Lost gear"], []);
+  assert.deepEqual(rows({ ...scout(), deliveries: undefined, saved: 7 }).Banked, [
+    ["Earlier cargo", 7],
+  ]);
+  assert.equal(r.packWorld(t), returning);
   // Put the returning scout back in reach for a second blow.
   scout().site.springDrake = true;
   scout().run = scout().site.road.length - 20;

@@ -110,8 +110,7 @@ function fieldKitMatches(scout, owner) {
       (scout.casualties ? scout.jewel === null : scout.jewel === owner.jewel)
     );
   if (!scout.casualties && scout.state !== "stranded") return false;
-  const copy = { ...owner, jewels: null };
-  const expected = loseFieldKit(copy);
+  const { copy, lost: expected } = previewFieldLoss(owner);
   return (
     Object.keys(scout.lostKit).length === Object.keys(expected).length &&
     Object.entries(expected).every(([name, count]) => scout.lostKit[name] === count) &&

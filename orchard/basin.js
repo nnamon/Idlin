@@ -416,6 +416,20 @@ function timeForHarvest(world, member, delay = 0) {
     world.tick + delay + (travel * 2.18) / basinPace + 19 + loot.gatherTicks(member) < basinDeadline
   );
 }
+// Loss clears the wearer's fields and can remove a stone from the collection.
+function previewFieldLoss(member) {
+  const copy = { ...member, jewels: null };
+  const lost = loseFieldKit(copy);
+  return { copy, lost };
+}
+function fieldInventory(town, field, member) {
+  return orchardRules.follow.fieldInventory(
+    field,
+    member,
+    town.crew[member.index]?.loot,
+    previewFieldLoss(member).lost,
+  );
+}
 // The expedition carries equipped rewards. Stored pieces stay aboard.
 function loseFieldKit(member) {
   const lost = member.loot ? loot.lose(member, "worn") : {};

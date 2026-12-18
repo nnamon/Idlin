@@ -715,7 +715,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
         if ((owner.inlay || owner.grip) && scout.casualties && !scout.lostKit) {
           // Some field copies have already cleared the owner's trophies.
           loseFieldKit(scout);
-          scout.lostKit = loseFieldKit({ ...owner, jewels: null });
+          scout.lostKit = previewFieldLoss(owner).lost;
         }
       }
     orchardRules.glass.migrate(world);

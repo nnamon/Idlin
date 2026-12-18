@@ -3022,50 +3022,6 @@ const returnReasons = {
   "return:find": "Jewellery",
   "return:spent": "Hunt over",
 };
-function fieldInventory(field, member) {
-  // Match the departure rules without touching the owner's jewellery.
-  const kit = loseFieldKit({ ...member, jewels: null });
-  const plan = [];
-  if (member.state === "fallen") plan.push("Recover aboard");
-  else if (member.state === "stranded") plan.push("Left behind");
-  else if (member.state === "home") plan.push("Stay aboard");
-  else if (member.recall) plan.push("Return to the city");
-  else if (member.nextSite) plan.push("Next · " + member.nextSite.name);
-  else if (member.site === field.mill) plan.push(member.milled ? "Deliver flour" : "Mill barley");
-  else if (member.millOrder) plan.push("Mill the barley");
-  else if (member.state === "back") plan.push("Return to the quay");
-  else plan.push("Gather " + member.site.name.toLowerCase());
-  if (member.site.hp && ["out", "hurt", "fight"].includes(member.state))
-    plan.push(member.push ? "Stay at four wounds" : "Retreat at four wounds");
-  return [
-    ["Plan", plan.map((line) => [line, 1])],
-    ["Carried", member.bundle ? [[basinCargo(member), member.bundle]] : []],
-    [
-      "Banked",
-      Object.entries(member.deliveries ?? (member.saved ? { "Earlier cargo": member.saved } : {})),
-    ],
-    [
-      "Lost gear",
-      Object.entries(member.lostKit ?? {}).map(([label, count]) => {
-        // The expedition keeps the town bag until the scouts return.
-        const piece = town.crew[member.index]?.loot?.find((p) =>
-          label.startsWith("#" + p.id + " "),
-        );
-        if (piece?.item.rarity === "guard") return [label, count, piece.item];
-        return [piece?.item.level ? label + " · Level " + piece.item.level : label, count];
-      }),
-    ],
-    [
-      "Worn",
-      Object.entries(kit).map(([name, count]) =>
-        member.jewel && name.endsWith(" " + orchardRules.jewels.name(member.jewel))
-          ? [name, count, member.jewel]
-          : [name, count],
-      ),
-    ],
-    ["Style", [[member.style, 1]]],
-  ];
-}
 function inventoryGroups(member) {
   const carried = [],
     equipped = [],
@@ -3583,7 +3539,7 @@ function refreshOrders() {
   orderTick = town.tick;
   const choices = inspecting ? [] : availableOrders(town, selected);
   const groups = field
-    ? fieldInventory(field, selected)
+    ? fieldInventory(town, field, selected)
     : inspecting
       ? inventoryGroups(selected)
       : [];

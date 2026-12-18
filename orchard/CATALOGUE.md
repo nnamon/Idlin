@@ -1866,8 +1866,9 @@ The ferry at the ordinary flood returns before the city leaves.
 `bindBasin` keeps the site map on O and inspection on I. The two views
 exclude one another. The field ledger follows the scout on each owner
 snapshot. Departure closes it before the ordinary inventory takes over.
-The field copy only holds gear that travels with the citizen. Preview
-losses on a copy with no jewellery collection, as in `fieldInventory`.
+The field copy only holds gear that travels with the citizen. `previewFieldLoss`
+uses a copy without the jewellery collection. `follow.ts` uses those counts
+for the Worn rows and the town bag for the levels of lost pieces.
 A pushed delivery with four wounds adds 1200 pending Hunting XP.
 The inventory and Following card show it until departure. In the city,
 Skills shows the new level and damage. See trade-view.cjs for both views.
