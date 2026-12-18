@@ -177,15 +177,20 @@ async function check() {
     await send("!stock reeds");
     await wait("feed", "before settlement");
     await shot("stock");
+    await send("!skills");
+    await wait("feed", "!skills hunting");
+    await send("!skills engineering");
+    await wait("feed", "Next:");
+    await shot("skills");
     assert.doesNotMatch(
       (await page.locator("#feed p:not(.private)").allInnerTexts()).join(""),
-      /!stock|Bindweed|before settlement|stock<2/,
+      /!stock|!skills|Next:|Bindweed|before settlement|stock<2/,
     );
     await get("host").click();
     await wait("title", host.name);
     assert.doesNotMatch(
       await get("feed").innerText(),
-      /Only the streamer|Plated padded coat|lightning res|!lens ready|!stock|Bindweed|before settlement/,
+      /Only the streamer|Plated padded coat|lightning res|!lens ready|!stock|!skills|Next:|Bindweed|before settlement/,
     );
     await send("!lens");
     await wait("feed", "shield lens");
@@ -289,7 +294,7 @@ async function check() {
     assert(lines.some((line) => line.text === "!lens"));
     assert.doesNotMatch(
       JSON.stringify(lines),
-      /ticks>137|local:|!help|!bag|!stock|Bindweed|!rule|Only the streamer|Plated|session|handle/,
+      /ticks>137|local:|!help|!bag|!stock|!skills|Next:|Bindweed|!rule|Only the streamer|Plated|session|handle/,
     );
     assert(!JSON.stringify(lines).includes(app.chat.token));
     const screen = await browser.newPage({ viewport: { width: 1280, height: 720 } });

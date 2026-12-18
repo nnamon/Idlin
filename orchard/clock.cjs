@@ -184,6 +184,7 @@ function localClock(
     // The adapter supplies the sender. A message cannot select a different citizen.
     inventory(sender, message) {
       const member = town.crew.find((m) => m.name === sender);
+      if (member && /^!skills(?: |$)/.test(message)) return programs.skillReply(member, message);
       return (
         member && inventory(member, !!town.expedition?.crew[member.index]?.lostKit, message, town)
       );

@@ -253,7 +253,7 @@ function orderInput(crew, owner, output = {}) {
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
     const inspection =
-      typeof message === "string" && /^!(?:rules|help|bag|item|stock)(?: |$)/.test(message);
+      typeof message === "string" && /^!(?:rules|help|bag|item|stock|skills)(?: |$)/.test(message);
     const waiting = {
       accepted: false,
       hint:
@@ -316,7 +316,7 @@ function orderInput(crew, owner, output = {}) {
           response = waiting;
           return false;
         }
-        if (/^!(?:bag|item|stock)(?: |$)/.test(message)) {
+        if (/^!(?:bag|item|stock|skills)(?: |$)/.test(message)) {
           response = owner.inventory(sender, message);
           return !!response?.accepted;
         }

@@ -254,3 +254,78 @@ export function ledger(member: Citizen) {
     ];
   });
 }
+
+const milestones: Record<Trade, [number, string][]> = {
+  hunting: [
+    [snareLevel, "Snare"],
+    [aimLevel, "Bow during Snare"],
+    [counterLevel, "Musket counter"],
+    [parryLevel, "Blade parry"],
+  ],
+  engineering: [
+    [braceLevel, "Brace"],
+    [surgeLevel, "Low shield ×2"],
+    [silverLevel, "Silver temper"],
+    [lensLevel, "Lens ×2"],
+    [restartLevel, "Shield restart"],
+  ],
+  hauling: [
+    [dashLevel, "Dash"],
+    [packLevel, "Auto-stash"],
+    [recallLevel, "Fast recall"],
+    [millLevel, "Extra flour"],
+    [transferLevel, "Fast delivery"],
+  ],
+};
+
+export function skillReply(member: Citizen, message: string) {
+  const keys = Object.keys(trades) as Trade[];
+  const rows = ledger(member);
+  if (message === "!skills")
+    return {
+      accepted: true,
+      help:
+        rows.map((row) => row[0] + " (" + row[1] + ")").join(" · ") +
+        ". For unlocks, name a trade.",
+      example: "!skills hunting",
+    };
+  const trade = keys.find((k) => message === "!skills " + k);
+  if (!trade)
+    return {
+      accepted: false,
+      hint: "Try !skills hunting, !skills engineering or !skills hauling.",
+    };
+  const xp = member.xp?.[trade] ?? 0;
+  const level = levelFor(xp);
+  const next = milestones[trade].find(([at]) => at > level);
+  const bonus =
+    trade === "hunting" ? ranks.find((n) => n > level) : Math.floor(level / 10) * 10 + 10;
+  const at = Math.min(next?.[0] ?? Infinity, bonus ?? Infinity);
+  const benefit =
+    next?.[0] === at
+      ? next[1]
+      : { hunting: "Hunt damage", engineering: "Lift time", hauling: "Faster unload" }[trade];
+  const goal =
+    at <= MAX_LEVEL
+      ? "Next: " + benefit + " at " + at + " in " + (XP_TABLE[at]! - xp) + " XP."
+      : level === MAX_LEVEL
+        ? "Max level."
+        : "All trade bonuses unlocked.";
+  const [title, progress, effect, ability, example] = rows[keys.indexOf(trade)]!;
+  return {
+    accepted: true,
+    help: [
+      title,
+      progress,
+      level >= 10 ? effect : null,
+      level >= abilities[trade][1] ? ability : null,
+      goal,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    example:
+      level >= abilities[trade][1]
+        ? example
+        : "!help " + { hunting: "hunt", engineering: "lift", hauling: "haul" }[trade],
+  };
+}

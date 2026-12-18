@@ -9,6 +9,17 @@ const { valley, stepTown, packWorld, unpackWorld } = require("./runtime.cjs");
 const { names } = require("./crew.cjs").readCrew();
 
 for (let level = 1; level <= 99; level++) {
+  for (const trade of ["hunting", "engineering", "hauling"]) {
+    const m = { xp: { [trade]: XP_TABLE[level] } };
+    const message = "!skills " + trade;
+    const reply = rules.skillReply(m, message);
+    assert.deepEqual(reply, browser.skillReply(m, message));
+    assert(reply.accepted && (reply.help + " " + reply.example).length <= 280);
+    assert.doesNotMatch(reply.help, /undefined|NaN|Infinity/);
+    if (level === 99) assert.match(reply.help, /Max level/);
+    if (level === 39)
+      assert(reply.help.includes("at 40 in " + (XP_TABLE[40] - XP_TABLE[39]) + " XP"));
+  }
   const sample = { xp: { hunting: XP_TABLE[level] } };
   assert.deepEqual(browser.ledger(sample), rules.ledger(sample));
   assert.equal(rules.ledger(sample)[0][0], "Hunting " + level);
@@ -18,6 +29,12 @@ for (let level = 1; level <= 99; level++) {
   );
 }
 for (const api of [rules, browser]) {
+  assert.match(
+    api.skillReply({ xp: { hauling: XP_TABLE[40] - 1 } }, "!skills hauling").help,
+    /Fast delivery at 40 in 1 XP/,
+  );
+  assert(!api.skillReply({}, "!skills constructor").accepted);
+  assert.equal(api.skillReply({}, "!skills hunting").example, "!help hunt");
   const loaded = { state: "back", recall: true, bundle: 15 };
   const veteran = { xp: { hauling: XP_TABLE[30] } };
   assert(!api.fastReturn({ xp: { hauling: XP_TABLE[30] - 1 } }, loaded));

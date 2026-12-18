@@ -218,6 +218,21 @@ async function check(folder) {
   const saved = fs.readFileSync(file, "utf8");
   const snapshot = owner.snapshot();
   const frame = owner.frame();
+  assert(message(two, "skills", "!skills"));
+  assert(!message(two, "skills", "!skills"));
+  assert(message(two, "skill-detail", "!skills hauling"));
+  assert(!message(two, "skill-other", "!skills pixel_pete"));
+  assert(message(two, "skill-four", "!skills hunting"));
+  assert(!message(two, "skill-limit", "!skills"));
+  await flush();
+  assert.deepEqual(
+    replies.slice(-4).map(([id]) => id),
+    [two, two, two, two],
+  );
+  assert.match(replies.at(-4)[1].help, /Hunting .*Engineering .*Hauling /);
+  assert.match(replies.at(-3)[1].help, /Hauling .*Next/);
+  assert.match(replies.at(-2)[1].hint, /!skills engineering/);
+  assert.match(replies.at(-1)[1].help, /Hunting .*Next/);
   assert(message(pete, "city", "!help city"));
   assert(!message(pete, "city", "!help city"));
   await flush();
@@ -263,6 +278,7 @@ async function check(folder) {
   owner = open();
   dispatch = orderInput(crew, owner, { publicMessage: transport.publicMessage });
   assert(!message(host, "lens", "!lens"));
+  assert(!message(one, "silent-skills", "!skills"));
   assert(!message(one, "silent-bag", "!bag"));
   assert(!message(one, "unsupported", "!rules hunt"));
   assert(message(two, "quiet", edit));

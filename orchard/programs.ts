@@ -23,6 +23,8 @@ import {
   snareTicks,
 } from "./progression.ts";
 
+export { skillReply } from "./progression.ts";
+
 const choices = {
   pack: ["stash"],
   haul: ["dash"],
@@ -218,7 +220,7 @@ export function help(c: string) {
     return {
       accepted: true,
       help:
-        "Gear !bag, !item N. Supplies !stock. Recipes in !help reel, !help temper, !help reforge, !help bind, !help starch and !help hoist. City orders in !help city. Try !help style. Decisions are " +
+        "!skills, !bag, !item N, !stock. Recipes: !help reel, temper, reforge, bind, starch or hoist. Try !help city or !help style. Decisions: " +
         decisions +
         ".",
       example: example("style"),

@@ -116,7 +116,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-Read-only `!stock`, `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
+Read-only `!skills`, `!stock`, `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
 can be repeated after restart and never displace saved order receipts.
 
 The first accepted order upgrades older custom saves to at least version 4. The owner
@@ -292,6 +292,10 @@ On a crowded glass run, the crew with less Engineering gets first turn.
 
 With private replies, send `!bag` for the first three pieces you own,
 including worn and stashed gear. Use `!bag 2` for the next page.
+Send `!skills` for your three trade levels and XP. Use `!skills hunting`,
+`!skills engineering` or `!skills hauling` for your bonuses and the XP
+remaining to the next unlock. These replies go only to your account.
+
 Send `!item 43` to read #43 and its numbered rolls before choosing
 a line to temper, reforge or keep. Stored magic gear lists matching
 travel recipes and cost checks. For example, if only line two on charm
