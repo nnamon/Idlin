@@ -36,6 +36,21 @@ function checkCadence() {
   assert.equal(r.stepMillis({ ...setup, open: 1 }), 100);
   assert.equal(r.stepMillis({ ...setup, boar: { group: [{ work: { engaged: true } }] } }), 100);
   assert.equal(r.stepMillis({ phase: "unloading", expedition: {} }), 100);
+  for (const count of [1, 5, 64, 100]) {
+    const trip = r.valley(
+      Array.from({ length: count }, (_, i) => "Demo" + (i + 1)),
+      true,
+    );
+    trip.voyage = true;
+    let crossing = 0;
+    while (!trip.crew.some((m) => m.fighting) && trip.tick < 1200) {
+      if (r.stepMillis(trip) === 40) crossing++;
+      r.stepVoyage(trip);
+    }
+    assert.equal(crossing, 100);
+    assert(trip.crew.some((m) => m.fighting));
+    assert.equal(r.stepMillis(trip), 100);
+  }
   const live = localClock(names, null, null, undefined, true);
   r.stepVoyage(town);
   mock.timers.enable({ apis: ["setInterval"] });
@@ -43,6 +58,7 @@ function checkCadence() {
     live.start();
     live.start();
     let total = 0;
+    let floodAt;
     for (const stage of ["landing", "boarding", "field", "travel", "unloading"]) {
       const phase = () => (town.expedition ? "field" : town.phase);
       assert.equal(phase(), stage);
@@ -63,8 +79,19 @@ function checkCadence() {
           stage === "landing"
             ? town.packs[0].waiting
               ? 20
-              : 100
+              : town.raises === 1 && town.open && town.duration - town.open < 100
+                ? 40
+                : 100
             : { boarding: town.ferry ? 32 : 24, field: 100, travel: 24, unloading: 24 }[stage];
+        if (stage === "landing" && town.open && town.raises === 1) {
+          floodAt ??= total + 41000;
+          assert.equal(total + require("./deck.ts").floodMillis(town), floodAt);
+          if (town.duration - town.open === 55) {
+            const copy = localClock(names, live.snapshot(), null, undefined, true);
+            copy.step();
+            assert.equal(copy.playedMillis(), 40);
+          }
+        }
         periods.add(ms);
         mock.timers.tick(ms - 1);
         assert.equal(live.currentTick(), town.tick);
@@ -73,7 +100,7 @@ function checkCadence() {
         total += ms;
         assert.equal(live.currentTick(), town.tick);
       }
-      if (stage === "landing") assert.deepEqual([...periods], [20, 100]);
+      if (stage === "landing") assert.deepEqual([...periods], [20, 40, 100]);
       if (stage === "boarding") assert.deepEqual([...periods], [32, 24]);
       if (stage === "travel") {
         assert.equal(total - start, 10320);

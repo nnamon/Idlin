@@ -7,9 +7,10 @@ export type Crossing = Walker & { transfer: Trip };
 export type Direction = 1 | -1;
 export const pace = 4.6;
 
-// Keep every booked step. Only the time between steps changes.
-// A Basin expedition can leave the parked city in a transfer phase.
-export function stepMillis(world: {
+type Clock = {
+  journeys?: number;
+  raises?: number;
+  duration?: number;
   phase?: string;
   expedition?: unknown;
   ferry?: unknown;
@@ -17,11 +18,36 @@ export function stepMillis(world: {
   earlyIce?: number | null;
   packs?: { waiting?: boolean }[];
   boar?: { group: { work?: { engaged?: boolean } | null }[] } | null;
-}) {
+};
+
+// The first lift takes 30 steps. At 5.2 units per step the next 70
+// still land on the 385-unit common bridge, before any pack can strike.
+const crossingMillis = 40;
+function bridgeSteps(world: Clock) {
+  if (
+    world.phase !== "landing" ||
+    world.journeys !== 0 ||
+    world.raises !== 1 ||
+    !world.duration ||
+    !world.open ||
+    world.expedition ||
+    world.ferry
+  )
+    return 0;
+  return Math.max(0, 100 - (world.duration - world.open));
+}
+
+export function floodMillis(world: Clock) {
+  return (world.open ?? 0) * 100 - bridgeSteps(world) * (100 - crossingMillis);
+}
+
+// A Basin expedition can leave the parked city in a transfer phase.
+export function stepMillis(world: Clock) {
   if (world.expedition) return 100;
   if (world.phase === "travel") return 24;
   if (world.phase === "boarding") return world.ferry ? 32 : 24;
   if (world.phase === "unloading") return 24;
+  if (bridgeSteps(world)) return crossingMillis;
   if (
     world.phase === "landing" &&
     !world.open &&

@@ -55,8 +55,8 @@ function counter(id, ...facts) {
   node.setAttribute("aria-label", description.join(", "));
 }
 
-function clockSlip(place, state, ticks, stepMillis = 100) {
-  const seconds = ticks == null ? null : Math.ceil((ticks * stepMillis) / 1000);
+function clockSlip(place, state, millis) {
+  const seconds = millis == null ? null : Math.ceil(millis / 1000);
   get("miles").classList.toggle("timer", seconds !== null);
   if (get("place").textContent !== place) get("place").textContent = place;
   if (seconds === null)
@@ -75,8 +75,7 @@ function roadCounters(world, risk) {
       clockSlip(
         "The High Road",
         "Landing",
-        journeyTicks - world.travel,
-        orchardRules.deck.stepMillis(world),
+        (journeyTicks - world.travel) * orchardRules.deck.stepMillis(world),
       );
       break;
     case "boarding":
@@ -92,7 +91,11 @@ function roadCounters(world, risk) {
       clockSlip(regionNames[regionIndex(world)], "Ashore");
       break;
     default:
-      clockSlip(regionNames[regionIndex(world)], world.open ? "Flood" : "Lift", world.open || null);
+      clockSlip(
+        regionNames[regionIndex(world)],
+        world.open ? "Flood" : "Lift",
+        world.open ? orchardRules.deck.floodMillis(world) : null,
+      );
   }
   get("shield-status").hidden = true;
   if (risk && risk.crew.length) {
@@ -117,7 +120,11 @@ function roadCounters(world, risk) {
 
 function fieldCounters(world, carried) {
   const end = world.tick === basinDeadline;
-  clockSlip("Alder Basin", end ? "Ended" : "Departure", end ? null : basinDeadline - world.tick);
+  clockSlip(
+    "Alder Basin",
+    end ? "Ended" : "Departure",
+    end ? null : (basinDeadline - world.tick) * 100,
+  );
   const { charge, capacity, workers, spoiled, spent, reserve } = world.siege;
   const shield = get("shield-status");
   const rush = orchardRules.ward.rushWarning(world.siege.flight, world.tick);
