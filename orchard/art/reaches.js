@@ -47,25 +47,142 @@ function paintReach(region, tools) {
       }
     }
   }
+  function steam(x, y, width) {
+    const drift = 1.6 + 0.8 * sin(x + width + y);
+    for (let i = 0; i < 22; i++) {
+      const t = i / 22,
+        size = width * (0.3 + t);
+      const cx = x + t * t * width * drift + rand(size * 0.5),
+        cy = y - t * width * (2.2 - drift * 0.48) + sin(i * 0.57) * size * 0.12;
+      mist(cx, cy, size, size * 0.68, "#e6d8bf1d");
+      drag(
+        cx - size * 0.54,
+        cy - size * 0.25,
+        cx + size * 0.66,
+        cy - size * 0.44,
+        size * 0.44,
+        "#fff3db0d",
+      );
+    }
+  }
   function furnace(left, base, size) {
     local(left, base, size, () => {
-      path(
-        "M-60 0 Q-21 -88 -41 -151 Q0 -159 41 -151 Q21 -88 60 0Z",
-        wash(-151, 0, "#8e8580", "#665d5b", "#3b4245"),
-      );
-      path("M-60 0Q-21 -88 -41 -151L-21 -152Q-9 -77 -24 0Z", "#d7b18c9c");
-      for (let seam = -143; seam < 0; seam += 10) {
-        const span = 31 + 0.002 * (seam + 102) ** 2;
-        path(`M${-span} ${seam}q${span} 7 ${span * 2} 0`, "#30283256", 1);
+      // Each course bows down across the face and widens towards the footing.
+      const radius = (y) => 33 + 0.00255 * (y + 104) ** 2;
+      const lit = [
+        "#b79170",
+        "#c59e77",
+        "#d5b38a",
+        "#b5987f",
+        "#958475",
+        "#80736c",
+        "#685e5b",
+        "#4d4e53",
+        "#45434a",
+      ];
+      for (let y = -150; y < 0; y += 6) drag(-radius(y), y + 2, radius(y), y + 2, 14, "#5b504b");
+      for (let y = -150; y < 0; y += 6) {
+        const span = radius(y),
+          line = (x) => y + 5 * (1 - x * x);
+
+        for (let x = -1; x < 1; ) {
+          const next = Math.min(1, x + (10 + rand(12)) / span);
+          const tone = lit[Math.min(8, Math.floor((x + 1) * 4.5 + rand(0.8)))];
+          drag(x * span - 2, line(x), next * span + 2, line(next), 7 + rand(3), tone);
+          if (rand() < 0.6)
+            drag(x * span, line(x) - 2, next * span, line(next) - 3, 1.8, "#eed1a854");
+          x = next;
+        }
       }
-      patch(0, -151, 42, 6, "#c5a78d");
-      patch(0, -152, 40, 4, "#39343b");
-      for (let mark = 0; mark < 260; mark++) {
-        const left = rand(58) - 29,
-          top = -rand(135);
-        stroke(left, top, left + rand(2), top + rand(11), "#301d1f38", rand(2));
+      for (let i = 0; i < 32; i++) {
+        const y = -151 + rand(96),
+          x = rand(1.9) - 0.95,
+          foot = y + 12 + rand(50);
+        drag(
+          x * radius(y),
+          y,
+          x * radius(foot),
+          foot,
+          2 + rand(5),
+          pick(["#3b303557", "#64403457", "#c29a7238"]),
+        );
       }
+      for (const y of [-149, -120, -54, -17]) {
+        const span = radius(y);
+        for (let i = -4; i < 4; i++) {
+          const a = i / 4,
+            b = (i + 1) / 4;
+          drag(a * span - 3, y + 5 * (1 - a * a), b * span + 3, y + 5 * (1 - b * b), 4, "#423b3b");
+          drag(
+            a * span - 1,
+            y + 3 - 5 * a * a,
+            b * span + 2,
+            y + 3 - 5 * b * b,
+            1.6,
+            i < 1 ? "#e1b681" : "#958370",
+          );
+        }
+      }
+      for (let x = -50; x <= 50; x += 14) {
+        drag(x, -19, x * 1.08, 2, 11, "#342f33");
+        drag(x - 5, -18, x * 1.08 - 6, 2, 3, "#997553");
+        if (rand() < 0.45) drag(x, -10, x, -4, 4, "#c87b43");
+      }
+      for (let i = -5; i < 5; i++) {
+        drag(
+          i * 8 - 2,
+          -152 + i * i * 0.19,
+          (i + 1) * 8 + 2,
+          -152 + (i + 1) ** 2 * 0.19,
+          6,
+          "#302d33",
+        );
+        drag(
+          i * 8 - 1,
+          -155 + i * i * 0.15,
+          (i + 1) * 8 + 2,
+          -155 + (i + 1) ** 2 * 0.15,
+          2.6,
+          "#c6a37d",
+        );
+      }
+      mist(0, -144, 46, 19, "#df925643");
+      steam(-12, -151, 32 + 8 * sin(left));
+      if (base < 300) mist(0, -75, 145, 170, "#9ea4a497");
+      else mist(0, 0, 90, 45, "#54433cbb");
     });
+  }
+  function kilnRow(left, base, count) {
+    for (let i = 0; i < count; i++) {
+      const x = left + i * 46,
+        roof = base - 42 - rand(38);
+      if (i % 3 !== 1) {
+        const top = roof - 24 - rand(58);
+        drag(x, top, x, roof + 31, 15, "#50484a");
+        drag(x - 4, top, x - 5, roof + 25, 6, "#976a52");
+        for (let y = top; y < roof; y += 12) drag(x - 7, y, x + 7, y + 1, 2, "#423841");
+        drag(x - 10, top, x + 10, top, 6, "#40373a");
+        drag(x - 10, top - 2, x + 5, top - 3, 2, "#cf996b");
+        steam(x, top, 18);
+      }
+      for (let b = 0; b < 9; b++) {
+        const y = roof + Math.abs(b - 3) * 3;
+        drag(
+          x + b * 6,
+          y,
+          x + b * 6,
+          base + 14,
+          11,
+          pick(["#423e40", "#544647", "#50494a", "#5f4f49"]),
+        );
+        drag(x + b * 6, y, x + b * 6, y + 18, 6, "#35404a");
+        if (b % 2)
+          drag(x + b * 6, y + 24, x + b * 6, y + 35, 4, pick(["#ad7249", "#ffc378", "#272f34"]));
+      }
+      drag(x - 5, roof + 12, x + 19, roof - 4, 6, "#9f8269");
+      drag(x + 16, roof - 3, x + 55, roof + 18, 8, "#383a40");
+      drag(x + 17, roof - 6, x + 51, roof + 12, 2, "#8b8272");
+    }
   }
   // Keep the timber grain independent of the terrain and its scatter.
   function cladding(x, y, width, height, slope) {
@@ -1209,13 +1326,11 @@ function paintReach(region, tools) {
       [1900, 221, 1.3],
     ])
       furnace(left, base, size);
-    for (let index = 0; index < 45; index++) {
-      const left = pick([100, 1400, 1760]) + rand(300),
-        high = 90 + rand(70);
-      path(`M${left} 221v-${high}l32 16v${high - 16}Z`, pick(["#40515a", "#405456", "#584f4a"]));
-      if (index % 4 === 0) stroke(left, 210, left - 2, 80 - rand(75), "#514642", 8);
+    for (const x of [175, 1510, 1890]) {
+      mist(x, 129, 307, 150, "#8c9c9e8c");
+      kilnRow(x - 168, 221, 8);
+      mist(x, 178, 334, 133, "#a7b0abbf");
     }
-    mist(1389, 171, 634, 92, "#c5c6bece");
     for (const shift of [0, 6])
       path(
         `M1305 ${104 + shift}Q1503 ${245 + shift} 1790 ${144 + shift}L1960 ${190 + shift}`,
@@ -1229,11 +1344,16 @@ function paintReach(region, tools) {
       const left = 1305 * remaining ** 2 + 3006 * remaining * fraction + 1790 * fraction ** 2;
       const base = 104 * remaining ** 2 + 490 * remaining * fraction + 144 * fraction ** 2;
       local(left, base, 1 - fraction * 0.34, () => {
-        stroke(-5, 0, 5, 0, "#28353a", 5);
-        path("M0 0V10L-13 20M0 10L13 20", "#263134", 2);
-        path("M-14 19H15L10 34H-9Z", wash(19, 34, "#9a6d50", "#573731", "#29353a"));
-        path("M-15 19H15M-10 22L-7 33M5 22L4 33", "#293237", 2);
-        stroke(-12, 20, 1, 20, "#d19966", 1);
+        bearing(brush, 0, 2, 5, 0);
+        strut(brush, 0, 4, -12, 21, 3);
+        strut(brush, 0, 4, 12, 21, 3);
+        for (let i = -2; i <= 2; i++) {
+          drag(i * 6, 19, i * 4.5, 35, 8, i < 0 ? "#865738" : "#493536");
+          drag(i * 6 - 2, 20, i * 4.5 - 2, 33, 2, "#b28863");
+        }
+        drag(-16, 19, 16, 19, 4, "#43383a");
+        drag(-16, 17, 7, 17, 2, "#c69264");
+        drag(-13, 33, 13, 33, 3, "#343039");
       });
     }
     field(1631, 261, 352, 49, ["#3f4638", "#7a663b", "#ac803f", "#e9c37d"]);
