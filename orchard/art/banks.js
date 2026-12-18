@@ -2329,16 +2329,7 @@ function paintBanks(winter = false, reach = 0) {
       path("M723 492L756 434L970 336L958 401L729 505Z", "#101b23");
       for (let index = 0; index < 3; index++)
         local(797 + index * 69, 448 - index * 32, 0.91, () => {
-          for (const [wide, high, tone] of [
-            [38, 37, "#10181d"],
-            [35, 34, "#524940"],
-            [31, 31, "#17242c"],
-            [27, 26, "#624b39"],
-            [25, 24, "#19232a"],
-            [10, 10, "#926941"],
-            [6, 6, "#20242b"],
-          ])
-            patch(0, 0, wide, high, tone);
+          patch(0, 0, 37, 36, "#25252a");
         });
       for (let slot = 0; slot < 7; slot++)
         local(765 + slot * 29, 420 - slot * 13.6, 1, () => {
@@ -3015,9 +3006,7 @@ function paintBanks(winter = false, reach = 0) {
     pipe("M777 383V326q0 -17 -17 -17h-12", 4);
     slab(648, 340, 34, 16, wash(340, 356, "#553427", "#e1ae68", "#954524", "#482027"));
     for (const left of [650, 654, 676, 680]) slab(left, 339, 2, 18, "#2d2026");
-    patch(738, 348, 32, 32, iron);
-    patch(738, 348, 29, 29, "#996838");
-    patch(738, 348, 26, 26, "#251e25");
+    patch(738, 348, 32, 32, "#251e25");
     for (const [left, base, width] of [
       [115, 302, 445],
       [113, 416, 650],
@@ -3036,19 +3025,6 @@ function paintBanks(winter = false, reach = 0) {
       brush.lineWidth = 6;
       brush.strokeStyle = "#4c4742";
       brush.stroke();
-      for (const wheel of [center - 67, center, center + 67]) {
-        for (const [radius, tone] of [
-          [33, "#191a20"],
-          [30, "#55473c"],
-          [28, "#202d32"],
-          [25, "#121925"],
-          [11, "#553829"],
-          [8, "#91694b"],
-          [6, iron],
-          [3, "#ae8457"],
-        ])
-          patch(wheel, 467.5, radius, radius, tone);
-      }
     }
     for (let along = 123; along < 779; along += 36) {
       path(`M${along} 427l10 14 20 -14Z`, "#47352c");

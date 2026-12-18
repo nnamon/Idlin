@@ -1008,11 +1008,7 @@ function roadView(fraction) {
         pen.lineTo(26, 26);
         pen.clip();
       }
-      pen.rotate(odometer / 30);
-      for (let spoke = 0; spoke < 11; spoke++) {
-        pen.rotate((Math.PI * 2) / 11);
-        line(10, 0, 22, 0, "#71533c", 2);
-      }
+      bearing(pen, 0, 0, 24, odometer / 30, 11);
       pen.restore();
     }
     pen.save();
@@ -1027,11 +1023,7 @@ function roadView(fraction) {
       for (const wheel of [center - 67, center, center + 67]) {
         pen.save();
         pen.translate(wheel, 467.5);
-        pen.rotate(revolution);
-        for (let spoke = 0; spoke < 8; spoke++) {
-          pen.rotate(Math.PI / 4);
-          line(11, 0, 26, 0, "#73553c", 2.6);
-        }
+        bearing(pen, 0, 0, 31, revolution, 8);
         pen.restore();
       }
       const wrist = center + 13 * Math.cos(revolution),
@@ -1049,10 +1041,7 @@ function roadView(fraction) {
         pen.globalAlpha = smoothUnit((base + 7) / 13);
         pen.translate(center + across, 467.5 + base);
         pen.rotate(angle);
-        pen.fillStyle = index % 7 === 0 ? "#696150" : "#444b49";
-        pen.fillRect(-4, -3.5, 8, 7);
-        pen.fillStyle = index % 7 === 0 ? "#c0a578" : "#968164";
-        pen.fillRect(-4, -3, 8, 1.6);
+        treadShoe(pen, index);
         pen.restore();
       }
       pen.restore();
