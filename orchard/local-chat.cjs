@@ -126,6 +126,7 @@ function localChat(crew, owner, roster, fail) {
           200,
           JSON.stringify({
             ...result,
+            capacity: crew.capacity,
             accounts: [...seats.keys()].map(info),
             feed: [...room, ...inbox.get(id)]
               .sort((a, b) => a.sequence - b.sequence)

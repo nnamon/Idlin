@@ -331,20 +331,36 @@ async function check() {
     advance(6500);
     assert.equal((await state()).accounts.at(-1).pending, false);
     await trade.close();
-    for (let i = (await state()).accounts.length; i < 64; i++)
+    for (let i = (await state()).accounts.length; i < 100; i++)
       assert(app.owner.join("local:" + i, "Guest" + i));
-    assert(app.owner.connection("local:63", 1, false));
-    assert(app.owner.join("local:64", "Robin"));
-    assert(app.owner.connection("local:63", 2, true));
+    assert(app.owner.connection("local:99", 1, false));
+    assert(app.owner.join("local:100", "Robin"));
+    assert(app.owner.connection("local:99", 2, true));
     await close();
     await open(true);
     const full = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     await full.goto(origin + "/chat#" + app.chat.token);
     await full.waitForSelector("#account option", { state: "attached" });
-    await full.selectOption("#account", { label: "Guest63 · no seat" });
+    await full.selectOption("#account", { label: "Guest99 · no seat" });
     await full.waitForFunction(() => document.querySelector("#status").textContent === "Crew full");
-    assert.equal(await full.innerText("#count"), "64 / 64");
+    assert.equal(await full.innerText("#count"), "100 / 100");
     await full.screenshot({ path: "orchard/dist/test-chat-full.png" });
+    advance(11000);
+    const seats = (await state()).accounts;
+    const robin = seats.find((a) => a.name === "Robin");
+    const guest = seats.find((a) => a.name === "Guest99");
+    assert.equal(robin.pending, false);
+    assert.equal(guest.standby, true);
+    const reply = await post({
+      action: "message",
+      handle: robin.handle,
+      session: robin.session,
+      nonce: "a".repeat(32),
+      text: "!rule hunt stay if ticks>139",
+    });
+    assert.equal(reply.status, 200);
+    assert.match(JSON.stringify((await state(robin.handle)).feed), /ticks>139/);
+    assert.doesNotMatch(JSON.stringify((await state(guest.handle)).feed), /ticks>139/);
     assert.deepEqual(errors, []);
     console.log("Test chat: isolation, rename, admission, lens, trade and restart passed");
   } finally {

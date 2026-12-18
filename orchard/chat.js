@@ -91,7 +91,7 @@
     }
     const a = current();
     get("account").value = selected;
-    get("count").textContent = accounts.filter((a) => !a.standby).length + " / 64";
+    get("count").textContent = accounts.filter((a) => !a.standby).length + " / " + data.capacity;
     get("host").setAttribute("aria-pressed", String(a.streamer));
     get("feed").setAttribute("aria-label", "Chat as " + a.name);
     log(data.feed);

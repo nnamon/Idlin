@@ -398,7 +398,7 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 ## Local owner
 
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
-from the repository root. For an initial crew of 1–64 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
+from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
 advances ten ticks per second while its input stays open. It reads one
 JSON object per line. For example, during an ordinary stop,
@@ -469,6 +469,6 @@ fitting can change mid-stride. Hair and base clothes are drawn into the
 figure from the citizen's saved choices.
 
 Rebuild after editing `art/`, `portrait.js` or the roster. The atlas and portrait
-strip hold 15 founding identities; custom crews of 1–64 citizens map onto them. When two citizens share a face, the second starts with a different haircut and garment.
+strip hold 15 founding identities; custom crews of 1–100 citizens map onto them. When two citizens share a face, the second starts with a different haircut and garment.
 The world uses floating-point paths and direct object references; it isn't a
 compatible replacement for the server's deterministic save format.

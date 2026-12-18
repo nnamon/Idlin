@@ -276,7 +276,7 @@ object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
 for the remaining work.
 
-The live owner admits 64 citizens, including pending arrivals. Keep the first 20 berths and shield
+The live owner admits 100 citizens, including pending arrivals. Keep the first 20 berths and shield
 stations in order. New deck routes enter the freight planks at (785, 402).
 Apron walkers turn at (397, 410) or (497, 410) to clear the glass bench.
 The lower winches extend the existing pipes only as their seats fill.
@@ -321,12 +321,12 @@ and citizen indices. The owner and viewer share `formations.ts` through
 viewer can join mid-stride. Rebuild the rules bundle before comparing paths.
 
 Run `IDLIN_LONG=1 node orchard/population-test.cjs` in the dev service
-for fixed and growing crews through two expeditions, up to 64.
+for fixed and growing crews through two expeditions, up to 100.
 The quay probe also runs 100 starters and a crew growing from 64 to 100.
 The six files extend west by six places each for crews over 66.
 Use `node orchard/population-view.cjs --quay` for the five 100-person
 landing and transfer scenes at both widths. Run `node orchard/population-view.cjs 100` for the full trip
-including the winch close-up. Public admissions stop at 64.
+including the winch close-up. Use `--join` for admission, rename and restart at seat 100.
 
 For 65 to 100 workers, the Basin uses three pairs of winch rails. The
 outer pair stands on a split timber apron. The workers walk at the city

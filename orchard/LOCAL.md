@@ -53,7 +53,7 @@ an order, paste this line into the terminal and press Enter.
 
 ## Use your own crew
 
-For a new save, put 1 to 64 citizens in data/crew.json. Keep this
+For a new save, put 1 to 100 citizens in data/crew.json. Keep this
 file private. Give each citizen a distinct local ID and a unique display
 name up to 25 characters long. The streamer must be in the list.
 
@@ -139,7 +139,7 @@ walk in from the quay. At any crew size, send `!where` to show your name
 above your citizen for six seconds. Up to four calls can appear together.
 Further calls wait in order. Repeated calls share one turn. Move the
 pointer over a figure for a local label. Use / to find a citizen by name. Once following, F or Tab moves to
-the next seat when the game has focus. The 64 places include pending
+the next seat when the game has focus. The 100 places include pending
 requests. Each account gets one place. Current names and pending names
 are reserved regardless of case. After a citizen changes name,
 a new account can take the old name without inheriting orders or gear.
@@ -188,7 +188,7 @@ and someone else joins. Then the newest offline reservation goes to the
 new arrival. A displaced account keeps its name and can chat and use
 `!help`. Disconnect and rejoin to try for another offline reservation
 before boarding. These accounts show as **no seat** in local chat.
-The owner keeps up to 64 extra registrations, then refuses new accounts.
+The owner keeps up to 100 extra registrations, then refuses new accounts.
 The first replacement saves the boarding order in version 7. The adapter must stay running or keep the
 owner’s input open. Closing standard input stops the owner.
 
@@ -264,7 +264,7 @@ replace the token and restart. Network failures retry after 1 to 60 seconds.
 Messages during outages can be lost.
 
 The first message from a new account requests a place at the next
-ordinary landing. Resend any order after boarding. The 64 places include
+ordinary landing. Resend any order after boarding. The 100 places include
 the streamer and pending arrivals. The reader ignores messages from
 other channels in shared chat and skips a short list of common bots.
 The account ID stays private. The reader keeps the first login,

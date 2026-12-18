@@ -225,7 +225,7 @@ function owner() {
         citizens: roster(20).map((name, i) => ({ id: String(i), name })),
       }),
     );
-    const crew = readCrew(file);
+    let crew = readCrew(file, 64);
     const open = () => openVoyage(crew.names, path.join(dir, "save"), undefined, crew);
     let clock = open();
     for (const name of roster(64).slice(20)) assert.ok(clock.join("id" + name, name));
@@ -239,6 +239,29 @@ function owner() {
     assert.equal(clock.inspect("Elm", "style").fallback, "match");
     assert.ok(clock.chat("Elm", "!hunt first"));
     assert.equal(clock.chat("Demo64", "!hunt second"), false);
+    const bytes = clock.snapshot();
+    assert.equal(open().snapshot(), bytes);
+
+    // Reopen a full 64-seat voyage under the new limit.
+    crew = readCrew(file);
+    clock = open();
+    assert.equal(clock.snapshot(), bytes);
+    for (const name of roster(100).slice(64)) assert.ok(clock.join("id" + name, name));
+    assert.equal(clock.join("extra", "Extra"), false);
+    assert.ok(clock.connection("idDemo100", 1, false));
+    assert.ok(clock.join("extra", "Extra"));
+    assert.ok(clock.connection("idDemo100", 2, true));
+    clock = open();
+    for (let i = 0; i < 6000 && clock.arrivals().length < 80; i++) clock.step();
+    assert.deepEqual(clock.arrivals().slice(44), [...roster(99).slice(64), "Extra"]);
+    assert.equal(clock.chat("Demo100", "!else style bow"), false);
+    assert.ok(clock.chat("Extra", "!else style sword"));
+    assert.ok(clock.rename("extra", "Ash", 1));
+    clock = open();
+    assert.equal(clock.inspect("Elm", "style").fallback, "match");
+    assert.equal(clock.inspect("Ash", "style").fallback, "sword");
+    assert.ok(clock.connection("extra", 1, false));
+    assert.equal(clock.join("another", "Another"), false);
     assert.equal(open().snapshot(), clock.snapshot());
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -406,7 +429,7 @@ function loadedReturn(r) {
   assert.equal(town.lost, 1);
 }
 
-// Exercise the larger quay before opening public admissions above 64.
+// Exercise the larger quay with founders and late arrivals.
 function wideQuay(initial) {
   const { quayPlace } = require("./deck.ts");
   const names = roster(100).slice(0, initial),

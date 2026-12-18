@@ -182,7 +182,7 @@ function admissions(identity, known, saved, version, capacity) {
 }
 
 // Largest roster verified in the broadcast, including pending arrivals.
-const broadcastCapacity = 64;
+const broadcastCapacity = 100;
 
 // The first name becomes the permanent world key. Account IDs stay in the adapter.
 function readCrew(file, capacity = broadcastCapacity, saveRoster) {
@@ -227,6 +227,7 @@ function readCrew(file, capacity = broadcastCapacity, saveRoster) {
       .digest("hex");
   }
   return {
+    capacity,
     names: [...accounts.values()],
     streamer,
     streamerId: config.streamer,

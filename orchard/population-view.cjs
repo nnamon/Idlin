@@ -182,7 +182,7 @@ async function arrival(browser, folder) {
   const { broadcast } = require("./broadcast.cjs");
   const { once } = require("node:events");
   const file = path.join(folder, "company.json");
-  const citizens = Array.from({ length: 63 }, (_, i) => ({
+  const citizens = Array.from({ length: 99 }, (_, i) => ({
     id: String(i).padStart(2, "0"),
     name: "Crew" + String(i + 1).padStart(2, "0"),
   }));
@@ -203,7 +203,7 @@ async function arrival(browser, folder) {
     display = broadcast(owner, true, (e) => errors.push(e.message));
     await once(display.server, "listening");
     await page.goto("http://127.0.0.1:4320/");
-    await page.waitForFunction(() => window.built && visible.length === 64);
+    await page.waitForFunction(() => window.built && visible.length === 100);
   }
   async function shot(stage, label) {
     const live = new Map();
@@ -220,11 +220,11 @@ async function arrival(browser, folder) {
           last.huntPlan ?? null,
         ];
       });
-      assert.deepEqual(state, [true, 63, label, true, stage === "restart" ? "first" : null]);
+      assert.deepEqual(state, [true, 99, label, true, stage === "restart" ? "first" : null]);
       assert.ok(await page.locator("#save-status").isHidden());
       live.set(
         width,
-        await page.screenshot({ path: "orchard/dist/crew-64-" + stage + "-" + width + ".png" }),
+        await page.screenshot({ path: "orchard/dist/crew-100-" + stage + "-" + width + ".png" }),
       );
     }
     const replay = await browser.newPage({ reducedMotion: "reduce" });
@@ -252,7 +252,7 @@ async function arrival(browser, folder) {
         await replay.evaluate(inspect);
         const copy = await replay.screenshot();
         if (!frame.equals(copy)) {
-          fs.writeFileSync("orchard/dist/crew-64-" + stage + "-" + width + "-replay.png", copy);
+          fs.writeFileSync("orchard/dist/crew-100-" + stage + "-" + width + "-replay.png", copy);
           throw Error(stage + " replay " + width);
         }
       }
@@ -296,7 +296,7 @@ async function arrival(browser, folder) {
     }
     assert.deepEqual(errors, []);
     console.log(
-      "Seat 64 kept Follow, the new name and hunt order through reload. Ring expired after 300 ticks.",
+      "Seat 100 kept Follow, the new name and hunt order through reload. Ring expired after 300 ticks.",
     );
   } finally {
     await page.close();

@@ -23,9 +23,12 @@ const send = (events) =>
     },
   );
 try {
+  const full = Array.from({ length: 101 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i }));
+  write(full.slice(0, 100));
+  assert.equal(readCrew(config).names.length, 100);
   for (const list of [
     [],
-    Array.from({ length: 65 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i })),
+    full,
     [citizens[0], citizens[0]],
     [citizens[0], { id: "other", name: "reed_0" }],
     [{ id: "bad id", name: "xx" }],
