@@ -704,7 +704,10 @@ function stepBasin(world, town) {
       member.beat = member.recovery;
     } else if (member.state === "mill") {
       if (member.beat >= millTicks) {
-        member.bundle += 4;
+        member.bundle = orchardRules.progression.flourYield(
+          town?.crew[member.index],
+          member.bundle,
+        );
         member.milled = true;
         programs.carryHome(town, member, basinDeadline - world.tick);
       }

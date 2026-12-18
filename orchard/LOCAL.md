@@ -742,6 +742,12 @@ earlier deliveries this visit. Level is Hauling. A mill order waits until
 the flour is ready before checking the rule. A new site order takes priority.
 With no matching rule, the carrier can leave again after delivery.
 
+At Hauling 35, take the Barley route and send `!mill` before reaching
+the quay with your load. Eight barley makes 16 flour instead of 12.
+Only one carrier can reserve the mill. Send `!recall` before milling
+finishes to keep the barley. After milling, `!rule cargo recall if load>=16`
+brings the flour back at full pace.
+
 At Hauling 30, send `!recall` while bringing a load back to walk at full
 speed instead of 85%. You keep the load and stay aboard after delivery.
 Ordering another site ends the speed bonus. Queues still apply.

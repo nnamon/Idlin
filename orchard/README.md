@@ -151,7 +151,7 @@ Open the [south fields](index.html?basin&barley) at the first barley harvest.
 Select the barley carrier and press M to take the next load to the
 [north bridge mill](index.html?basin&mill). Press M again before reaching
 the quay to cancel. The carrier walks past the city with 8 barley and
-returns with 12 flour. Press H before milling finishes to bring the grain
+returns with 12 flour, or 16 at Hauling 35. Press H before milling finishes to bring the grain
 home instead. The extra trip leaves the whole load at risk until delivery.
 
 The [western pasture](index.html?basin&fold) opens as the first carrier

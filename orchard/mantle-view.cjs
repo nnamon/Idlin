@@ -227,6 +227,23 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(97300 + 2620, "opening-end", 0);
     return groups;
   }
+  if (process.argv.includes("--flour")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "OatmilkOtis");
+    trip.advance(14489);
+    trip.flywheel();
+    trip.advance(144598);
+    trip.order("recall", "tinytoaster");
+    trip.order("gather Barley");
+    trip.order("mill");
+    trip.order("rule cargo recall if load>=16");
+    trip.advance(146104);
+    trip.restart();
+    trip.shot(146109, "hoist", 0);
+    trip.shot(146122, "flour-back", 0);
+    trip.shot(146230, "flour-stored", 0);
+    trip.shot(147248, "flour-skills", "skills", /!mill → 16 flour/);
+    return groups;
+  }
   if (process.argv.includes("--lens")) {
     const trip = run(require("./crew.cjs").readCrew().names, "tinytoaster");
     trip.advance(14489);
@@ -756,6 +773,7 @@ async function run() {
       "drill",
       "dredger",
       "pack",
+      "flour",
       "lens",
       "rush",
       "opening",
@@ -1004,6 +1022,7 @@ async function run() {
               prefix === "silver" ||
               prefix === "reforge" ||
               prefix === "dash" ||
+              prefix === "flour" ||
               prefix === "lens" ||
               prefix === "opening" ||
               prefix === "reaper" ||

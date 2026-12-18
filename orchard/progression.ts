@@ -61,6 +61,11 @@ export function settleBasin(
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const millLevel = 35;
+export function flourYield(owner: Citizen | undefined, grain: number) {
+  return grain + (owner && haulingLevel(owner) >= millLevel ? 8 : 4);
+}
+
 export const packLevel = 25;
 export const recallLevel = 30;
 export function fastRecall(
@@ -196,6 +201,13 @@ export function ledger(member: Citizen) {
       effect += level >= packLevel ? " · !help pack" : " · Pack at " + packLevel;
     if (trade === "hauling" && level >= packLevel)
       effect += level >= recallLevel ? " · !recall full pace" : " · Recall at " + recallLevel;
+    if (trade === "hauling" && level >= millLevel)
+      effect =
+        "Unload −" +
+        (bonus / 10).toFixed(1) +
+        " s · !recall full · !mill → " +
+        flourYield(member, 8) +
+        " flour";
     if (trade === "hunting" && level >= counterLevel)
       effect =
         "+" +

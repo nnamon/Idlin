@@ -15,6 +15,7 @@ import {
   engineeringLevel,
   haulingLevel,
   liftDuration,
+  millLevel,
   packLevel,
   recallLevel,
   snareLevel,
@@ -218,7 +219,9 @@ export function help(c: string) {
       help:
         "On Basin pickup choose recall or default. Recall delivers the load and ends the route. Full pace at Hauling " +
         recallLevel +
-        ". Check ticks left, load, saved this visit and level. Mill orders go first.",
+        ". Check ticks left, load, saved this visit and level. !mill goes first. 8 barley yields 12 flour, 16 at Hauling " +
+        millLevel +
+        ".",
       example: example(c),
     };
   if (c === "pack")

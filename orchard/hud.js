@@ -150,7 +150,18 @@ function fieldControls(world) {
           selected.push ? "Limit 4" : "Risk +" + orchardRules.progression.riskXP + " XP",
         );
       else if (canMill(world, selected))
-        button("M", "delivery", selected.millOrder ? "Bank barley" : "8 → 12 flour");
+        button(
+          "M",
+          "delivery",
+          selected.millOrder
+            ? "Bank barley"
+            : "8 → " +
+                orchardRules.progression.flourYield(
+                  voyageMode ? town.crew[selected.index] : undefined,
+                  8,
+                ) +
+                " flour",
+        );
       else if (canEquip(selected)) {
         for (const [i, style] of ["Sword", "Musket", "Bow", "Briar"].entries())
           button(i + 1, style.toLowerCase(), style);

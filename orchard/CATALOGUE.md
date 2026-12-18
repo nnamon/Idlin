@@ -441,10 +441,10 @@ around the cap. The wind varies with the fractional Basin clock.
 `canMill` reserves the single hoist for one barley carrier. At the quay
 `stepBasin` switches to `world.mill.road` without banking anything. The
 last point (1137,327) places the worker at the rope. This path has no lane
-offset. After 36 ticks the bundle changes from 8 barley to 12 flour. A
+offset. After 36 ticks the bundle changes from 8 barley to 12 flour, or 16 at Hauling 35. A
 recall before that tick keeps the barley. The deposit goes to the original
 field or the mill according to what came back. The expedition tally counts
-the delivery once. Flour currently has no second recipe or campaign save.
+the delivery once. Flour enters city stores after spoilage and has no second recipe.
 
 `art/headrace.js` caches the building and stone yard at twice world
 resolution and the wheel at three times. The origin is (1199,318); the axle

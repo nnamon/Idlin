@@ -509,3 +509,57 @@ if (process.argv.includes("--cost")) {
     times.map((a) => a.sort((a, b) => a - b)),
   );
 }
+
+// One hoist reservation on visit thirteen, with the same grain on either side of the last mill tick.
+{
+  const crew = readCrew().names;
+  const { XP_TABLE } = require("../packages/sim/src/skills.ts");
+  const town = native.valley(crew, true);
+  town.voyage = true;
+  const advance = (api, t, to) => {
+    while (t.tick < to) api.stepVoyage(t);
+  };
+  advance(native, town, 14489);
+  assert(native.orderWheel(town));
+  advance(native, town, 144598);
+  const who = "OatmilkOtis";
+  const field = town.expedition;
+  const index = field.crew.findIndex((m) => m.name === who);
+  assert(native.fieldCommand(field, "tinytoaster", "recall", town));
+  assert(native.fieldCommand(field, who, "gather Barley", town));
+  assert(native.fieldCommand(field, who, "mill", town));
+  assert(native.programs.edit(town.crew[index], "rule cargo recall if load>=16"));
+  advance(native, town, 146115);
+  assert.equal(field.crew[index].state, "mill");
+  assert.equal(field.crew[index].bundle, 8);
+  const save = native.packWorld(town);
+  for (const api of [native, native.createRuntime(bundled)]) {
+    for (const [recall, amount] of [
+      [false, 16],
+      [true, 8],
+    ]) {
+      const t = api.unpackWorld(save, crew),
+        worker = t.crew[index],
+        runner = t.expedition.crew[index];
+      const xp = worker.xp.hauling;
+      assert(xp >= XP_TABLE[35]);
+      if (recall) assert(api.fieldCommand(t.expedition, who, "recall", t));
+      api.stepVoyage(t);
+      assert.equal(runner.bundle, amount);
+      assert.equal(runner.recall, true);
+      assert.equal(runner.milled, !recall);
+      const copy = api.unpackWorld(api.packWorld(t), crew);
+      for (const city of [t, copy]) advance(api, city, 147248);
+      assert.equal(api.packWorld(copy), api.packWorld(t));
+      const cargo = recall ? "Barley" : "Flour";
+      assert.deepEqual(worker.basinReceipt, { [cargo]: amount });
+      assert.equal(worker.xp.hauling, xp + amount * 80);
+      assert.equal((t.stores.Flour ?? 0) - (town.stores.Flour ?? 0), recall ? 0 : 16);
+    }
+  }
+  for (const rules of [require("./rules.ts"), bundled]) {
+    assert.equal(rules.progression.flourYield({ xp: { hauling: XP_TABLE[35] - 1 } }, 8), 12);
+    assert.equal(rules.progression.flourYield({ xp: { hauling: XP_TABLE[35] } }, 8), 16);
+    assert.match(rules.programs.help("cargo").help, /16 at Hauling 35/);
+  }
+}
