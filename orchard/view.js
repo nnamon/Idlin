@@ -446,10 +446,16 @@ function lighter(clock, front) {
   const center = ferryPosition(clock - town.tick),
     water = 755 + Math.sin(clock * 0.19) * 1.3;
   const roads = town.ferry && trails(town);
-  if (roads && [hillTrails, slagTrails, ridgeTrails, winterTrails].includes(roads)) {
+  if (roads && [hillTrails, slagTrails, ridgeTrails, eastRidge, winterTrails].includes(roads)) {
     pen.save();
     if (roads === hillTrails) pen.translate(stepsBerth[0] - calderBerth, stepsBerth[1] - 130);
     else if (roads !== slagTrails) pen.translate(-calderBerth, ridgeRise);
+    if (denRescue(town)) {
+      pen.translate(denPickup[0] + calderBerth + 1260 - center, denPickup[1]);
+      rescueSled(front);
+      pen.restore();
+      return;
+    }
     const x = center + calderBerth;
     if (!front) {
       for (const y of [749, 767]) strut(pen, 1470, y, 1810, y, 6);
@@ -654,12 +660,17 @@ function ridgeNova(x, y, hart, clock) {
   }
   pen.restore();
 }
-function westGarden(index, left, base) {
-  const [x, y] = hillTrails[2].points.at(-1);
-  return index === 2 && left === x && base === y;
+function westClearing(index, left, base) {
+  return (
+    index === 2 &&
+    [hillTrails, ridgeTrails].some((paths) => {
+      const [x, y] = paths[2].points.at(-1);
+      return left === x && base === y;
+    })
+  );
 }
 function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
-  if (index === 1 || (left >= 0 && !westGarden(index, left, base)))
+  if (index === 1 || (left >= 0 && !westClearing(index, left, base)))
     return drawClearing(pack, index, left, base, clock, winter, targets, 1);
   pen.save();
   pen.scale(-1, 1);
@@ -2364,7 +2375,8 @@ function roadCombat(clock, targets) {
     if (!engaged && !pack.contacts) continue;
     const [left, base] = road.points.at(-1);
     const center =
-      left + (road === slagTrails[2] ? -69 : left < 0 || westGarden(index, left, base) ? -72 : 72);
+      left +
+      (road === slagTrails[2] ? -69 : left < 0 || westClearing(index, left, base) ? -72 : 72);
     const [x, y] = targets[index]?.[pack.rank] ?? [center, base - 30];
     combatMark(
       pack,
@@ -2482,7 +2494,9 @@ function draw() {
       const { path, previous, at } = member.rescue;
       [left, base] = position(path, previous + (at - previous) * fraction);
       if (!town.ferry.returning)
-        left += (trails(town) === lakeTrails ? -1 : 1) * (ferryPosition(fraction) - 1260);
+        left +=
+          (denRescue(town) || trails(town) === lakeTrails ? -1 : 1) *
+          (ferryPosition(fraction) - 1260);
     }
     if (member.work) {
       const work = member.work;

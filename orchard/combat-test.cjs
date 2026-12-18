@@ -13,6 +13,44 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    // Five citizens reach the ridge before anyone takes the lynx trail.
+    const roster = ["Demo1", "Demo2", "Demo3", "Demo4", "Demo5"];
+    const ridge = r.valley(roster, true);
+    ridge.voyage = true;
+    while (ridge.tick < 7000 && (ridge.journeys !== 1 || ridge.phase !== "landing"))
+      r.stepVoyage(ridge);
+    assert.equal(ridge.ridgeBerth, "den");
+    for (const [berth, target] of [
+      ["den", [216, 772]],
+      [true, [1734, 465]],
+    ]) {
+      ridge.ridgeBerth = berth;
+      const hunt = r.unpackWorld(r.packWorld(ridge), roster);
+      advance(hunt, ridge.tick + 550);
+      assert.deepEqual(hunt.crew.find((m) => m.role === 7).road.points.at(-1), target);
+      const resumed = r.unpackWorld(r.packWorld(hunt), roster);
+      advance(hunt, ridge.tick + 700);
+      advance(resumed, ridge.tick + 700);
+      assert.equal(r.packWorld(resumed), r.packWorld(hunt));
+    }
+  }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
+    const small = roster.slice(0, 5);
+    const trip = r.valley(small, true);
+    trip.voyage = true;
+    while (trip.tick < 7000 && !(trip.journeys === 1 && trip.ferry?.slide > 0)) r.stepVoyage(trip);
+    const rider = trip.ferry.riders[0];
+    assert.equal(rider.role, 7);
+    assert.deepEqual(rider.rescue.path.points.at(-1), [600, 620]);
+    assert.equal(trip.ferry.lost, 1);
+    const resumedTrip = r.unpackWorld(r.packWorld(trip), small);
+    advance(trip, 6611);
+    advance(resumedTrip, 6611);
+    assert.equal(trip.phase, "travel");
+    assert.equal(r.packWorld(trip), r.packWorld(resumedTrip));
+  }
+  {
     const roster = require("./crew.cjs").readCrew().names;
     const garden = r.valley(roster, true);
     garden.voyage = true;

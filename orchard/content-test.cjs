@@ -8,7 +8,7 @@ const browser = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
 const bundled = browser.content;
-for (const { routes, deck } of [require("./rules.ts"), browser]) {
+for (const { routes, deck, formations } of [require("./rules.ts"), browser]) {
   const paths = routes.createRoutes();
   const another = routes.createRoutes();
   assert.notEqual(paths.roads[0], another.roads[0]);
@@ -26,12 +26,23 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
     assert.equal(paths.regionalPaths.get("mere/east").points[i], paths.winterTrails[2].points[i]);
     assert.equal(paths.sunTrails[0].points[i], paths.sunTrails[2].points[i]);
   }
-  const [ridge, mill, glade] = paths.ridgeTrails.map((p) => routes.position(p, 180));
+  const [ridge, mill, glade] = paths.eastRidge.map((p) => routes.position(p, 180));
   assert(glade[1] - ridge[1] > 100 && mill[1] - glade[1] > 100);
-  for (const [i, p] of paths.ridgeTrails.entries()) {
+  for (const [i, p] of paths.eastRidge.entries()) {
     assert.equal(p.length, paths.winterTrails[i].length);
     assert.deepEqual(routes.position(p, p.length), paths.winterTrails[i].points.at(-1));
   }
+  const den = paths.ridgeTrails[2];
+  assert.equal(paths.regionalPaths.get("ridge/lynx"), paths.eastRidge[2]);
+  assert.equal(paths.regionalPaths.get("ridge/den"), den);
+  assert.equal(den.length, paths.winterTrails[2].length);
+  assert.deepEqual(routes.position(den, den.length), [216, 772]);
+  assert(den.points.every(([x], i) => !i || x < den.points[i - 1][0]));
+  assert(routes.position(den, 180)[0] < 850 && ridge[0] > 985 && mill[0] > 985);
+  const last = { road: den, quaySlot: 81, partySize: 29, wave: 28, lane: -33, flank: 7 };
+  const [start] = formations.denPoint(last, 0);
+  assert.equal(start, deck.quayPlace(last.quaySlot)[0]);
+  assert(formations.denPoint(last, 300)[0] < start - 90, "back row stalled on the quay");
   const [herd, bell, widow] = paths.mereTrails;
   for (const trail of paths.mereTrails) {
     const measured = routes.route(trail.points).length;

@@ -409,6 +409,38 @@ function mereWorks(fraction, active) {
   }
   pen.restore();
 }
+function rescueSled(front) {
+  const sled = casting(front ? "sled rail" : "sled bed", (ink, dab, noise) => {
+    const pull = rake(ink, noise);
+    if (!front) {
+      dab("M-53 1L-39 -9L55 -8L47 9L-53 10Z", "#453733");
+      for (let i = 0; i < 6; i++) {
+        const y = i * 3 - 8;
+        pull(-43 - i * 2, y, 57 - i * 2, y + 1, 4, ["#875639", "#b58259", "#624638"][i % 3]);
+      }
+      pull(-46, -9, 54, -10, 4, "#624334");
+      pull(-44, -11, 54, -12, 1.8, "#b2bbbe");
+      return;
+    }
+    pull(-55, 15, 47, 15, 4, "#332c30");
+    pull(42, 16, 60, 4, 5, "#52413a");
+    pull(49, 13, 60, 3, 2, "#cdb7a0");
+    for (const x of [-42, -22, 15, 39]) {
+      pull(x, 15, x + 3, 0, 5, "#43312a");
+      pull(x + 1, 12, x + 4, 1, 2, "#986745");
+    }
+    pull(-55, 7, 51, 7, 7, "#462e26");
+    pull(-55, 5, 51, 5, 4, "#885238");
+    pull(-55, 3, 51, 3, 2, "#c79d71");
+    for (const x of [-45, -25, 18, 41]) {
+      pull(x, 10, x + 1, 1, 4, "#3c3939");
+      pull(x, 5, x + 1, 1, 2, "#b1aaa0");
+    }
+    pull(-53, 16, 43, 17, 2, "#a5b5bb");
+  });
+  if (!front) ellipse(-4, 18, 87, 9, "#2533496b");
+  pen.drawImage(sled, -96, -96, 192, 192);
+}
 function winterWorks(fraction, active, region) {
   pen.save();
   if (region !== 3) pen.translate(0, ridgeRise);
@@ -1002,7 +1034,7 @@ function roadView(fraction) {
   const rise =
     (paths === hillTrails
       ? stepsBerth[1]
-      : paths === ridgeTrails || paths === winterTrails
+      : paths === ridgeTrails || paths === eastRidge || paths === winterTrails
         ? ridgeRise
         : 0) *
     (1 - focus);

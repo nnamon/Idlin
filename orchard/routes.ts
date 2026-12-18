@@ -157,7 +157,7 @@ export function createRoutes() {
     ]),
   ];
   // Keep the tow, hunting window and combat approach timed like the old crossing.
-  const ridgeTrails = [
+  const eastRidge = [
     route([
       [985, 602],
       [1070, 512],
@@ -185,8 +185,26 @@ export function createRoutes() {
       [1734, 465],
     ]),
   ];
-  for (const [index, path] of ridgeTrails.entries())
-    timeIceRoute(path, winterTrails[index]!.length);
+  for (const [index, path] of eastRidge.entries()) timeIceRoute(path, winterTrails[index]!.length);
+  const ridgeTrails = [
+    eastRidge[0]!,
+    eastRidge[1]!,
+    timeIceRoute(
+      route([
+        [985, 602],
+        [845, 584],
+        [678, 590],
+        [541, 565],
+        [424, 572],
+        [343, 606],
+        [300, 669],
+        [288, 731],
+        [248, 768],
+        [216, 772],
+      ]),
+      winterTrails[2]!.length,
+    ),
+  ];
   const sunStair: Point[] = [
     [985, 602],
     [1370, 602],
@@ -491,7 +509,8 @@ export function createRoutes() {
       ["mere/north", liftTrails[0]!],
       ["ridge/stag", ridgeTrails[0]!],
       ["ridge/mill", ridgeTrails[1]!],
-      ["ridge/lynx", ridgeTrails[2]!],
+      ["ridge/lynx", eastRidge[2]!],
+      ["ridge/den", ridgeTrails[2]!],
       ["mere/ice/shelf", lakeShelf],
       ["mere/ice/stag", lakeTrails[0]!],
       ["mere/ice/bell", lakeTrails[1]!],
@@ -514,6 +533,7 @@ export function createRoutes() {
     workplace,
     winterTrails,
     ridgeTrails,
+    eastRidge,
     sunTrails,
     sunFlights,
     hillTrails,

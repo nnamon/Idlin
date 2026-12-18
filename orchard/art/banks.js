@@ -1392,7 +1392,7 @@ function paintBanks(winter = false, reach = 0) {
       skerry(413, 776, 51, 22);
       seed = lakeSeed;
     } else {
-      for (const trail of ridgeTrails) lane("M" + trail.points.join("L"), 26);
+      for (const trail of ridgeTrails.slice(0, 2)) lane("M" + trail.points.join("L"), 26);
       for (let i = 0; i < 90; i++) tree(rand(1190), 80 + rand(106), 45 + rand(76));
       for (const [x, y, r] of [
         [1200, 553, 70],
@@ -3613,6 +3613,7 @@ function paintBanks(winter = false, reach = 0) {
         for (let index = 0; index < radius / 23; index++) {
           const across = left + rand(radius * 2) - radius,
             level = base + row * 22 + rand(12);
+          if (reach !== 3 && across > 28 && across < 362) continue;
           if (across > 65 && across < 270 && level < 735) continue;
           tree(across, level, 49 + rand(73) + row * 7);
           drift(across, level, 10 + rand(19));
@@ -3639,6 +3640,7 @@ function paintBanks(winter = false, reach = 0) {
       }
     }
     if (reach !== 3) {
+      sledRoad("M802 585Q435 515 338 606C268 676 327 764 190 777");
       sledRoad("M866 536C495 530 531 683 213 666");
       sledRoad("M866 528C740 622 846 808 503 809");
     }

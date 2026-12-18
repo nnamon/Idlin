@@ -1251,6 +1251,11 @@ and `calder-ore.webp` start when the worker reaches the machine (72 frames,
 includes the approach, so its 72 frames run at 20 fps. `belfry.webp` starts
 when a worker spends one glass to ring the bell (48 frames, 400×320 at 30 fps).
 `snowMill` uses `mereBelfry` on terrain 3 and the timber mill elsewhere.
+Rimewater hunters follow the sled tracks west below the mine to the lynx den.
+Older checkpoints keep the eastern glade through departure, including small
+crews that have yet to assign a hunter. When only lynx hunters miss recall,
+a sled takes them back toward the quay.
+The mill remains southeast.
 On Rimewater the tow descends the eastern bank from (1468,315) to
 (1392,539). The northern shelf is a separate route for hunters with
 cleats. `iceTowLine` builds the cable once. `towHitch` places the grip

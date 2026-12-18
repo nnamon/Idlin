@@ -9,6 +9,7 @@ const {
   workplace,
   winterTrails,
   ridgeTrails,
+  eastRidge,
   sunTrails,
   hillTrails,
   hillFlights,
@@ -100,6 +101,15 @@ function regionTrails(region) {
 }
 function trails(town) {
   const paths = regionTrails(regionIndex(town));
+  // Keep an eastern hunt and its projectiles together until the crew sails.
+  if (
+    paths === ridgeTrails &&
+    (town.ridgeBerth === true ||
+      town.crew.some(
+        (m) => m.role === 7 && (m.returnRoad ?? m.road)?.points.includes(eastRidge[2].points[0]),
+      ))
+  )
+    return eastRidge;
   if (
     paths === ridgeTrails &&
     ((town.crew.length < 6 && town.phase === "landing" && !town.ridgeBerth) ||
@@ -370,7 +380,7 @@ function valley(names, standing = false, lockCircuit = false) {
 function assignments(town) {
   // Small crews can start a landing without a trail assigned. Preserve their route on reload.
   if (town.crew.length < 6 && regionTrails(regionIndex(town)) === ridgeTrails)
-    town.ridgeBerth = true;
+    town.ridgeBerth = "den";
   else delete town.ridgeBerth;
   if (town.crew.length < 6 && regionIndex(town) === 4) town.hillBerth = true;
   else delete town.hillBerth;
@@ -1046,7 +1056,12 @@ function smallParty(town, member) {
 }
 function deckApproach(prefix, trail) {
   const path = route([...prefix, ...trail.points]);
-  if (trail === lakeShelf || lakeTrails.includes(trail) || ridgeTrails.includes(trail)) {
+  if (
+    trail === lakeShelf ||
+    lakeTrails.includes(trail) ||
+    ridgeTrails.includes(trail) ||
+    trail === eastRidge[2]
+  ) {
     const offset = path.stops[prefix.length];
     path.stops = [...path.stops.slice(0, prefix.length), ...trail.stops.map((at) => offset + at)];
     path.length = offset + trail.length;
@@ -1951,7 +1966,9 @@ function trailPoint(member, travel) {
   const trail = member.road.trail ?? member.road;
   if (hillTrails.some((path) => trail.points.includes(path.points[0])))
     return orchardRules.formations.openGround(member, travel, true);
-  if (member.partySize && ridgeTrails.some((p) => trail.points.includes(p.points[0])))
+  if (trail.points.includes(ridgeTrails[2].points[0]))
+    return orchardRules.formations.denPoint(member, travel);
+  if (member.partySize && eastRidge.some((p) => trail.points.includes(p.points[0])))
     return member.role === 5
       ? orchardRules.formations.point(member, travel, left, base, false, true)
       : orchardRules.formations.openGround(member, travel);
@@ -2037,11 +2054,16 @@ function floodRisk(town) {
   );
   return { crew, keeper, secure, glass, pelts, quills, scrap, finds, rewards, exposed };
 }
+const denPickup = [600, 620];
+function denRescue(town) {
+  return trails(town) === ridgeTrails && town.ferry.riders.every((m) => m.role === 7);
+}
 function launch(town) {
   const { crew, keeper, secure, exposed } = floodRisk(town);
   if (!crew.length) return;
   town.ferry = { riders: crew, slide: 0, previous: 0, secured: 0, lost: 0 };
   const ferry = town.ferry;
+  const den = denRescue(town);
   ferry.weighted = !!(secure && town.counterweight);
   if (ferry.weighted) town.counterweight = town.governor === "installed";
   else if (secure) town.parts--;
@@ -2075,6 +2097,10 @@ function launch(town) {
       ];
     const points = [start];
     const lake = trails(town) === lakeTrails;
+    if (den) {
+      target[0] += denPickup[0] - 1260;
+      target[1] += denPickup[1] - 749;
+    }
     if (lake) target[0] -= 750;
     const hill = trails(town) === hillTrails;
     if (hill) target[1] -= 130;
@@ -2087,7 +2113,11 @@ function launch(town) {
       }
     if (!yard && start[0] > 1340) points.push([1358, 636]);
     const swept = !yard && start[0] < 1300;
-    if (lake) {
+    if (trails(town) === ridgeTrails && member.role === 7) {
+      if (start[1] > 710 && start[0] < 300) points.push([287, 745]);
+      if (start[1] > 650 && start[0] < 360) points.push([319, 657]);
+      if (!den && start[0] < 600) points.push(denPickup);
+    } else if (lake) {
       if (start[0] < 240) points.push([240, 716]);
     } else if (hill) points.push([1120, 548]);
     else if (yard) points.push([1060, 795]);
@@ -2108,14 +2138,15 @@ function launch(town) {
 }
 function recover(town) {
   const ferry = town.ferry;
+  const den = denRescue(town);
   ferry.previous = ferry.slide;
   const ready = ferry.riders.every((member) => member.rescue.at === member.rescue.path.length);
   if (ready && ferry.slide < ferry.duration) {
     ferry.slide++;
     for (const member of ferry.riders) {
       member.rescue.previous = member.rescue.at;
-      member.action = "On the cable ferry";
-      member.face = -1;
+      member.action = den ? "On the rescue sled" : "On the cable ferry";
+      member.face = den ? 1 : -1;
     }
     return;
   }
@@ -2143,19 +2174,21 @@ function recover(town) {
       member.rescue = {
         ...(member.rescue.lostGear ? { lostGear: member.rescue.lostGear } : {}),
         path: route([
-          [left + (trails(town) === lakeTrails ? 174 : -174), base],
-          ...(trails(town) === lakeTrails
-            ? [
-                [780, 710],
-                [883, 661],
-              ]
-            : trails(town) === hillTrails
-              ? [[1034, 620]]
-              : [
-                  [1034, 748],
-                  [1008, 704],
-                  [966, 640],
-                ]),
+          [left + (den || trails(town) === lakeTrails ? 174 : -174), base],
+          ...(den
+            ? [[910, 615]]
+            : trails(town) === lakeTrails
+              ? [
+                  [780, 710],
+                  [883, 661],
+                ]
+              : trails(town) === hillTrails
+                ? [[1034, 620]]
+                : [
+                    [1034, 748],
+                    [1008, 704],
+                    [966, 640],
+                  ]),
           shorePoint(member, 0),
         ]),
         at: 0,

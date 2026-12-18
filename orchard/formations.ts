@@ -83,6 +83,28 @@ function millFile(m: Walker) {
   return m.role === 6 && (m.partySize ?? 0) > 22 && m.road.ice && !m.returnRoad;
 }
 
+// The western file starts partway along the sled track. Merge at the turn
+// below the mine so the back row keeps walking, then spread across the snow.
+export function denPoint(m: Walker, travel: number): [number, number] {
+  const road = m.road;
+  const [x, y] = position(road, travel);
+  const [start, level] = road.points[0]!;
+  const [qx, qy] =
+    m.quaySlot !== undefined
+      ? quayPlace(m.quaySlot)
+      : start === 985 && level === 602
+        ? [start - 82, level + m.lane]
+        : [start, level];
+  const join = Math.max(0, 1 - travel / road.stops[road.stops.length - 5]!);
+  const spread = Math.min(1, Math.max(0, 1 - (road.length - travel) / 135));
+  const file = m.partySize ? ((m.wave % 2) - 0.5) * 22 : m.lane;
+  const lane = Math.max(-33, Math.min(33, m.lane));
+  return [
+    x + (qx - start) * join + (lane * 1.1 + Math.min(m.flank, 5) * 17) * spread,
+    y + (qy - level) * join + file * (1 - join) * (1 - spread) + lane * spread,
+  ];
+}
+
 // Blend from the quay into the local normal, then fan into four firing positions.
 export function openGround(m: Walker, travel: number, uphill = false): [number, number] {
   const road = m.road;
