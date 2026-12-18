@@ -6,10 +6,10 @@ const limit = 128;
 const rooms = new WeakMap();
 function openRoom(owner) {
   let lines = [];
-  const recent = () => lines.filter((line) => owner.currentTick() - line.at < 80);
+  const recent = () => lines.filter((line) => owner.playedMillis() - line.at < 8000);
   rooms.set(owner, (name, text) => {
     lines = recent().slice(-3);
-    lines.push({ name, text, color: owner.cloth(name), at: owner.currentTick() });
+    lines.push({ name, text, color: owner.cloth(name), at: owner.playedMillis() });
   });
   return {
     read: () =>
@@ -17,7 +17,7 @@ function openRoom(owner) {
         name,
         text,
         color,
-        remaining: 80 - (owner.currentTick() - at),
+        remaining: 80 - (owner.playedMillis() - at) / 100,
       })),
     close: () => rooms.delete(owner),
   };
@@ -184,8 +184,8 @@ function orderInput(crew, owner, output = {}) {
   // A quiet account still gets its own four replies per second of play.
   const windows = new Map();
   function allowReply(account) {
-    const now = owner.currentTick();
-    const times = (windows.get(account) ?? []).filter((at) => now - at < 10);
+    const now = owner.playedMillis();
+    const times = (windows.get(account) ?? []).filter((at) => now - at < 1000);
     if (times.length >= 4) return false;
     times.push(now);
     windows.set(account, times);

@@ -402,7 +402,8 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
-advances ten ticks per second while its input stays open. It reads one
+advances ten ticks per second while its input stays open. Ordinary boarding
+and unloading run at twenty ticks per second. It reads one
 JSON object per line. For example, during an ordinary stop,
 
 ```json
@@ -452,7 +453,8 @@ while the process is stopped.
 
 ## Where to change things
 
-`world.js` owns the 100 ms simulation step. `routes.ts` defines paths and
+`world.js` advances the simulation one step. The owner and viewer share
+the step duration in `deck.ts`. `routes.ts` defines paths and
 interpolation. `deck.ts` schedules the gangway and moves the crew between
 the shore and their berths. Rebuild `dist/rules.js` after changes with
 `docker compose run --rm dev node packages/client/orchard.mjs`.

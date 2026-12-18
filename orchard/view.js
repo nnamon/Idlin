@@ -2852,16 +2852,23 @@ function receiveWorld(snapshot) {
 function frame(now) {
   if (!playing) return;
   if (stream) {
-    elapsed = Math.min(99.99, Math.max(0, now - receivedAt));
+    elapsed = Math.min(
+      99.99,
+      (Math.max(0, now - receivedAt) * 100) / orchardRules.deck.stepMillis(town),
+    );
     draw();
     if (pendingFittings && performance.now() - now < 13 && pendingFittings.next().done)
       pendingFittings = null;
     request = requestAnimationFrame(frame);
     return;
   }
-  elapsed += last ? Math.min(200, now - last) : 0;
+  // Painters sample a step on a 0–100 scale. Carry real milliseconds
+  // across phase changes before converting the remaining fraction.
+  let period = orchardRules.deck.stepMillis(town);
+  let budget = (elapsed * period) / 100 + (last ? Math.min(200, now - last) : 0);
   last = now;
-  while (elapsed >= 100) {
+  while (budget >= period) {
+    budget -= period;
     if (basinMode) stepBasin(town);
     else if (voyageMode) {
       const field = town.expedition;
@@ -2869,8 +2876,9 @@ function frame(now) {
       if (field !== town.expedition) checkpoint();
     } else stepTown(town);
     if (town.tick % 100 === 0) checkpoint();
-    elapsed -= 100;
+    period = orchardRules.deck.stepMillis(town);
   }
+  elapsed = (budget * 100) / period;
   draw();
   if (basinMode && town.tick >= basinDeadline) playing = false;
   else request = requestAnimationFrame(frame);

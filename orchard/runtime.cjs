@@ -14,4 +14,4 @@ const createRuntime = Function(
   source +
     "\nreturn {citizenStatus:(town,worker)=>orchardRules.follow.status(town,worker,cargo),cityHelp:orchardRules.ward.cityHelp,clothDyes,programs,inventory:orchardRules.loot.inventory,spotlight:orchardRules.spotlight,abbeyReturn,assignments,bankJewel,bankPoint,basinDeadline,basinOrder,basinPace,basinStride,bellPath,courier,deckPace,deckPoint,distance,fieldActivity,fieldCommand,fieldDelivery,fieldInventory,fitGlass,floodRisk,footingNote,hunt,huntEnd,iceReturn,issueOrder,launch,lensAvailable,newPacks,orderWheel,packGraph,packWorld,position,resolveDrive,route,shelf,shorePoint,smallRoute,staffAnvil,stepBasin,stepTown,stepVoyage,trailPace,unpackWorld,valley,wearMadder,winterDrive,winterTrails}",
 );
-module.exports = { ...createRuntime(rules), createRuntime };
+module.exports = { ...createRuntime(rules), createRuntime, stepMillis: rules.deck.stepMillis };

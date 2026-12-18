@@ -7,6 +7,14 @@ export type Crossing = Walker & { transfer: Trip };
 export type Direction = 1 | -1;
 export const pace = 4.6;
 
+// Keep the same stair reservations and saved positions at a running cadence.
+// The city can be parked in a travel phase throughout a Basin expedition.
+export function stepMillis(world: { phase?: string; expedition?: unknown }) {
+  return !world.expedition && (world.phase === "boarding" || world.phase === "unloading")
+    ? 50
+    : 100;
+}
+
 // Fill the widest remaining gaps between ranks. Later arrivals never move
 // an occupied rank. All offsets are binary fractions in deck coordinates.
 export function rankOffset(rank: number) {

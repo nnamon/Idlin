@@ -31,6 +31,7 @@ const {
   spotlight,
   valley,
   stepTown,
+  stepMillis,
   issueOrder,
   packWorld,
   unpackWorld,
@@ -77,6 +78,22 @@ function localClock(
     timer = undefined;
   }
   let timer;
+  let played = 0;
+  function startTimer() {
+    const period = stepMillis(town);
+    timer = setInterval(() => {
+      try {
+        step();
+        if (timer && period !== stepMillis(town)) {
+          stopTimer();
+          startTimer();
+        }
+      } catch (error) {
+        stopTimer();
+        onError(error);
+      }
+    }, period);
+  }
   let listener;
   function snapshot() {
     return packWorld(town);
@@ -90,6 +107,7 @@ function localClock(
     const prior = town.expedition;
     const count = town.crew.length;
     const pending = admissions?.pending();
+    played += stepMillis(town);
     if (voyage) stepVoyage(town, pending);
     else stepTown(town, pending);
     const joined = count !== town.crew.length;
@@ -100,6 +118,7 @@ function localClock(
   return {
     snapshot,
     currentTick: () => town.tick,
+    playedMillis: () => played,
     cloth(key) {
       const look = town.crew.find((m) => m.name === key)?.look;
       if (!look) return;
@@ -221,14 +240,7 @@ function localClock(
     },
     start() {
       writable();
-      timer ??= setInterval(() => {
-        try {
-          step();
-        } catch (error) {
-          stopTimer();
-          onError(error);
-        }
-      }, 100);
+      if (!timer) startTimer();
     },
     stop() {
       stopTimer();

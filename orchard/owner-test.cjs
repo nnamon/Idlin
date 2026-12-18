@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
-const { openVoyage } = require("./clock.cjs");
+const { localClock, openVoyage } = require("./clock.cjs");
 const unpack = require("./runtime.cjs").unpackWorld;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-input-"));
 const file = path.join(folder, "crew.json");
@@ -23,7 +23,43 @@ function send(...lines) {
   return result.stderr.trim().split("\n");
 }
 const event = (sender, message) => JSON.stringify({ sender, message });
+function checkCadence() {
+  const { mock } = require("node:test");
+  const r = require("./runtime.cjs");
+  const town = r.valley(names, true);
+  town.voyage = true;
+  const live = localClock(names, null, null, undefined, true);
+  r.stepVoyage(town);
+  mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    live.start();
+    live.start();
+    let total = 0;
+    for (const stage of ["landing", "boarding", "field", "travel", "unloading"]) {
+      const phase = () => (town.expedition ? "field" : town.phase);
+      assert.equal(phase(), stage);
+      const ms = stage === "boarding" || stage === "unloading" ? 50 : 100;
+      while (phase() === stage && town.tick < 8000) {
+        mock.timers.tick(ms - 1);
+        assert.equal(live.currentTick(), town.tick);
+        mock.timers.tick(1);
+        r.stepVoyage(town);
+        total += ms;
+        assert.equal(live.currentTick(), town.tick);
+      }
+      assert.equal(live.playedMillis(), total);
+      assert.equal(live.snapshot(), r.packWorld(town));
+    }
+    assert.equal(town.phase, "landing");
+    live.stop();
+    mock.timers.tick(500);
+    assert.equal(live.currentTick(), town.tick);
+  } finally {
+    mock.timers.reset();
+  }
+}
 try {
+  checkCadence();
   const owner = openVoyage(names, file);
   for (let i = 1; i < 2284; i++) owner.step();
   assert.deepEqual(
