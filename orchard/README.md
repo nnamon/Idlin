@@ -452,8 +452,8 @@ from the repository root. For an initial crew of 1–100 and later arrivals, see
 Without a crew file the process starts the 15-citizen fixture and
 runs while its input stays open. Quiet lift setup takes 20 ms per step.
 Boarding and unloading take 24 ms per step. During a ferry rescue,
-boarding stays at 32 ms per step. Travel takes 430 steps at 32 ms each
-(13.76 seconds). Combat, open lifts and Alder Basin run at ten ticks
+boarding stays at 32 ms per step. Travel takes 430 steps at 24 ms each
+(10.32 seconds). Combat, open lifts and Alder Basin run at ten ticks
 per second. The owner reads one
 JSON object per line. For example, during an ordinary stop,
 

@@ -12,12 +12,8 @@ function passCountry(miles, west, east, fraction) {
   pen.save();
   pen.resetTransform();
   pen.drawImage(passLayer, 26 + miles * 0.16, 0, 1920, 1080, 0, 0, canvas.width, canvas.height);
-  const dusk =
-    terrainIndex(0) === 3
-      ? 1 - smoothUnit((miles - 1100) / 1600)
-      : terrainIndex(1) === 3
-        ? smoothUnit((miles - 1100) / 1600)
-        : 0;
+  const blend = smoothUnit((miles - roadLength / 2 + 800) / 1600);
+  const dusk = terrainIndex(0) === 3 ? 1 - blend : terrainIndex(1) === 3 ? blend : 0;
   if (dusk) {
     pen.globalAlpha = dusk * 0.82;
     pen.fillStyle = "#15233c";
@@ -1009,7 +1005,7 @@ function roadView(fraction) {
   const { miles, odometer, speed, pitch, heave } = roadMotion(time, town.journeys);
   const suspension = heave - 460 * pitch;
   const { focus, zoom, offset, west, east } = countryCamera(miles);
-  const paths = miles < 1960 ? trails(town) : regionTrails(regionIndex(town, 1));
+  const paths = miles < roadLength / 2 ? trails(town) : regionTrails(regionIndex(town, 1));
   const berth =
     (paths === lakeTrails
       ? mereBerth
