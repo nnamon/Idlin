@@ -1,7 +1,7 @@
 import { canGuard, canRush, canSweep } from "./combat.ts";
 import { hazard } from "./frost.ts";
 import * as loot from "./loot.ts";
-import { type Actor, applied, decide } from "./programs.ts";
+import { type Actor, applied, checksPack, decide } from "./programs.ts";
 import { huntingLevel, parryLevel } from "./progression.ts";
 
 type Kit = Parameters<typeof loot.weapon>[0];
@@ -86,6 +86,37 @@ export function trail(
     pack,
   });
   if (style) owner.basinStyle = style;
+}
+
+type TrailHunter = Owner & {
+  role: number;
+  direction: number;
+  progress: number;
+  load: number;
+  rescue?: unknown;
+  hold: number;
+};
+
+// Finish all returns on the opening tick before counting companions.
+export function reopen(town: {
+  crew: TrailHunter[];
+  tick: number;
+  packs: Parameters<typeof hazard>[0][];
+}) {
+  for (const destination of [1, 3] as const) {
+    const ready = town.crew.filter(
+      (m) =>
+        m.role === destination + 4 &&
+        m.direction === 1 &&
+        !m.progress &&
+        !m.load &&
+        !m.rescue &&
+        !m.hold,
+    );
+    for (const hunter of ready)
+      if (checksPack(hunter))
+        trail(hunter, town.tick, destination, ready.length, town.packs[destination - 1]);
+  }
 }
 
 // Run after every site assignment for this tick has settled. A returning

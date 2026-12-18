@@ -2235,6 +2235,7 @@ function advanceTown(town, arrivals) {
     }
     return;
   }
+  let freshHunt = false;
   const boarding = [];
   const speeds = town.crew.length > 20 ? new Map() : null;
   if (town.ferry) recover(town);
@@ -2552,12 +2553,14 @@ function advanceTown(town, arrivals) {
         const recipe = recipes.landingRecipe(role);
         if (recipe) town[recipe.output]++;
         if (role === 4) {
-          if (!town.earlyIce && !town.packs[0].waiting)
+          if (!town.earlyIce && !town.packs[0].waiting) {
+            freshHunt = true;
             town.packs = newPacks(
               regionIndex(town),
               town.journeys,
               town.crew.filter((m) => m.role === 5).length,
             );
+          }
           town.packs[0].waiting = false;
           town.earlyIce = null;
           town.open = town.duration = programs.openLift(town, member, solo);
@@ -2661,6 +2664,7 @@ function advanceTown(town, arrivals) {
       member.recall = false;
     }
   }
+  if (freshHunt) orchardRules.styles.reopen(town);
   if (boarding.length) {
     if (boarding.some((m) => !m.transfer)) {
       for (const m of boarding) m.transfer ??= { path: boardingRoute(town, m), at: 0, previous: 0 };

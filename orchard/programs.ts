@@ -41,6 +41,7 @@ const choices = {
 };
 type Context = keyof typeof choices;
 const styleChecks = ["destination", "friends", "level", "drill", "reaper", "sweep"] as const;
+const packChecks = ["nova", "carts", "drones", "ward", "leech", "haste"] as const;
 const sensors = {
   pack: ["level", "bag", "room"],
   haul: ["ticks", "glass", "level"],
@@ -50,7 +51,7 @@ const sensors = {
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
-  style: [...styleChecks, "nova", "carts", "drones", "ward", "leech", "haste"],
+  style: [...styleChecks, ...packChecks],
   make: ["held", "orders", "iron"],
   site: ["ticks", "saved", "wounds", "stock"],
   hurt: ["hp", "friends", "ticks"],
@@ -208,7 +209,7 @@ export function help(c: string) {
   if (c === "packs")
     return {
       accepted: true,
-      help: "Style checks your trail at departure. Use ==1 for nova, carts, drones, ward, leech or haste. All are 0 in the Basin. Shoot carts from range. Briar delays a nova. Stop both casts for an extra rare roll.",
+      help: "Pack rules run at assignment and on fresh packs at the quay. Use ==1 for nova, carts, drones, ward, leech or haste. All are 0 in the Basin. Shoot carts from range. Briar delays a nova. Stop both casts for an extra rare roll.",
       example: "!rule style musket if nova==1",
     };
   if (c === "stock")
@@ -331,6 +332,11 @@ export function inspect(actor: Actor, c: string) {
   return p
     ? { ...p, rows: p.rows.slice(), last: p.last && { ...p.last } }
     : { context: c, rows: [], fallback: "default" };
+}
+
+export function checksPack(actor: Actor) {
+  const plan = actor.plans?.find((p) => p.context === "style");
+  return plan && compile(plan)?.keys.some((key) => packChecks.some((sensor) => sensor === key));
 }
 
 export function decide<C extends Context>(

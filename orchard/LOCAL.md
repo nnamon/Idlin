@@ -330,19 +330,19 @@ threshold on the second line. `!remove hunt 1` deletes the group rule.
 Use `!clear hunt` to restore the previous hunt plan or `!clear all` to
 remove all eight ordered programs. Existing single orders stay in place.
 
-| Decision | When it runs                                   | Read                                              | Choose                            |
-| -------- | ---------------------------------------------- | ------------------------------------------------- | --------------------------------- |
-| job      | Next landing assignment                        | glass, fuel, parts                                | quay, scout, first, second, third |
-| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts                                | oil, iron, still, forge, lift     |
-| lift     | Opening the lift                               | glass, level                                      | brace                             |
-| haul     | Picking up a numbered hunt drop                | ticks, glass, level                               | dash                              |
-| hunt     | First quarry falls                             | ticks, friends, load                              | stay, leave, snare                |
-| bench    | Eligible for a fitting                         | glass, held, fur                                  | bank, fit                         |
-| make     | After bench and freight bookings at departure  | held, orders, iron                                | glass, weave                      |
-| style    | Combat trail assignment or Basin departure     | destination, friends, level, drill, reaper, sweep | sword, bow, musket, briar, match  |
-| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds, stock                       | site ID                           |
-| cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level                         | recall                            |
-| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                                | return, resume                    |
+| Decision | When it runs                                   | Read                                         | Choose                            |
+| -------- | ---------------------------------------------- | -------------------------------------------- | --------------------------------- |
+| job      | Next landing assignment                        | glass, fuel, parts                           | quay, scout, first, second, third |
+| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts                           | oil, iron, still, forge, lift     |
+| lift     | Opening the lift                               | glass, level                                 | brace                             |
+| haul     | Picking up a numbered hunt drop                | ticks, glass, level                          | dash                              |
+| hunt     | First quarry falls                             | ticks, friends, load                         | stay, leave, snare                |
+| bench    | Eligible for a fitting                         | glass, held, fur                             | bank, fit                         |
+| make     | After bench and freight bookings at departure  | held, orders, iron                           | glass, weave                      |
+| style    | Combat assignment, new pack or Basin departure | destination, friends, level and checks below | sword, bow, musket, briar, match  |
+| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds, stock                  | site ID                           |
+| cargo    | Picking up Basin goods or leaving the mill     | ticks, load, saved, level                    | recall                            |
+| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks                           | return, resume                    |
 
 Use `<`, `<=`, `==`, `!=`, `>=` or `>` and a whole number from 0 to 9999.
 Write the comparison without spaces. Each message can have up to 48
@@ -423,7 +423,7 @@ plan runs.
   `friends` counts other hunters on that trail or other scouts assigned
   to the same Basin site, excluding those heading home, home or fallen.
   For example, `!rule style briar if friends==0` picks Briar when alone.
-  Use `!help packs` for trail hazards. At assignment, `nova` (Frost Nova harts),
+  Use `!help packs` for trail hazards. On the trail, `nova` (Frost Nova harts),
   `carts` (powder carts), `drones` (shock drones), `ward` (frost spirits),
   `leech` (healing lynx) and `haste` (charging herd) read 1 if that group
   is alive on your trail. They read 0 in the Basin. For example, put
@@ -442,8 +442,12 @@ plan runs.
   the number already assigned and still out, with simultaneous departures
   ordered by crew number. Positions stay fixed for that trip. Outside a
   live Opal fight or its approach the value is zero.
-  The choice is made once per assignment or outing. Editing a rule waits
-  for the next trip. A legal manual style order overrides the choice.
+  When the lift reopens with a new pack, hunters ready at the quay
+  recheck style plans that use any of the six pack conditions. Only
+  ready hunters on that trail count as friends then. Other style plans
+  keep their original assignment.
+  Edits wait for the next outing. A manual style order overrides the
+  choice for the current outing.
   `default` keeps your current style. Quay and waterworks jobs skip this decision.
 - Try `!rule site reeds if stock<4` then `!rule site copper if stock<2`
   to gather for Bindweed. Each row counts its own material in city

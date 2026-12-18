@@ -190,6 +190,49 @@ function check(rules) {
     const last = (i) => p.inspect(t.crew[i], "style").last;
     return { t, advance, resume, edit, last };
   }
+  {
+    const party = run();
+    const hunters = party.t.crew.filter((m) => m.role === 5);
+    assert.equal(hunters.length, 2);
+    for (const m of hunters) party.edit(m.index, "rule style musket if haste==1");
+    const other = party.t.crew.find((m) => m.role === 7);
+    party.edit(other.index, "else style briar");
+    party.advance(556);
+    for (const m of hunters) assert(!party.last(m.index));
+    party.advance(1295);
+    const before = r.packWorld(party.t);
+    const alone = run(names, before);
+    const [first, second] = hunters.map((m) => m.index);
+    alone.edit(first, "rule style bow if friends==0");
+    alone.edit(first, "move style 2 1");
+    Object.assign(alone.t.crew[second], { direction: -1, load: 1, progress: 100 });
+    alone.advance(1296);
+    assert.equal(alone.t.crew[first].basinStyle, "Bow");
+    assert(!alone.last(second));
+    party.resume(1295);
+    assert(!party.last(other.index));
+    assert.equal(other.basinStyle, undefined);
+    for (const m of hunters) {
+      assert.equal(m.basinStyle, "Musket");
+      assert.deepEqual(party.last(m.index), {
+        at: 1296,
+        action: "musket",
+        applied: "musket",
+        rule: 1,
+      });
+    }
+    const manual = run(names, r.packWorld(party.t));
+    assert(r.issueOrder(manual.t, hunters[0].name, "bow"));
+    manual.resume(1300);
+    manual.advance(1470);
+    assert.equal(manual.t.crew[first].basinStyle, "Bow");
+    assert.equal(manual.last(first).at, 1296);
+    party.resume(1450);
+    party.advance(1805);
+    assert(party.t.packs[0].spent);
+    assert.equal(party.t.packs[0].flankers[0].cast, undefined);
+    assert.doesNotMatch(r.packWorld(party.t, true), /haste==|"plans"|"applied"/);
+  }
   const base = run();
   base.advance(20070);
   const before = r.packWorld(base.t),
