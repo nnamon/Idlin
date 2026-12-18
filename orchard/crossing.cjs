@@ -759,7 +759,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
     const bad = restore(city);
     bad.expedition.siege.reserve++;
     assert.throws(() => restore(bad), /Incompatible expedition/);
-    for (const value of [1, 2.5, 4, "3"]) {
+    for (const value of [1, 2.5, 5, "3", "4"]) {
       bad.flywheel = value;
       assert.throws(() => restore(bad), /Invalid flywheel/);
     }
@@ -773,5 +773,6 @@ function contest(style, push, assistance = false, recallAt = 0) {
   advance(city, 50674);
   assert.equal(city.flywheel, 3);
   assert.equal(city.expedition.siege.reserve, 0);
+  city.stores.Silver = 23;
   assert.equal(orderWheel(city), false);
 }

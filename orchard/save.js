@@ -601,7 +601,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     ledgers.add(member.xp);
   }
   content.validateEvents(circuit[regionIndex(world)], world.packs, world.tick, roster);
-  if (world.flywheel != null && ![true, false, 2, 3].includes(world.flywheel))
+  if (world.flywheel != null && ![true, false, 2, 3, 4].includes(world.flywheel))
     throw Error("Invalid flywheel");
   if (
     world.expedition &&

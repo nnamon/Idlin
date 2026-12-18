@@ -650,12 +650,13 @@ The flywheel order in `ward.ts` draws on prior stores at field tick
 haul and the lens budget alone. A full shield diverts each working stroke
 to the reserve until all 6, 9 or 12 sockets are lit. At contact the clutch pays
 only the shortfall needed to turn a moth. A weak reserve is retained
-if the combined charge cannot stop it. Installation persists on the town.
+if the combined charge cannot stop it. The split clutch at tier IV turns a heavy moth with one
+stored stroke even at zero charge. Installation persists on the town.
 Speed, angle and stored strokes belong to the expedition. The painted
 crank pin follows the shaft and the sliding end keeps the rod 27 units long.
 
 Run `flywheel.cjs` for deployment and discharge on the second stop and
-the extra row of sockets on stops three and four.
+the extra row of sockets on stops three and four. Stop five adds the split clutch.
 Compare `flywheel.jpg` with `reserve.webp` at frames 0, 12 and 50.
 In `crossing.cjs` the second stop loses six goods without the wheel
 and zero with it. Both runs leave the lens off. The test also follows

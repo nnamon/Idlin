@@ -195,6 +195,8 @@ to cancel before the last 72 seconds. By default the city keeps the goods.
 The first wheel stores six surplus winch strokes. On later stops Q upgrades
 it to nine strokes for 12 tin, 10 quartz and 8 bog oak, then to twelve
 for 6 tin, 18 quartz and 12 bog oak. Each stop allows one purchase.
+The fourth fitting costs 24 silver, 12 amber and 32 bog oak. Its split
+clutch turns a heavy nightwing with one stored stroke at zero shield.
 Its quartz lights go dark as the shield calls on the reserve. The wheel
 stays aboard between expeditions and starts each stop empty.
 

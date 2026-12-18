@@ -84,10 +84,18 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     for (const [start, tier, slots] of [
       [26222, "II", 9],
       [37973, "III", 12],
+      [49963, "IV", 12],
     ]) {
       await advance(start - 1);
       await advance(start);
       assert.ok((await page.locator("#subject").textContent()).includes("Flywheel " + tier));
+      if (tier === "IV") {
+        assert.match(
+          await page.locator("#subject").textContent(),
+          /1 stroke per heavy.*24 silver.*12 amber.*32 oak/,
+        );
+        await page.screenshot({ path: "orchard/dist/wheel-order.png" });
+      }
       await page.keyboard.press("q");
       await advance(start + 2180);
       await page.evaluate(() => {
@@ -105,6 +113,49 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         });
       }
     }
+    const { names } = require("./crew.cjs").readCrew();
+    const owner = require("./clock.cjs").localClock(names, null, null, undefined, true);
+    for (const tick of [14488, 26222, 37973, 49963]) {
+      while (owner.currentTick() < tick) owner.step();
+      assert(owner.flywheel());
+    }
+    while (owner.currentTick() < 49963 + 2180) owner.step();
+    const initial = { initial: owner.frame(), names, arrivals: [] };
+    const replay = await browser.newPage({ reducedMotion: "reduce" });
+    replay.on("pageerror", (error) => errors.push(error.message));
+    await replay.addInitScript((data) => {
+      window.orchardStream = data;
+    }, initial);
+    await replay.goto(
+      require("node:url").pathToFileURL(path.join(__dirname, "index.html")).href + "?voyage",
+    );
+    await replay
+      .waitForFunction(() => window.built)
+      .catch((error) => {
+        assert.deepEqual(errors, []);
+        throw error;
+      });
+    for (const width of [1920, 1280]) {
+      const shots = [];
+      for (const screen of [page, replay]) {
+        await screen.setViewportSize({ width, height: (width * 9) / 16 });
+        await screen.evaluate(() => {
+          playing = false;
+          elapsed = 0;
+          selected = null;
+          circuitControls.field.focus = [646, 352];
+          circuitControls.field.zoom = 4;
+          draw();
+        });
+        shots.push(
+          await screen.screenshot({
+            clip: { x: width / 2 - 120, y: (width * 9) / 32 - 170, width: 240, height: 250 },
+          }),
+        );
+      }
+      assert.ok(shots[0].equals(shots[1]), "Split clutch replay " + width);
+    }
+    await replay.close();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

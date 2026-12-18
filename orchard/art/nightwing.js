@@ -358,6 +358,19 @@ function quartzWheel(siege, clock, fraction) {
   disc(-1, -1, 2.5, 2.5, flash ? "#fff6ce" : "#b7884d");
   path("M-27 -6Q-21 -35 3 -29Q21 -26 26 -9", shade, 7);
   path("M-27 -7Q-21 -36 3 -30Q21 -27 26 -10", tin, 4);
+  if (town.flywheel === 4) {
+    // A pair of brass jaws around the hub, inside the twelve quartz lights.
+    for (const side of [-1, 1]) {
+      pen.save();
+      pen.scale(side, 1);
+      pen.translate(-2 * flash, 0);
+      path("M5 -14Q21 -6 14 9L6 15L5 10Q14 0 5 -9Z", shade);
+      path("M7 -11Q18 -4 13 8L7 12L7 10Q15 0 7 -9Z", oak);
+      path("M7 -11Q15 -7 15 1L12 -3L7 -9Z", flash ? "#fff6ce" : "#ebbc75");
+      disc(12, 4, 1.7, 1.7, tin);
+      pen.restore();
+    }
+  }
   const slots = wheelSlots(town);
   if (slots > 6) {
     const arch = slots === 9 ? "M-19 -34Q0 -44 19 -34" : "M-35 -17A39 39 0 0 1 35 -17";

@@ -421,7 +421,25 @@ for (let tick = 1; tick <= 161; tick++) {
   const { names } = require("./crew.cjs").readCrew();
   const { XP_TABLE } = require("../packages/sim/src/skills.ts");
   const rules = require("./rules.ts");
-  const { nightwings, rushWave } = rules.ward;
+  const { nightwings, rushWave, impact } = rules.ward;
+  for (const split of [false, true]) {
+    for (const size of [1, 2]) {
+      for (const charge of [0, 1, 2]) {
+        for (const reserve of [0, 1, 2]) {
+          const shield = { charge, reserve, turned: 0, breaches: 0, spoiled: 0 };
+          const moth = { size };
+          impact(shield, moth, 2120, 10, split);
+          const cost = charge >= size ? 0 : split ? 1 : size - charge;
+          const turned = cost <= reserve;
+          assert.equal(moth.turned, turned);
+          assert.equal(shield.reserve, turned ? reserve - cost : reserve);
+          assert.equal(shield.charge, Math.max(0, charge - size));
+          assert.equal(shield.spoiled, turned ? 0 : size);
+          assert.equal(shield.released, turned && cost ? 2120 : undefined);
+        }
+      }
+    }
+  }
   const { shieldStroke } = rules.progression;
   const expert = { xp: { engineering: XP_TABLE[25] } };
   const low = { charge: 7, reserve: 0 };
@@ -502,6 +520,29 @@ for (let tick = 1; tick <= 161; tick++) {
   assert(crew.chat(names[1], "!gather Silver"));
   while (crew.currentTick() < 97300 + 1929) crew.step();
   const unprotected = crew.snapshot();
+  for (const api of [native, bundled]) {
+    const city = api.unpackWorld(unprotected, names);
+    const before = { ...city.stores };
+    assert(api.orderWheel(city));
+    assert(api.orderWheel(city));
+    assert.equal(city.expedition.siege.ordered, false);
+    assert.deepEqual(city.stores, before);
+    assert(api.orderWheel(city));
+    const pending = api.unpackWorld(api.packWorld(city), names);
+    api.stepVoyage(pending);
+    assert.equal(pending.flywheel, 4);
+    assert.deepEqual(pending.stores, {
+      ...before,
+      Silver: before.Silver - 24,
+      Amber: before.Amber - 12,
+      "Bog oak": before["Bog oak"] - 32,
+    });
+    advance(api, pending, 97300 + 2180);
+    const copy = api.unpackWorld(api.packWorld(pending), names);
+    for (const run of [pending, copy]) advance(api, run, 97300 + 2620);
+    assert.equal(api.packWorld(pending), api.packWorld(copy));
+    assert.equal(pending.expedition.siege.spoiled, 5);
+  }
   assert(crew.lens());
   for (const api of [native, bundled]) {
     for (const lens of [false, true]) {

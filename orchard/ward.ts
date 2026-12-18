@@ -303,18 +303,19 @@ export function aisle(x: number, y: number, upper: boolean): [number, number][] 
 
 // The first wheel was saved as a flag. Keep existing checkpoints byte-identical.
 type City = {
-  flywheel?: boolean | 2 | 3;
+  flywheel?: boolean | 2 | 3 | 4;
   stores?: Record<string, number>;
   expedition?: { tick: number; siege: { ordered?: boolean; fitted?: number; reserve?: number } };
 };
 export const wardStart = 1930;
 export function wheelSlots(city: City) {
-  return city.flywheel ? 3 + 3 * Number(city.flywheel) : 0;
+  return city.flywheel ? 3 + 3 * Math.min(3, Number(city.flywheel)) : 0;
 }
 const wheels = [
   { name: "Flywheel", tier: true, cost: { Tin: 6, Quartz: 5, "Bog oak": 4 } },
   { name: "Flywheel II", tier: 2, cost: { Tin: 12, Quartz: 10, "Bog oak": 8 } },
   { name: "Flywheel III", tier: 3, cost: { Tin: 6, Quartz: 18, "Bog oak": 12 } },
+  { name: "Flywheel IV", tier: 4, cost: { Silver: 24, Amber: 12, "Bog oak": 32 } },
 ] as const;
 export function nextWheel(city: City) {
   return wheels[Number(city.flywheel || 0)];
@@ -389,4 +390,37 @@ export function rushWarning(flight: { wave: number; contact: number }[], tick: n
   const west = flight[wingSize];
   if (wave === 1 && west?.wave === 1 && west.contact < waves[0] + 60) return "Wave 1 · both banks";
   return "Wave " + wave + " rush";
+}
+
+type Shield = {
+  charge: number;
+  reserve?: number;
+  released?: number;
+  turned: number;
+  breaches: number;
+  spoiled: number;
+};
+
+export function impact(
+  siege: Shield,
+  moth: { size: number; turned?: boolean },
+  tick: number,
+  stock: number,
+  split: boolean,
+) {
+  const missing = moth.size - siege.charge;
+  // The split clutch turns a heavy moth with one stored stroke at an empty shield.
+  const draw = split && missing === 2 ? 1 : missing;
+  if (draw > 0 && siege.reserve && siege.reserve >= draw) {
+    siege.reserve -= draw;
+    siege.charge += missing;
+    siege.released = tick;
+  }
+  moth.turned = siege.charge >= moth.size;
+  siege.charge = Math.max(0, siege.charge - moth.size);
+  if (moth.turned) siege.turned++;
+  else {
+    siege.breaches++;
+    siege.spoiled += Math.min(moth.size, stock);
+  }
 }

@@ -896,6 +896,7 @@ The flood deadline still applies. Check late orders on smaller crews
 before changing the stop length.
 
 The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
+The fourth fitting uses silver, amber and bog oak for a split clutch.
 Check the reserve at the first wave with flywheel.cjs. Both city orders
 default to keeping the materials. See the catalogue for charge timing.
 

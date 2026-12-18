@@ -709,7 +709,9 @@ costs 12 tin, 10 quartz and 8 bog oak. Tier III costs 6 tin, 18 quartz
 and 12 bog oak. The reserve holds 6, 9 or 12 strokes.
 From the first fitting, each shield stroke earns its worker 60 Engineering
 XP. Each unit banked on that visit earns its carrier 80 Hauling XP on
-departure, up from 3. Later upgrades increase reserve capacity only.
+departure, up from 3. Tier IV fits a split clutch for 24 silver, 12 amber and 32 bog oak.
+It keeps 12 slots. With the shield empty, a heavy nightwing takes one
+stored stroke instead of two.
 At Engineering 25 a stroke gives two charges below eight shield charges
 with no reserve left. It still earns 60 XP with a flywheel. From visit six,
 watch for Wave 3 rush on even visits and Wave 2 rush on odd ones. On visits

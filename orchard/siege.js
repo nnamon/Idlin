@@ -138,19 +138,6 @@ function stepSiege(world, town) {
   }
   for (const moth of siege.flight) {
     if (moth.contact !== tick) continue;
-    // The clutch only releases enough stored energy to stop this impact.
-    if (siege.reserve && siege.charge < moth.size && siege.reserve + siege.charge >= moth.size) {
-      const draw = Math.min(siege.reserve, moth.size - siege.charge);
-      siege.reserve -= draw;
-      siege.charge += draw;
-      siege.released = tick;
-    }
-    moth.turned = siege.charge >= moth.size;
-    siege.charge = Math.max(0, siege.charge - moth.size);
-    if (moth.turned) siege.turned++;
-    else {
-      siege.breaches++;
-      siege.spoiled += Math.min(moth.size, wardStock(world));
-    }
+    orchardRules.ward.impact(siege, moth, tick, wardStock(world), town?.flywheel === 4);
   }
 }
