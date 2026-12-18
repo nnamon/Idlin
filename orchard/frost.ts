@@ -25,9 +25,13 @@ export function brood(tier: number): Spirit[] {
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
-export function herd(): Spirit[] {
-  const max = 24;
+export function herd(hunters: number): Spirit[] {
+  const max = hunters > 22 ? 24 : 6;
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
+}
+
+export function sharedHealth(pack: Pack) {
+  return pack.flankers?.[0]?.max === 6 ? 12 : 0;
 }
 
 export function haste(pack: Pack) {
@@ -102,7 +106,7 @@ export function validate(pack: Pack, tick: number, seats: number, orchard = fals
     for (const s of pair) {
       if (
         !s ||
-        (herd ? s.max !== 24 : ![6, 8, 10].includes(s.max)) ||
+        (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||
         !valid(s.windup, 60) ||

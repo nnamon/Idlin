@@ -48,6 +48,31 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert(rares(city) > rares(slow));
     assert.equal(city.nextRoll, slow.nextRoll);
   }
+  {
+    const roster = require("./crew.cjs").readCrew().names;
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    const first = city.packs[0];
+    assert.equal(first.flankers, undefined);
+    assert.equal(r.newPacks(0, 0, 1)[0].flankers, undefined);
+    assert.equal(r.newPacks(1, 1, 2)[0].flankers, undefined);
+    assert.equal(r.newPacks(0, 0, 23)[0].flankers[0].max, 24);
+    const capacity = first.health;
+    advance(city, 1296);
+    const herd = city.packs[0];
+    assert.equal(herd.health + herd.flankers.reduce((n, h) => n + h.health, 0), capacity);
+    const armed = r.unpackWorld(r.packWorld(city), roster);
+    for (const hunter of armed.crew.filter((m) => m.role === 5)) hunter.basinStyle = "Musket";
+    advance(city, 1505);
+    assert.equal(herd.flankers[0].cast, city.tick);
+    const resumed = r.unpackWorld(r.packWorld(city), roster);
+    for (const run of [city, resumed, armed]) advance(run, 1805);
+    assert.equal(r.packWorld(resumed), r.packWorld(city));
+    assert(herd.spent && armed.packs[0].spent);
+    assert.equal(armed.packs[0].flankers[0].cast, undefined);
+    assert(armed.packs[0].fall < herd.fall);
+    assert.equal(armed.glass, city.glass + 2);
+  }
   const fall = 799;
   advance(t, fall - 1);
   const full = r.unpackWorld(r.packWorld(t), names);

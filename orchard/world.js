@@ -378,7 +378,7 @@ function assignments(town) {
   else delete town.lakeBerth;
   const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
   if (regionIndex(town) === 0 && town.packs[0].waiting) {
-    if (parties[0].length > 22) town.packs[0].flankers = orchardRules.frost.herd();
+    if (parties[0].length > 22) town.packs[0].flankers = orchardRules.frost.herd(parties[0].length);
     else delete town.packs[0].flankers;
   }
   const used = [0, 0];
@@ -472,10 +472,12 @@ function packCapacity(pack, place, age) {
     ? (engine?.core ?? [22, 17, 25][place])
     : (engine?.shell ?? (pack.guard ? 22 : [16, 14, 18][place]));
   const ward = pack.rank ? 0 : (pack.spirits?.reduce((sum, s) => sum + s.max, 0) ?? 0);
-  return base + 2 * loot.huntTier(age) - ward;
+  return (
+    base + 2 * loot.huntTier(age) - ward - (pack.rank ? 0 : orchardRules.frost.sharedHealth(pack))
+  );
 }
 const beastCapacity = 112;
-function newPacks(journeys = 0, age = journeys) {
+function newPacks(journeys = 0, age = journeys, hunters = 0) {
   const packs = Array.from({ length: 3 }, () => ({
     rank: 0,
     lastHit: -100,
@@ -484,6 +486,7 @@ function newPacks(journeys = 0, age = journeys) {
     spent: false,
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
+  if (!journeys && hunters >= 2) packs[0].flankers = orchardRules.frost.herd(hunters);
   if (engine) packs[0].engine = engine;
   if (guard) packs[2].guard = guard;
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
@@ -2518,7 +2521,11 @@ function advanceTown(town, arrivals) {
         if (recipe) town[recipe.output]++;
         if (role === 4) {
           if (!town.earlyIce && !town.packs[0].waiting)
-            town.packs = newPacks(regionIndex(town), town.journeys);
+            town.packs = newPacks(
+              regionIndex(town),
+              town.journeys,
+              town.crew.filter((m) => m.role === 5).length,
+            );
           town.packs[0].waiting = false;
           town.earlyIce = null;
           town.open = town.duration = programs.openLift(town, member, solo);

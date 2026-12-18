@@ -846,13 +846,19 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
   }
   for (const [i, hart] of pack.flankers?.entries() ?? []) {
     const age = clock - (hart.fall ?? Infinity);
-    const rush = clock - (hart.cast ?? -100);
+    const beat = Math.min(clock, hart.fall ?? Infinity);
+    const rush = beat - (hart.cast ?? -100);
     const hit = clock - (hart.hit ?? -100);
-    const wind = hart.windup ? 10 - hart.windup + clock - town.tick : -1;
-    const push = rush < 4 ? 10 + rush : wind;
-    const step = smoothUnit((push - 5) / 5) * (1 - smoothUnit((push - 10) / 4));
-    const x = left + (i ? 196 : 112) - step * (i ? 57 : 46);
-    const y = base + (i ? 4 : 38) + step * (i ? 16 : -4);
+    const wind = hart.windup ? 10 - hart.windup + beat - (hart.fall ?? town.tick) : -1;
+    const push = rush < 8 ? 10 + rush : wind;
+    const step = smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
+    const victim = town.crew[hart.aim];
+    const start = left + (i ? 196 : 112);
+    const level = base + (i ? 4 : 38);
+    const aim = step && victim?.fighting ? shorePoint(victim, victim.progress) : null;
+    const run = aim ? step * (start - facing * aim[0] - 36) : 0;
+    const x = start - run;
+    const y = level + (aim ? step * (aim[1] + (i ? 6 : -6) - level) : 0);
     if (age >= 12) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;
@@ -868,8 +874,12 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
             : ((clock + 13 * i) % 41) / 41;
     animal(
       0,
-      moving ? 5 : pose,
-      moving ? track(i) : Math.min(1, Math.max(0, part)),
+      moving || (pose !== 3 && step > 0 && push < 8) ? 5 : pose,
+      moving
+        ? track(i)
+        : pose !== 3 && step > 0 && push < 8
+          ? Math.abs(run / 36) % 1
+          : Math.min(1, Math.max(0, part)),
       x,
       y,
       Math.max(0, age / 12),

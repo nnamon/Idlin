@@ -302,10 +302,10 @@ for (const runtime of [native, bundled]) {
   };
   const blade = () => get(run, "joshyboy88");
   const bow = () => get(run, pete);
-  until(1589);
+  until(1605);
   assert.equal(run.nextLoot, 4);
   reload();
-  until(1590);
+  until(1606);
   assert.equal(blade().loot.at(-1).item.base, "short_blade");
   assert.equal(blade().loot.at(-1).item.rarity, "rare");
   assert.equal(bow().loot.at(-1).item.base, "short_bow");
