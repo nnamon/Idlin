@@ -443,9 +443,10 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
-runs while its input stays open. Boarding, travel and unloading take 32 ms per step.
-The 430-step trip takes 13.76 seconds. The first lift setup runs at twenty
-ticks per second. Combat, open lifts and Alder Basin run at ten ticks
+runs while its input stays open. Quiet lift setup takes 20 ms per step.
+Boarding and unloading take 24 ms per step. During a ferry rescue,
+boarding stays at 32 ms per step. Travel takes 430 steps at 32 ms each
+(13.76 seconds). Combat, open lifts and Alder Basin run at ten ticks
 per second. The owner reads one
 JSON object per line. For example, during an ordinary stop,
 

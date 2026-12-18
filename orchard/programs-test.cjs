@@ -544,7 +544,8 @@ try {
   assert.equal(reports.length, 6);
   const nextWindow = () => {
     const until = second.owner.playedMillis() + 1000;
-    for (let i = 0; i < 32 && second.owner.playedMillis() < until; i++) second.owner.step();
+    // Quiet lift setup is the shortest step at 20 ms.
+    for (let i = 0; i < 50 && second.owner.playedMillis() < until; i++) second.owner.step();
     assert(second.owner.playedMillis() >= until);
   };
   nextWindow();

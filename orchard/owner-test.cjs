@@ -29,7 +29,9 @@ function checkCadence() {
   const town = r.valley(names, true);
   town.voyage = true;
   const setup = { phase: "landing", packs: [{ waiting: true }] };
-  assert.equal(r.stepMillis(setup), 50);
+  assert.equal(r.stepMillis(setup), 20);
+  assert.equal(r.stepMillis({ ...setup, ferry: {} }), 100);
+  assert.equal(r.stepMillis({ phase: "boarding", ferry: {} }), 32);
   assert.equal(r.stepMillis({ ...setup, earlyIce: 1 }), 100);
   assert.equal(r.stepMillis({ ...setup, open: 1 }), 100);
   assert.equal(r.stepMillis({ ...setup, boar: { group: [{ work: { engaged: true } }] } }), 100);
@@ -60,9 +62,9 @@ function checkCadence() {
         const ms =
           stage === "landing"
             ? town.packs[0].waiting
-              ? 50
+              ? 20
               : 100
-            : { boarding: 32, field: 100, travel: 32, unloading: 32 }[stage];
+            : { boarding: town.ferry ? 32 : 24, field: 100, travel: 32, unloading: 24 }[stage];
         periods.add(ms);
         mock.timers.tick(ms - 1);
         assert.equal(live.currentTick(), town.tick);
@@ -71,7 +73,8 @@ function checkCadence() {
         total += ms;
         assert.equal(live.currentTick(), town.tick);
       }
-      if (stage === "landing") assert.deepEqual([...periods], [50, 100]);
+      if (stage === "landing") assert.deepEqual([...periods], [20, 100]);
+      if (stage === "boarding") assert.deepEqual([...periods], [32, 24]);
       if (stage === "travel") {
         assert.equal(total - start, 13760);
         restart.stop();

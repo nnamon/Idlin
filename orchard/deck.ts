@@ -12,22 +12,25 @@ export const pace = 4.6;
 export function stepMillis(world: {
   phase?: string;
   expedition?: unknown;
+  ferry?: unknown;
   open?: number;
   earlyIce?: number | null;
   packs?: { waiting?: boolean }[];
   boar?: { group: { work?: { engaged?: boolean } | null }[] } | null;
 }) {
   if (world.expedition) return 100;
-  if (world.phase === "boarding" || world.phase === "unloading" || world.phase === "travel")
-    return 32;
+  if (world.phase === "travel") return 32;
+  if (world.phase === "boarding") return world.ferry ? 32 : 24;
+  if (world.phase === "unloading") return 24;
   if (
     world.phase === "landing" &&
     !world.open &&
+    !world.ferry &&
     !world.earlyIce &&
     world.packs?.[0]?.waiting &&
     !world.boar?.group.some((m) => m.work?.engaged)
   )
-    return 50;
+    return 20;
   return 100;
 }
 
