@@ -1,3 +1,4 @@
+const assert = require("node:assert/strict");
 // Capture through mantle-view.cjs --stash.
 const { names } = require("./crew.cjs").readCrew();
 const loot = require("./loot.ts");
@@ -54,6 +55,10 @@ module.exports.controls = async (
   }
   while (t.tick < (fletch ? 32200 : bind || reel ? 32400 : hoist ? 21548 : reforge ? 6550 : 31982))
     r.stepVoyage(t);
+  if (bind) {
+    assert(r.issueOrder(t, "dunkmaster3000", "give 48 xXxKittyKatxXx"));
+    assert(r.issueOrder(t, "xXxKittyKatxXx", "accept 48"));
+  }
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
@@ -87,11 +92,13 @@ module.exports.controls = async (
         .textContent.startsWith(
           hoist === "reel"
             ? "#57 "
-            : hoist === "bind" || hoist === "fletch"
-              ? "#53 "
-              : hoist
-                ? "#43 "
-                : "#1 ",
+            : hoist === "bind"
+              ? "#48 "
+              : hoist === "fletch"
+                ? "#53 "
+                : hoist
+                  ? "#43 "
+                  : "#1 ",
         );
       i++
     )
@@ -183,7 +190,7 @@ module.exports.controls = async (
         .click({ timeout: 3000 });
       await page.waitForFunction(
         () =>
-          selected.loot.find((p) => p.id === 53).item.unique === "bindweed" &&
+          selected.loot.find((p) => p.id === 48).item.unique === "bindweed" &&
           town.stores.Reeds === 68 &&
           town.stores.Copper === 124 &&
           selected.stash === 1,

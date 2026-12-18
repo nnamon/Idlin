@@ -81,12 +81,14 @@ const shapes: Record<string, Shape> = {
       bottling: "owner",
     },
   ),
-  contact: shape("at name crit serial rare damage finish burst"),
+  contact: shape("at name crit serial rare damage finish burst spirit"),
+  spirit: shape("health max aim windup hit fall cast"),
   pack: shape(
     `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
     rush donor raised fall fallenRank entry repaid sinking operator started engine guard clearedAt clearedBy
     broken splitAt released interruptedCharge rootUntil snare`,
     {
+      spirits: "spirit[]",
       contacts: "contact[]",
       target: "owner",
       landing: "point",
@@ -97,7 +99,7 @@ const shapes: Record<string, Shape> = {
   ),
   valve: shape("by started"),
   shove: shape("beat", { target: "point" }),
-  shot: shape("shooter style left base index rank arrival hit crit damage span hold", {
+  shot: shape("shooter style left base index rank arrival hit crit damage span hold spirit", {
     site: "siteId",
   }),
   route: shape("length refuge stairStart stairEnd ice split", {

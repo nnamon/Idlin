@@ -118,13 +118,16 @@ function samples(load, court, jewel, make, glass) {
     const names = require("./crew.cjs").readCrew().names;
     const trip = run(names, "xXxKittyKatxXx");
     for (const name of names) trip.order("else style briar", name);
-    trip.shot(32400, "recipe", 53, /Bindweed.*!bind 53 keep 1/s);
-    trip.order("bind 53 keep 1");
-    trip.shot(32401, "bound", 53, /Bindweed.*18 ticks/s);
-    trip.order("wear 53");
-    trip.advance(34703);
+    trip.advance(32400);
+    trip.order("give 48 xXxKittyKatxXx", "dunkmaster3000");
+    trip.order("accept 48");
+    trip.shot(32400, "recipe", 48, /Bindweed.*!bind 48 keep 1/s);
+    trip.order("bind 48 keep 1");
+    trip.shot(32401, "bound", 48, /Bindweed.*18 ticks/s);
+    trip.order("wear 48");
+    trip.advance(34629);
     trip.restart();
-    trip.shot(34723, "held-briar", 53, /Bindweed/);
+    trip.shot(34649, "held-briar", 48, /Bindweed/);
     return groups;
   }
   if (process.argv.includes("--winding")) {
@@ -330,38 +333,38 @@ function samples(load, court, jewel, make, glass) {
   if (process.argv.includes("--recall") || process.argv.includes("--cargo")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
-    for (const at of [15351, 28663, 41957]) {
+    for (const at of [15351, 28658, 41938]) {
       trip.advance(at);
       trip.flywheel();
     }
-    trip.shot(95355, "recall-skill", "skills", /!recall full pace/);
+    trip.shot(95193, "recall-skill", "skills", /!recall full pace/);
     if (process.argv.includes("--cargo")) {
       trip.order("rule cargo recall if ticks<=700");
-      trip.shot(96181, "recall-ready", 0);
-      trip.advance(97367);
+      trip.shot(96019, "recall-ready", 0);
+      trip.advance(97205);
     } else {
-      trip.shot(97407, "recall-ready", 0);
+      trip.shot(97245, "recall-ready", 0);
       trip.order("recall");
     }
     trip.restart();
-    trip.shot(97557, "recall-fast", 0);
-    trip.shot(97969, "recall-shield", 0);
+    trip.shot(97395, "recall-fast", 0);
+    trip.shot(97807, "recall-shield", 0);
     return groups;
   }
   if (process.argv.includes("--flank")) {
     const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const trip = run(names, "Demo41");
-    for (const at of [15351, 28663, 41957]) {
+    for (const at of [15351, 28658, 41938]) {
       trip.advance(at);
       trip.flywheel();
     }
-    trip.shot(108656 + 1750, "flank-warning", 0);
+    trip.shot(108600 + 1750, "flank-warning", 0);
     const control = run(names, "Demo41", trip.save());
-    control.shot(108656 + 2650, "flank-control", 0);
+    control.shot(108600 + 2650, "flank-control", 0);
     trip.order("recall");
-    trip.shot(108656 + 2145, "flank-hit", 0);
+    trip.shot(108600 + 2145, "flank-hit", 0);
     trip.restart();
-    trip.shot(108656 + 2650, "flank-end", 0);
+    trip.shot(108600 + 2650, "flank-end", 0);
     return groups;
   }
   if (process.argv.includes("--opening")) {
@@ -523,9 +526,9 @@ function samples(load, court, jewel, make, glass) {
     for (const name of names) trip.order("else style musket", name);
     trip.shot(54872, "counter-hit", ["−26"]);
     trip.shot(54873, "musket", "skills", /Hunting 35.*Musket \+6/s);
-    trip.advance(91330);
+    trip.advance(128333);
     trip.restart();
-    trip.shot(91331, "counter-save", ["Kill −16"], null, "OatmilkOtis");
+    trip.shot(128334, "counter-save", ["Kill −21"], null, "dunkmaster3000");
     return groups;
   }
   if (process.argv.includes("--aim")) {

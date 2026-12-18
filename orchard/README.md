@@ -321,8 +321,10 @@ timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 On Pale Mere the hunters split at the quay. Trail 1 follows the northern
 shelf to the herd. Trail 2 reaches the bell above the rescue inlet. Ringing
 it clears the fog on trail 3, which turns southwest and follows the spit
-to the Widow. An older save on the lift routes finishes that landing on
-its original paths.
+to the Widow. Two spirits shield her. Break both before either casts and
+the elder grants an extra rare roll, the same bonus as the Rattle. Cleats
+block the spirits’ chill. Briar delays the spirit it hits. An older save
+on the lift routes finishes that landing on its original paths.
 
 Space pauses or resumes. With reduced motion enabled, press Space to start.
 Click a citizen or pennon to follow without moving the camera. F cycles through

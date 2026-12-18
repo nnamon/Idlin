@@ -13,7 +13,7 @@ module.exports = (run) => {
     trip.order("wear 12");
     for (let i = 0; i < 3; i++) trip.order("trail");
     if (spend) trip.shot(20072, "equipped", 12, /worn/i);
-    trip.shot(20979, spend ? "raised" : "base", [spend ? "−10" : "−9"]);
+    trip.shot(21018, spend ? "raised" : "base", [spend ? "−10" : "−9"]);
     trip.shot(21031, spend ? "early" : "alive", [spend ? "Kill −9" : "−9"]);
   }
   const tier = run(names, who);

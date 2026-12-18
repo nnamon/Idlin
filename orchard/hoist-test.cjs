@@ -181,19 +181,21 @@ function bind(rules) {
     while (city.tick < tick) r.stepVoyage(city);
   };
   advance(t, 32400);
+  assert(r.issueOrder(t, "dunkmaster3000", "give 48 " + who));
+  assert(r.issueOrder(t, who, "accept 48"));
   const owner = () => t.crew.find((m) => m.name === who);
-  const staff = () => owner().loot.find((p) => p.id === 53);
+  const staff = () => owner().loot.find((p) => p.id === 48);
   const reload = () => r.unpackWorld(r.packWorld(t), names);
   const order = (id) => r.issueOrder(t, who, id);
   const before = r.packWorld(t),
     line = staff().item.lines[0],
     paid = t.setGlass;
-  const cmd = "bind 53 keep 1";
+  const cmd = "bind 48 keep 1";
   const clock = require("./clock.cjs").localClock(names, before, null, undefined, true);
-  assert.match(clock.inventory(who, "!item 53").help, /!bind 53 keep 1.*!stock bind/);
+  assert.match(clock.inventory(who, "!item 48").help, /!bind 48 keep 1.*!stock bind/);
   assert(clock.chat(who, "!" + cmd));
-  assert.match(clock.inventory(who, "!item 53").help, /Bindweed.*18 ticks/);
-  for (const id of ["bind 53 keep 2", "bind 053 keep 1", "hoist 53 keep 1", "bind 53"])
+  assert.match(clock.inventory(who, "!item 48").help, /Bindweed.*18 ticks/);
+  for (const id of ["bind 48 keep 3", "bind 048 keep 1", "hoist 48 keep 1", "bind 48"])
     assert(!order(id));
   for (const patch of [
     { stores: { Reeds: 3, Copper: 2 } },
@@ -226,15 +228,15 @@ function bind(rules) {
   staff().item.base = "charm";
   assert.throws(reload);
   t = r.unpackWorld(crafted, names);
-  assert(order("give 53 quietkoala"));
-  assert(r.issueOrder(t, "quietkoala", "accept 53"));
+  assert(order("give 48 quietkoala"));
+  assert(r.issueOrder(t, "quietkoala", "accept 48"));
   assert(
     reload()
       .crew.find((m) => m.name === "quietkoala")
-      .loot.some((p) => p.id === 53 && p.item.unique === "bindweed"),
+      .loot.some((p) => p.id === 48 && p.item.unique === "bindweed"),
   );
   t = r.unpackWorld(crafted, names);
-  assert(order("wear 53"));
+  assert(order("wear 48"));
   assert.equal(l.holdTicks({ ...owner(), style: "Bow" }), 5);
   assert.equal(l.holdTicks({ ...owner(), style: "Briar" }), 18);
   assert(!l.validShot({ style: "Briar", hold: 19 }));
@@ -245,21 +247,21 @@ function bind(rules) {
     loot: {
       ...l,
       holdTicks(m) {
-        return l.weapon(m)?.id === 53 ? 9 : l.holdTicks(m);
+        return l.weapon(m)?.id === 48 ? 9 : l.holdTicks(m);
       },
     },
   });
   const plain = reload();
-  while (plain.tick < 34723) basic.stepVoyage(plain);
-  advance(t, 34703);
-  assert(t.packs[2].shots.some((s) => s.arrival === 34704 && s.hold === 18));
+  while (plain.tick < 34649) basic.stepVoyage(plain);
+  advance(t, 34629);
+  assert(t.packs[0].shots.some((s) => s.arrival === 34630 && s.hold === 18));
   const resume = reload();
-  for (const city of [t, resume]) advance(city, 34723);
+  for (const city of [t, resume]) advance(city, 34649);
   assert.equal(r.packWorld(t), r.packWorld(resume));
-  assert.equal(plain.packs[2].rush, 34723);
-  assert.equal(plain.crew.find((m) => m.name === who).knock, 34723);
-  assert.notEqual(owner().knock, 34723);
-  assert.equal(t.packs[2].charge, 9);
+  assert.equal(plain.packs[0].rush, 34649);
+  assert.equal(plain.crew.find((m) => m.name === who).knock, 34649);
+  assert.notEqual(owner().knock, 34649);
+  assert.equal(t.packs[0].charge, 18);
   return r.packWorld(t);
 }
 function starch(rules) {

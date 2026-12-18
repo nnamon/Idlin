@@ -574,7 +574,9 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
   if (pack.guard) {
     const drake = pack.guard === "drake";
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
-    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets, growth);
+    drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets, growth);
+    if (pack.spirits) frostHost(pack, left, base, clock, targets);
+    return;
   }
   if (pack.engine) {
     if (targets) {
@@ -2015,6 +2017,8 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     if (age >= (c.crit ? 8 : 4)) continue;
     const slot = hit++;
     pen.save();
+    const spirit = c.spirit !== undefined && targets?.[2 + c.spirit];
+    if (spirit) pen.translate(spirit[0] - x, spirit[1] - y);
     pen.translate((slot % 2 ? 1 : -1) * (9 + 14 * (slot >> 1)), -age * 2 + ((slot % 3) - 1) * 7);
     pen.scale(1 + age * 0.09, 1 + age * 0.09);
     pen.globalAlpha = 1 - smoothUnit(age / (c.crit ? 8 : 4));
@@ -2036,7 +2040,7 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     const age = clock - own.at;
     // A first kill can move the health bar to the second rank on this very tick.
     const first = enemy.rank === 0 || (enemy.entry != null && own.at <= enemy.entry);
-    const victim = targets?.[first ? 0 : 1];
+    const victim = targets?.[own.spirit !== undefined ? 2 + own.spirit : first ? 0 : 1];
     if (victim) pen.translate(victim[0] - x, victim[1] - y);
     let level = -40 - Math.round(age * 1.5);
     const text =
@@ -2150,7 +2154,7 @@ function huntFlights(clock, targets) {
       const member = town.crew[shot.index];
       const size = (0.7 + shot.base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.756;
       const scale = size / basinScale;
-      const target = targets[index][shot.rank];
+      const target = targets[index][shot.spirit === undefined ? shot.rank : 2 + shot.spirit];
       if (!target) continue;
       const [end, level] = target;
       pen.save();

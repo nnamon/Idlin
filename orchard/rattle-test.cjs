@@ -85,6 +85,7 @@ function check(rules) {
     assert.equal(pack().target.name, wear ? "Demo20" : "Demo7");
     reload();
     const charged = r.packWorld(t);
+    advance(22158); // The northern party took four drops at 22156.
     const roll = t.nextRoll;
     advance(22159);
     assert.equal(pack().spent, true);

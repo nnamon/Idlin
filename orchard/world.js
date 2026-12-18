@@ -398,7 +398,8 @@ function packCapacity(pack, place, age) {
   const base = pack.rank
     ? (engine?.core ?? [22, 17, 25][place])
     : (engine?.shell ?? (pack.guard ? 22 : [16, 14, 18][place]));
-  return base + 2 * loot.huntTier(age);
+  const ward = pack.rank ? 0 : (pack.spirits?.reduce((sum, s) => sum + s.max, 0) ?? 0);
+  return base + 2 * loot.huntTier(age) - ward;
 }
 const beastCapacity = 112;
 function newPacks(journeys = 0, age = journeys) {
@@ -412,6 +413,7 @@ function newPacks(journeys = 0, age = journeys) {
   const { engine, guard } = circuit[journeys % circuit.length];
   if (engine) packs[0].engine = engine;
   if (guard) packs[2].guard = guard;
+  if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
   for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
   return packs;
 }
@@ -610,6 +612,9 @@ function hunt(town, pack, place) {
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
   const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
+  orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) =>
+    roadStagger(target, ticks, "cold"),
+  );
   if (!hunters.length) {
     pack.charge = 0;
     pack.target = null;
@@ -676,7 +681,9 @@ function hunt(town, pack, place) {
         if (member.strike === attack.release) {
           const [left, base] = shorePoint(member, member.progress);
           pack.shots ??= [];
+          const spirit = orchardRules.frost.choose(pack, member.index);
           pack.shots.push({
+            ...(spirit === undefined ? {} : { spirit }),
             style,
             ...shotGear(member),
             left,
@@ -693,32 +700,49 @@ function hunt(town, pack, place) {
       member.strike = (member.strike + 1) % 13;
       if (member.strike !== 8) continue;
     }
+    const slot = impact ? impact.spirit : orchardRules.frost.choose(pack, member.index);
+    const escort = slot === undefined ? null : pack.spirits[slot];
+    if (escort && !escort.health) continue;
     if (impact) {
       impact.hit = true;
-      holdCharge(pack, style, town.tick, impact.hold);
+      if (escort && style === "Briar")
+        escort.windup = Math.min(60, escort.windup + (impact.hold ?? 5));
+      else holdCharge(pack, style, town.tick, impact.hold);
     }
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
-    const beforeHit = pack.health;
+    const victim = escort ?? pack;
+    const beforeHit = victim.health;
     const strike = loot.resolveHit(
       member,
       town.tick,
       huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
-    pack.health -=
+    victim.health -=
       strike.damage +
       progression.aimedShot(member, impact?.style, pack, town.tick) +
       progression.counterShot(member, impact?.style, pack, town.tick);
-    const removed = beforeHit - Math.max(0, pack.health);
+    const removed = beforeHit - Math.max(0, victim.health);
     const contact = orchardRules.combat.impact(
       pack,
       town.tick,
       member.name,
       strike.crit,
       removed,
-      pack.health,
+      victim.health,
     );
     progression.award(member, "hunting", removed * 4);
+    if (escort) {
+      contact.spirit = slot;
+      escort.hit = town.tick;
+      if (escort.health <= 0) {
+        escort.health = 0;
+        escort.fall = town.tick;
+        if (orchardRules.frost.shattered(pack))
+          town.notice = [member.name, "Frost ward broken · extra rare roll on the elder"];
+      }
+      continue;
+    }
     pack.lastHit = town.tick;
     if (tusk) {
       member.tusk = false;
@@ -768,7 +792,8 @@ function hunt(town, pack, place) {
     const rattled = pack.rank && hunters.includes(pack.target) && loot.rattles(pack.target);
     for (const companion of hunters) {
       if (pack.rank) {
-        const rare = loot.drop(town, companion, rattled);
+        const frostbreak = orchardRules.frost.shattered(pack);
+        const rare = loot.drop(town, companion, rattled || frostbreak);
         if (rare !== undefined) {
           const id = town.nextLoot - 1;
           orchardRules.combat.award(pack, town.tick, companion.name, id, rare);

@@ -207,3 +207,114 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const faster = inspect(sample(5, "musket")).stats.find((row) => row.label === "Cycle");
   assert.ok(faster.value < faster.previous && faster.benefit === 1);
 }
+
+for (const rules of [require("./rules.ts"), bundle]) {
+  const r = runtime.createRuntime(rules);
+  const roster = require("./crew.cjs").readCrew().names;
+  const t = r.valley(roster, true);
+  t.voyage = true;
+  while (t.tick < 9069) r.stepVoyage(t);
+  const pack = t.packs[2],
+    [first, second] = pack.spirits;
+  assert.equal(first.health, 3);
+  assert.equal(second.health, 6);
+  assert.equal(pack.health, 10);
+  assert.equal(first.aim, 0);
+  assert.equal(second.windup - first.windup, 11);
+  const save = r.packWorld(t);
+  const resumed = r.unpackWorld(save, roster);
+  for (let n = 0; n < 90; n++) {
+    r.stepVoyage(t);
+    r.stepVoyage(resumed);
+    assert.equal(r.packWorld(t), r.packWorld(resumed));
+  }
+  assert(first.fall < second.fall && second.windup === 1);
+  assert(pack.entry > second.fall);
+  assert.equal(rules.frost.shattered(pack), true);
+  // For this hunter, roll five needs the second draw to produce a rare.
+  for (const cast of [true, false]) {
+    const elder = r.unpackWorld(r.packWorld(t), roster);
+    const widow = elder.packs[2];
+    if (cast) widow.spirits[0].cast = first.fall - 1;
+    elder.nextRoll = 5;
+    widow.health = 1;
+    const hunter = elder.crew[0];
+    Object.assign(hunter, {
+      role: 7,
+      fighting: true,
+      strike: 7,
+      stun: 0,
+      basinStyle: "Sword",
+      loot: [],
+    });
+    r.hunt(elder, widow, 2);
+    assert.equal(widow.spent, true);
+    assert.equal(widow.contacts.at(-1).rare, !cast);
+    assert.equal(elder.nextRoll, 6);
+  }
+  for (const patch of [{ health: 20 }, { aim: roster.length }, { windup: -1 }, { fall: 1 }]) {
+    const data = JSON.parse(save);
+    Object.assign(data.town.packs[2].spirits[0], patch);
+    assert.throws(() => r.unpackWorld(JSON.stringify(data), roster), /Invalid frost/);
+  }
+  const briar = r.unpackWorld(save, roster);
+  const pair = briar.packs[2].spirits;
+  Object.assign(briar.crew[0], { basinStyle: "Briar", strike: 8 });
+  pair[0].health = 6;
+  const clocks = pair.map((s) => s.windup);
+  for (let i = 0; i < 5; i++) r.stepVoyage(briar);
+  assert.equal(pair[0].windup, clocks[0]);
+  assert.equal(pair[1].windup, clocks[1] - 5);
+  assert.equal(pair[0].hit, briar.tick);
+  // Fire a bow, then let a sword finish its intended victim before impact.
+  const shotWorld = r.unpackWorld(save, roster),
+    archer = shotWorld.crew[0],
+    foes = shotWorld.packs[2];
+  archer.basinStyle = "Bow";
+  archer.strike = 0;
+  foes.spirits[0].health = 6;
+  foes.spirits[0].windup = 30;
+  while (!foes.shots?.length && shotWorld.tick < 9080) {
+    r.stepVoyage(shotWorld);
+  }
+  const bolt = foes.shots[0];
+  assert.equal(bolt.spirit, 0);
+  const wrong = JSON.parse(r.packWorld(shotWorld));
+  wrong.town.packs[2].shots[0].spirit = 2;
+  assert.throws(() => r.unpackWorld(JSON.stringify(wrong), roster), /Invalid frost target/);
+  foes.spirits[0].health = 0;
+  foes.spirits[0].fall = shotWorld.tick;
+  const reload = r.unpackWorld(r.packWorld(shotWorld), roster);
+  while (reload.tick < bolt.arrival) {
+    r.stepVoyage(reload);
+  }
+  assert.equal(reload.packs[2].shots[0].hit, undefined);
+  assert.equal(reload.packs[2].spirits[1].health, 6);
+  assert.equal(reload.packs[2].health, 10);
+  // The arrow in flight at the first cast still lands through the stagger.
+  const bows = r.valley(roster, true);
+  bows.voyage = true;
+  for (const m of bows.crew) assert(r.programs.edit(m, "else style bow"));
+  while (bows.tick < 9073) r.stepVoyage(bows);
+  const midFlight = r.unpackWorld(r.packWorld(bows), roster);
+  for (const city of [bows, midFlight]) {
+    const ward = city.packs[2];
+    r.stepVoyage(city);
+    assert.equal(ward.spirits[0].cast, 9074);
+    assert.equal(ward.spirits[0].fall, 9074);
+    assert.equal(ward.shots[0].hit, true);
+    assert.equal(city.crew[0].stun, 8);
+    while (city.tick < 9092) r.stepVoyage(city);
+    assert.equal(ward.spirits[1].cast, 9085);
+    assert.equal(ward.spirits[1].fall, 9092);
+    assert.equal(rules.frost.shattered(ward), false);
+  }
+  assert.equal(r.packWorld(bows), r.packWorld(midFlight));
+  for (const grip of [false, true]) {
+    const target = { index: 0, grip, stun: 0 },
+      brood = { spirits: rules.frost.brood(0), rank: 0 };
+    for (let i = 0; i <= 23; i++) rules.frost.advance(brood, [target], i, (_, ticks) => ticks);
+    assert.equal(target.stun, grip ? 0 : 9);
+    assert.equal(brood.spirits[1].windup, 11);
+  }
+}

@@ -70,7 +70,10 @@ function check(rules) {
     for (let i = 0; i < 3; i++) assert(order("trail"));
     advance(20979);
     const hits = () => t.packs[2].contacts;
-    assert.equal(hits().find((c) => c.name === who).damage, spend ? 10 : 9);
+    assert.equal(hits().find((c) => c.name === who).spirit, 0);
+    // Each escort only has eight health. Measure the first uncapped blow on the elder.
+    advance(21018);
+    assert.equal(hits().find((c) => c.name === who && c.at === t.tick).damage, spend ? 10 : 9);
     advance(21037);
     assert.equal(
       hits()
