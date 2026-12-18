@@ -41,8 +41,8 @@ async function check(folder) {
   );
   assert.equal(feed.read()[0].color, viewer.cloth(citizens[0].name));
   assert(!viewer.frame().includes("Fifth"));
-  for (let i = 0; i < 79; i++) viewer.step();
-  assert.equal(feed.read()[0].remaining, 1);
+  for (let i = 0; i < 159; i++) viewer.step();
+  assert.equal(feed.read()[0].remaining, 0.5);
   viewer.step();
   assert.deepEqual(feed.read(), []);
   while (viewer.currentTick() < 1950) viewer.step();
@@ -52,7 +52,7 @@ async function check(folder) {
   const ramp = orderInput(crew, viewer, { privateReply: (_, reply) => repliesAtRamp.push(reply) });
   const ask = (id) => ramp({ type: "message", account: one, id, text: "!help" });
   for (let i = 0; i < 4; i++) ask("ramp" + i);
-  for (let i = 0; i < 19; i++) viewer.step();
+  for (let i = 0; i < 31; i++) viewer.step();
   ask("early");
   await flush();
   assert.equal(repliesAtRamp.length, 4);
@@ -60,7 +60,7 @@ async function check(folder) {
   ask("ready");
   await flush();
   assert.equal(repliesAtRamp.length, 5);
-  assert.equal(feed.read()[0].remaining, 70);
+  assert.equal(feed.read()[0].remaining, 80 - 1024 / 100);
   feed.close();
   assert(!say("Room closed"));
   const open = () => openVoyage(crew.names, file, undefined, crew);

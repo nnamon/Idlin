@@ -7,13 +7,28 @@ export type Crossing = Walker & { transfer: Trip };
 export type Direction = 1 | -1;
 export const pace = 4.6;
 
-// Keep every stair reservation and workshop step on the faster deck clock.
-// The city can be parked in a travel phase throughout a Basin expedition.
-export function stepMillis(world: { phase?: string; expedition?: unknown }) {
-  return !world.expedition &&
-    (world.phase === "boarding" || world.phase === "travel" || world.phase === "unloading")
-    ? 50
-    : 100;
+// Keep every booked step. Only the time between steps changes.
+// A Basin expedition can leave the parked city in a transfer phase.
+export function stepMillis(world: {
+  phase?: string;
+  expedition?: unknown;
+  open?: number;
+  earlyIce?: number | null;
+  packs?: { waiting?: boolean }[];
+  boar?: { group: { work?: { engaged?: boolean } | null }[] } | null;
+}) {
+  if (world.expedition) return 100;
+  if (world.phase === "boarding" || world.phase === "unloading") return 32;
+  if (world.phase === "travel") return 50;
+  if (
+    world.phase === "landing" &&
+    !world.open &&
+    !world.earlyIce &&
+    world.packs?.[0]?.waiting &&
+    !world.boar?.group.some((m) => m.work?.engaged)
+  )
+    return 50;
+  return 100;
 }
 
 // Fill the widest remaining gaps between ranks. Later arrivals never move

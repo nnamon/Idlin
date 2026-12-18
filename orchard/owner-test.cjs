@@ -28,6 +28,12 @@ function checkCadence() {
   const r = require("./runtime.cjs");
   const town = r.valley(names, true);
   town.voyage = true;
+  const setup = { phase: "landing", packs: [{ waiting: true }] };
+  assert.equal(r.stepMillis(setup), 50);
+  assert.equal(r.stepMillis({ ...setup, earlyIce: 1 }), 100);
+  assert.equal(r.stepMillis({ ...setup, open: 1 }), 100);
+  assert.equal(r.stepMillis({ ...setup, boar: { group: [{ work: { engaged: true } }] } }), 100);
+  assert.equal(r.stepMillis({ phase: "unloading", expedition: {} }), 100);
   const live = localClock(names, null, null, undefined, true);
   r.stepVoyage(town);
   mock.timers.enable({ apis: ["setInterval"] });
@@ -38,7 +44,7 @@ function checkCadence() {
     for (const stage of ["landing", "boarding", "field", "travel", "unloading"]) {
       const phase = () => (town.expedition ? "field" : town.phase);
       assert.equal(phase(), stage);
-      const ms = stage === "landing" || stage === "field" ? 100 : 50;
+      const periods = new Set();
       const start = total;
       let restart;
       while (phase() === stage && town.tick < 8000) {
@@ -51,6 +57,13 @@ function checkCadence() {
           assert(restart.chat(names[0], "!trail"));
           assert(r.issueOrder(town, names[0], "trail"));
         }
+        const ms =
+          stage === "landing"
+            ? town.packs[0].waiting
+              ? 50
+              : 100
+            : { boarding: 32, field: 100, travel: 50, unloading: 32 }[stage];
+        periods.add(ms);
         mock.timers.tick(ms - 1);
         assert.equal(live.currentTick(), town.tick);
         mock.timers.tick(1);
@@ -58,6 +71,7 @@ function checkCadence() {
         total += ms;
         assert.equal(live.currentTick(), town.tick);
       }
+      if (stage === "landing") assert.deepEqual([...periods], [50, 100]);
       if (stage === "travel") {
         assert.equal(total - start, 21500);
         restart.stop();

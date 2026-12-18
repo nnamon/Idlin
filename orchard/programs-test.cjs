@@ -526,12 +526,17 @@ try {
   assert.deepEqual(reports[5], ["local:4", reports[1][1]]);
   assert.ok(second.send({ ...msg, id: "edit", text: "!clear hunt" }));
   assert.equal(reports.length, 6);
-  for (let i = 0; i < 10; i++) second.owner.step();
+  const nextWindow = () => {
+    const until = second.owner.playedMillis() + 1000;
+    for (let i = 0; i < 32 && second.owner.playedMillis() < until; i++) second.owner.step();
+    assert(second.owner.playedMillis() >= until);
+  };
+  nextWindow();
   assert.ok(ask("renew"));
   assert.deepEqual(reports[6][1].rows, []);
   // Read-only inspections must not evict the receipt for the edit.
   for (let i = 0; i < 128; i++) {
-    if (i % 4 === 0) for (let tick = 0; tick < 10; tick++) second.owner.step();
+    if (i % 4 === 0) nextWindow();
     assert.ok(ask("inspection-" + i));
   }
   assert.ok(!second.send(msg));
