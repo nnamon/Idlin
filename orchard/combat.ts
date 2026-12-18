@@ -109,10 +109,14 @@ type Shot = {
   hold?: number;
 };
 
+export function canGuard(journeys: number, site: DrillSite) {
+  return journeys >= 30 && site.engine === "sower" && site.hp > 0 && site.hits < 2;
+}
+
 // The seed drill folds its guard after the second swing. Check the line
 // at impact so a Sword can open a shot already in flight.
 export function drillGuard(journeys: number, site: DrillSite, crew: readonly Fighter[]) {
-  if (journeys < 30 || site.engine !== "sower" || !site.hp || site.hits >= 2) return 0;
+  if (!canGuard(journeys, site)) return 0;
   let fighters = 0;
   for (const member of crew) {
     if (member.site !== site || member.state !== "fight") continue;

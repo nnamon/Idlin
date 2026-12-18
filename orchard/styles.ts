@@ -1,9 +1,15 @@
+import { canGuard } from "./combat.ts";
 import * as loot from "./loot.ts";
 import { type Actor, applied, decide } from "./programs.ts";
 
 type Kit = Parameters<typeof loot.weapon>[0];
 type Owner = Actor & Kit & { basinStyle?: string };
-type Scout = Kit & { index: number; state: string; site: unknown; style: string };
+type Scout = Kit & {
+  index: number;
+  state: string;
+  site: Parameters<typeof canGuard>[1];
+  style: string;
+};
 const styles = { sword: "Sword", bow: "Bow", musket: "Musket", briar: "Briar" };
 
 function select(
@@ -13,6 +19,7 @@ function select(
   destination: number,
   friends: number,
   current: string,
+  drill = 0,
 ) {
   if (!owner.plans?.some((plan) => plan.context === "style")) return;
   const piece = loot.weapon(kit);
@@ -22,7 +29,7 @@ function select(
     owner,
     "style",
     tick,
-    { destination, friends, level },
+    { destination, friends, level, drill },
     (choice) => choice !== "match" || !!match,
   );
   const next = action === "match" ? match : styles[action as keyof typeof styles];
@@ -37,7 +44,11 @@ export function trail(owner: Owner, tick: number, destination: 1 | 3, size: numb
 
 // Run after every site assignment for this tick has settled. A returning
 // carrier no longer counts as a companion at the old site.
-export function basin(town: { crew: Owner[]; tick: number }, crew: Scout[], leaving: Scout[]) {
+export function basin(
+  town: { crew: Owner[]; tick: number; journeys: number },
+  crew: Scout[],
+  leaving: Scout[],
+) {
   for (const scout of leaving) {
     const owner = town.crew[scout.index]!;
     if (!owner.plans?.some((plan) => plan.context === "style")) continue;
@@ -47,7 +58,8 @@ export function basin(town: { crew: Owner[]; tick: number }, crew: Scout[], leav
         other.site === scout.site &&
         !["home", "back", "fallen"].includes(other.state),
     ).length;
-    const style = select(owner, scout, town.tick, 0, friends, scout.style);
+    const drill = Number(friends > 0 && canGuard(town.journeys, scout.site));
+    const style = select(owner, scout, town.tick, 0, friends, scout.style, drill);
     if (style) scout.style = style;
   }
 }

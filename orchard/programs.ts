@@ -40,7 +40,7 @@ const sensors = {
   job: ["glass", "fuel", "parts"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
-  style: ["destination", "friends", "level"],
+  style: ["destination", "friends", "level", "drill"],
   make: ["held", "orders", "iron"],
   site: ["ticks", "saved", "wounds"],
   hurt: ["hp", "friends", "ticks"],
@@ -63,8 +63,8 @@ function allowed(c: Context, a: string) {
   return a === "default" || choices[c].includes(a);
 }
 
-// One parameter per observation and one eligibility bit per row, including
-// the fallback. The VM's winning rule selects the corresponding legal order.
+// Four observations and four conditional rows fit the eight VM parameters.
+// The fallback has no later row to try, so check its eligibility after selection.
 // Only parsed numbers and comparison operators enter compiler source.
 function compile(plan: Plan) {
   const { context: c, rows, fallback } = plan;
@@ -79,10 +79,9 @@ function compile(plan: Plan) {
   const key = JSON.stringify([c, rows, fallback]);
   const known = cache.get(key);
   if (known) return known;
-  const declarations = [
-    ...sensors[c].map((_, i) => "v" + i),
-    ...[...rows, fallback].map((_, i) => "ok" + i),
-  ].map((name) => "param " + name + " = 0");
+  const declarations = [...sensors[c].map((_, i) => "v" + i), ...rows.map((_, i) => "ok" + i)].map(
+    (name) => "param " + name + " = 0",
+  );
   const lines = [];
   for (const [index, row] of rows.entries()) {
     const m = condition.exec(row);
@@ -91,7 +90,7 @@ function compile(plan: Plan) {
     if (sensor < 0) return;
     lines.push("when ok" + index + " > 0 and v" + sensor + " " + m[3] + " " + m[4] + " -> work");
   }
-  lines.push("when ok" + rows.length + " > 0 -> work", "otherwise -> idle");
+  lines.push("otherwise -> work");
   const built = compileTactics([...declarations, ...lines].join("\n"));
   if (!built.ok || built.program.rules.length !== lines.length) return;
   if (cache.size >= 512) cache.delete(cache.keys().next().value!);
@@ -224,29 +223,31 @@ export function help(c: string) {
       " or default. Check " +
       sensors[c].join(", ") +
       "." +
-      (c === "hunt"
-        ? " Snare at Hunting " +
-          snareLevel +
-          " spends 1 glass to delay a charge " +
-          snareTicks / 10 +
-          " s. Hunting " +
-          aimLevel +
-          ": Bow +" +
-          aimDamage +
-          " during Snare."
-        : c === "lift"
-          ? " At Engineering " +
-            braceLevel +
-            ", spend 1 glass for " +
-            braceTicks / 10 +
-            " s more on the lift."
-          : c === "haul"
-            ? " At Hauling " +
-              dashLevel +
-              ", spend 1 banked glass to run " +
-              dashBonus +
-              "% faster with a hunt drop."
-            : ""),
+      (c === "style"
+        ? " Drill is 1 with company at a seed drill before its second swing from visit 6. Sword opens the guard."
+        : c === "hunt"
+          ? " Snare at Hunting " +
+            snareLevel +
+            " spends 1 glass to delay a charge " +
+            snareTicks / 10 +
+            " s. Hunting " +
+            aimLevel +
+            ": Bow +" +
+            aimDamage +
+            " during Snare."
+          : c === "lift"
+            ? " At Engineering " +
+              braceLevel +
+              ", spend 1 glass for " +
+              braceTicks / 10 +
+              " s more on the lift."
+            : c === "haul"
+              ? " At Hauling " +
+                dashLevel +
+                ", spend 1 banked glass to run " +
+                dashBonus +
+                "% faster with a hunt drop."
+              : ""),
     example: c === "hunt" ? "!rule hunt snare if friends>=1" : example(c),
   };
 }
@@ -300,9 +301,10 @@ export function decide<C extends Context>(
   const options = actions(plan);
   const params = sensors[c].map((k) => values[k as keyof Inputs<C>]);
   for (const a of options) params.push(Number(a === "default" || legal(a)));
+  const fallbackAllowed = params.pop();
   const result = runDecision(program, Array(MEMORY_SLOTS).fill(0), () => 0, params);
   const matched = result.action && syscall(result.action.id)?.name === "work";
-  const rule = matched ? result.rule + 1 : 0;
+  const rule = matched && (result.rule < plan.rows.length || fallbackAllowed) ? result.rule + 1 : 0;
   const action = options[rule - 1] ?? "default";
   plan.last = { rule, action, at: tick };
   return action;

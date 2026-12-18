@@ -104,7 +104,8 @@ function samples(load, court, jewel, make, glass) {
       const trip = run(require("./crew.cjs").readCrew().names, "LuckyLuka_");
       trip.advance(61350);
       trip.order("else style bow");
-      trip.order(sword ? "else style sword" : "else style bow", "OatmilkOtis");
+      trip.order("else style bow", "OatmilkOtis");
+      if (sword) trip.order("rule style sword if drill==1", "OatmilkOtis");
       trip.advance(61353);
       for (const name of ["LuckyLuka_", "OatmilkOtis"]) {
         trip.order("gather Bog oak", name);

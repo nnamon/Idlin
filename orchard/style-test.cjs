@@ -6,6 +6,40 @@ const { names } = require("./crew.cjs").readCrew();
 function check(rules) {
   const r = createRuntime(rules),
     p = r.programs;
+  assert.match(p.help("style").help, /drill.*Sword/i);
+  {
+    const escort = {};
+    for (const row of [
+      "bow if destination==1",
+      "musket if friends>5",
+      "briar if level>2",
+      "sword if drill==1",
+    ])
+      assert(p.edit(escort, "rule style " + row));
+    assert(p.edit(escort, "else style match"));
+    const site = { engine: "sower", hits: 0, hp: 12 };
+    const scout = { site, index: 0, style: "Bow", state: "out" };
+    const companion = { ...scout, index: 1 };
+    const trip = { crew: [escort, {}], tick: 10, journeys: 30 };
+    const pick = (...others) => {
+      scout.style = "Bow";
+      rules.styles.basin(trip, [scout, ...others], [scout]);
+      return [scout.style, escort.plans[0].last.rule];
+    };
+    assert.deepEqual(pick(), ["Bow", 0]);
+    assert.deepEqual(pick({ ...companion, state: "back" }), ["Bow", 0]);
+    assert.deepEqual(pick({ ...companion, site: { ...site } }), ["Bow", 0]);
+    assert.deepEqual(pick(companion), ["Sword", 4]);
+    site.hits = 2;
+    assert.deepEqual(pick(companion), ["Bow", 0]);
+    site.hits = 0;
+    trip.journeys = 24;
+    assert.deepEqual(pick(companion), ["Bow", 0]);
+    assert(p.edit(escort, "else style briar"));
+    assert.deepEqual(pick(companion), ["Briar", 5]);
+    rules.styles.trail(escort, 11, 3, 2);
+    assert.equal(escort.basinStyle, "Briar");
+  }
   const bad = {};
   for (const text of [
     "rule style blade if level>0",

@@ -299,8 +299,8 @@ const departure = native.packWorld(boarding);
 for (const api of [native, native.createRuntime(bundle)]) {
   for (const sword of [false, true]) {
     const town = api.unpackWorld(departure, names);
-    for (const m of town.crew.slice(0, 2))
-      assert(api.programs.edit(m, "else style " + (m.index && sword ? "sword" : "bow")));
+    for (const m of town.crew.slice(0, 2)) assert(api.programs.edit(m, "else style bow"));
+    if (sword) assert(api.programs.edit(town.crew[1], "rule style sword if drill==1"));
     const advance = (t, tick) => {
       while (t.tick < tick) api.stepVoyage(t);
     };
@@ -309,6 +309,7 @@ for (const api of [native, native.createRuntime(bundle)]) {
     assert.equal(town.journeys, 30);
     for (const m of field.crew.slice(0, 2))
       assert(api.fieldCommand(field, m.name, "gather Bog oak", town));
+    assert.equal(field.crew[1].style, sword ? "Sword" : "Bow");
     const site = field.sites.find((s) => s.id === "bog-oak");
     for (const m of field.crew.slice(2))
       if (m.site === site) assert(api.fieldCommand(field, m.name, "recall", town));
