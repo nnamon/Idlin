@@ -457,6 +457,10 @@ the waterline mask fixed. `drawBridgeLights` places the lanterns over the
 wheel and below the walkers. Rebuild `regions.cjs` after changing the baked
 bridge; the lantern bases and willow belong to the ground painting.
 
+`basinDelivery.ts` handles return orders and cargo at the quay. A mill
+detour keeps the barley aboard. After delivery, site rules see the updated
+totals and the wounds from the trip before the carrier recovers.
+
 `basin.cjs` checks the quay transfer, processing tick, completed delivery,
 recall on tick 35 and the playable `?basin&mill` start. Compare
 `mill-approach.jpg` with `basin-north-bridge.png`. `milling.webp` has 80

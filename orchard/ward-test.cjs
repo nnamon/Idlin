@@ -590,36 +590,31 @@ for (let tick = 1; tick <= 161; tick++) {
   const late = native.unpackWorld(save, names);
   advance(native, late, 275792);
   const salt = native.packWorld(late);
-  const slow = native.createRuntime({
-    ...rules,
-    progression: {
-      ...rules.progression,
-      fastReturn: (owner, runner) => runner.recall && rules.progression.fastReturn(owner, runner),
-    },
-  });
-  for (const api of [native, bundled, slow]) {
-    const run = api.unpackWorld(salt, names);
-    const carrier = run.expedition.crew[7];
-    assert.equal(carrier.site.name, "Salt");
-    assert.equal(carrier.bundle, 6);
-    assert(api.fieldCommand(run.expedition, carrier.name, "gather Iron", run));
-    advance(api, run, 275900);
-    const copy = api.unpackWorld(api.packWorld(run), names);
-    for (const city of [run, copy]) {
-      const m = city.expedition.crew[7];
-      assert.equal(m.nextSite.name, "Iron");
-      assert.equal(m.bundle, 6);
-      const arrival = api === slow ? 276050 : 276012;
-      advance(api, city, arrival - 1);
-      assert.equal(m.saved, 0);
-      api.stepVoyage(city);
-      assert.equal(m.saved, 6);
-      assert.equal(m.site.name, "Iron");
-      advance(api, city, 278131);
-      assert.deepEqual({ ...m.deliveries }, { Salt: 6, Iron: api === slow ? 10 : 15 });
+  for (const api of [native, bundled])
+    for (const trained of [false, true]) {
+      const run = api.unpackWorld(salt, names);
+      if (!trained) run.crew[7].xp.hauling = XP_TABLE[40] - 1;
+      const carrier = run.expedition.crew[7];
+      assert.equal(carrier.site.name, "Salt");
+      assert.equal(carrier.bundle, 6);
+      assert(api.fieldCommand(run.expedition, carrier.name, "gather Iron", run));
+      advance(api, run, 275900);
+      const copy = api.unpackWorld(api.packWorld(run), names);
+      for (const city of [run, copy]) {
+        const m = city.expedition.crew[7];
+        assert.equal(m.nextSite.name, "Iron");
+        assert.equal(m.bundle, 6);
+        const arrival = !trained ? 276050 : 276012;
+        advance(api, city, arrival - 1);
+        assert.equal(m.saved, 0);
+        api.stepVoyage(city);
+        assert.equal(m.saved, 6);
+        assert.equal(m.site.name, "Iron");
+        advance(api, city, 278131);
+        assert.deepEqual({ ...m.deliveries }, { Salt: 6, Iron: !trained ? 10 : 15 });
+      }
+      assert.equal(api.packWorld(run), api.packWorld(copy));
     }
-    assert.equal(api.packWorld(run), api.packWorld(copy));
-  }
   advance(native, late, 277444);
   const beforeRestart = native.packWorld(late);
   for (const api of [native, bundled, noRestart]) {

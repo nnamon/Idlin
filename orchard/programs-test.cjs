@@ -656,3 +656,45 @@ if (process.argv.includes("--cost")) {
     assert.match(rules.programs.help("cargo").help, /16 at Hauling 35/);
   }
 }
+
+for (const rules of [require("./rules.ts"), bundled]) {
+  const barley = { id: "barley", name: "Barley", road: { length: 5 }, banked: 0, stock: 8 };
+  const mill = { name: "Mill", road: { length: 3 }, banked: 0, stock: 0 };
+  const iron = { ...barley, id: "iron", name: "Iron" };
+  const field = { tick: 450, sites: [barley, iron], mill, banked: 3 };
+  const owner = {};
+  assert(rules.programs.edit(owner, "rule site iron if saved>=19"));
+  const town = { tick: 3000, crew: [owner] };
+  const m = {
+    index: 0,
+    state: "back",
+    run: 1,
+    site: barley,
+    millOrder: true,
+    saved: 3,
+    bundle: 8,
+    wounds: 4,
+    push: true,
+    pendingHunting: 0,
+  };
+  const step = () => rules.basinDelivery.step(field, m, town, () => true);
+  assert.equal(step(), false);
+  assert.equal(m.site, mill);
+  assert.deepEqual(
+    [m.state, m.bundle, m.saved, field.banked, m.pendingHunting],
+    ["out", 8, 3, 3, 0],
+  );
+  Object.assign(m, { state: "back", run: 1, milled: true, bundle: 16 });
+  field.tick = 500;
+  assert.equal(step(), true);
+  assert.equal(m.site, iron);
+  assert.deepEqual(
+    [field.banked, barley.banked, mill.banked, mill.firstDelivery],
+    [19, 0, 16, 500],
+  );
+  assert.deepEqual(m.deliveries, { "Earlier cargo": 3, Flour: 16 });
+  assert.deepEqual(
+    [m.pendingHunting, m.wounds, m.bundle, m.delay],
+    [rules.progression.riskXP, 0, 0, 14],
+  );
+}

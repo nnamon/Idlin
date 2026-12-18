@@ -190,7 +190,7 @@ function basinStride(member, aboard, travel, back) {
   const beats = run / (basinScale * (member.bundle ? 52 : 64));
   return beats - Math.floor(beats);
 }
-const basinDeadline = 2650;
+const { basinDeadline } = orchardRules.basinDelivery;
 const { basinPace, inPursuit, fieldStagger } = orchardRules.basinCombat;
 function basinAim(member) {
   const road = member.site.road;
@@ -454,16 +454,7 @@ function loseFieldKit(member) {
 }
 
 function chooseSite(world, member, town) {
-  if (town)
-    programs.chooseSite(
-      town.crew[member.index],
-      town.tick,
-      town.stores,
-      member,
-      world.sites,
-      basinDeadline - world.tick,
-      (site) => timeForHarvest(world, { ...member, site }),
-    );
+  orchardRules.basinDelivery.chooseSite(world, member, town, timeForHarvest);
 }
 function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
@@ -617,61 +608,8 @@ function stepBasin(world, town) {
       site.stock -= member.bundle;
       programs.carryHome(town, member, basinDeadline - world.tick);
     } else if (member.state === "back") {
-      member.returnLength ??= member.run;
-      if (member.run <= site.road.length) member.pickup = null;
-      const loaded =
-        member.bundle && !orchardRules.progression.fastReturn(town?.crew[member.index], member);
-      member.run = Math.max(0, member.run - (loaded ? basinPace * 0.85 : basinPace));
-      if (member.run === 0) {
-        if (
-          member.millOrder &&
-          site.name === "Barley" &&
-          member.bundle &&
-          !member.recall &&
-          !member.nextSite
-        ) {
-          member.millOrder = false;
-          member.site = world.mill;
-          member.priorRun = 0;
-          member.state = "out";
-          continue;
-        }
-        delete member.hoisted;
-        world.banked += member.bundle;
-        if (member.lastRecovery?.hurt) delete member.lastRecovery;
-        member.returnLength = null;
-        const origin =
-          site === world.mill ? world.sites.find((item) => item.name === "Barley") : site;
-        const depot = member.milled ? world.mill : origin;
-        if (member.bundle) {
-          depot.firstDelivery ??= world.tick;
-          const cargo = depot === world.mill ? "Flour" : depot.name;
-          // Older saves recorded a total without the names of the goods.
-          member.deliveries ??= member.saved ? { "Earlier cargo": member.saved } : {};
-          member.deliveries[cargo] = (member.deliveries[cargo] ?? 0) + member.bundle;
-        }
-        depot.banked += member.bundle;
-        member.unloading = member.bundle > 0;
-        member.saved += member.bundle;
-        if (member.push && member.wounds === 4 && member.bundle)
-          member.pendingHunting += orchardRules.progression.riskXP;
-        member.push = false;
-        if (origin.name === "Madder" && member.bundle && !member.madderEarned) {
-          member.madderEarned = true;
-          world.rememberCloth?.(member);
-        }
-        member.milled = false;
-        member.millOrder = false;
-        member.bundle = 0;
-        member.site = member.nextSite ?? origin;
-        if (!member.recall && !member.nextSite) chooseSite(world, member, town);
-        member.wounds = 0;
-        member.nextSite = null;
-        member.state =
-          !member.recall && member.site.stock && timeForHarvest(world, member) ? "out" : "home";
-        if (member.state === "out") leaving.push(member);
-        member.delay = 14;
-      }
+      if (orchardRules.basinDelivery.step(world, member, town, timeForHarvest))
+        leaving.push(member);
     }
     if (member.state === "gather" && !member.pickup) {
       const pickup = nextHarvest(world, member);
@@ -688,34 +626,7 @@ function canPush(member) {
   return !!member?.site.hp && member.wounds < 4 && ["out", "fight", "hurt"].includes(member.state);
 }
 function basinOrder(member, site, world) {
-  if (member.state === "fallen") return;
-  if (site === member.site && !member.recall && member.state !== "home" && !member.nextSite) return;
-  delete member.checkReturn;
-
-  // An order for the next trip must not erase a risk already taken.
-  if (!member.bundle) member.push = false;
-  if (!member.run && !member.bundle) member.unloading = false;
-  if (site && member.lastRecovery?.hurt) delete member.lastRecovery;
-  member.recall = !site;
-  member.nextSite = site;
-  member.millOrder = false;
-  if (member.run > 0 || member.bundle) member.state = "back";
-  else if (site) {
-    member.site = site;
-    member.nextSite = null;
-    member.state = "out";
-    // A late order accepted as a gamble stays a gamble.
-    if (world && member.deckAt)
-      member.checkReturn = timeForHarvest(
-        world,
-        member,
-        Math.ceil(member.deckAt / wardPace(world)),
-      );
-    member.delay = 0;
-  } else {
-    member.state = "home";
-    member.delay = 0;
-  }
+  orchardRules.basinDelivery.order(member, site, world, timeForHarvest, wardPace);
 }
 function wearMadder(member, wear) {
   member.look = wear
