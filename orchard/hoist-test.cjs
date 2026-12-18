@@ -240,9 +240,78 @@ function bind(rules) {
   assert.equal(t.packs[2].charge, 9);
   return r.packWorld(t);
 }
+function starch(rules) {
+  const r = createRuntime(rules);
+  let t = r.valley(names, true);
+  t.voyage = true;
+  const advance = (tick) => {
+    while (t.tick < tick) r.stepVoyage(t);
+  };
+  const owner = () => t.crew.find((m) => m.name === who);
+  const coat = () => owner().loot.find((p) => p.id === 43);
+  const order = (text) => r.issueOrder(t, who, text);
+  advance(2285);
+  assert(r.fieldCommand(t.expedition, "tinytoaster", "mill", t));
+  advance(21548);
+  const start = r.packWorld(t);
+  const cmd = "starch 43 keep 2";
+  for (const patch of [{ Flour: 7 }, { Wool: 1 }]) {
+    Object.assign(t.stores, patch);
+    const before = r.packWorld(t);
+    assert(!order(cmd));
+    assert.equal(r.packWorld(t), before);
+    t = r.unpackWorld(start, names);
+  }
+  for (const bad of ["starch 43 keep 3", "starch 11 keep 1", "starch 43 keep 02"])
+    assert(!order(bad));
+  assert.equal(r.packWorld(t), start);
+  const kept = coat().item.lines[1];
+  assert(order(cmd));
+  assert.deepEqual(coat().item.lines, [kept]);
+  assert.equal(coat().item.unique, "buckram");
+  const crafted = r.packWorld(t);
+  for (const patch of [{ level: 9 }, { base: "charm" }, { lines: [kept, kept] }]) {
+    coat().item = { ...coat().item, ...patch };
+    assert.throws(() => r.unpackWorld(r.packWorld(t), names));
+    t = r.unpackWorld(crafted, names);
+  }
+  assert.match(rules.loot.inventory(owner(), false, "!item 43").help, /Trail stagger/);
+  assert.equal(t.stores.Flour, 4);
+  assert.equal(t.stores.Wool, 12);
+  assert.equal(owner().stash, 1);
+  assert(!order(cmd));
+  assert(order("give 43 quietkoala"));
+  assert(r.issueOrder(t, "quietkoala", "accept 43"));
+  t = r.unpackWorld(r.packWorld(t), names);
+  assert.equal(
+    t.crew.find((m) => m.name === "quietkoala").loot.find((p) => p.id === 43).item.unique,
+    "buckram",
+  );
+  for (const stiff of [false, true]) {
+    t = r.unpackWorld(start, names);
+    assert(order(stiff ? cmd : "hoist 43 keep 2"));
+    assert(order("wear 43"));
+    const basin = rules.loot.stagger(owner(), 9, "fire");
+    assert.equal(basin, 7);
+    assert.equal(rules.loot.trailStagger(owner(), 9, "fire"), stiff ? 4 : 7);
+    assert.equal(rules.loot.trailStagger(owner(), 3, "fire"), 3);
+    advance(24140);
+    assert.equal(owner().stun, stiff ? 3 : 6);
+    const mid = r.packWorld(t);
+    advance(24190);
+    assert.equal(owner().action, stiff ? "return:lynx" : "Facing the silver lynx");
+    assert.equal(owner().xp.hunting, stiff ? 480 : 444);
+    const result = r.packWorld(t);
+    t = r.unpackWorld(mid, names);
+    advance(24190);
+    assert.equal(r.packWorld(t), result);
+  }
+  return r.packWorld(t);
+}
 const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + ";return orchardRules",
 )();
 assert.equal(check(require("./rules.ts")), check(bundle));
 assert.equal(bind(require("./rules.ts")), bind(bundle));
+assert.equal(starch(require("./rules.ts")), starch(bundle));
 console.log("Hoist rescued a scout and Bindweed delayed a charge in both builds.");

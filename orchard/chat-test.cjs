@@ -154,6 +154,12 @@ async function check(folder) {
   assert.equal(replies.at(-2)[0], maker);
   assert.equal(replies.at(-2)[1].example, "!bind 53 keep 1");
   assert.match(replies.at(-1)[1].hint, /!help bind/);
+  assert(message(maker, "starch-help", "!help starch"));
+  assert(!message(maker, "starch-refused", "!starch 43 keep 2"));
+  await flush();
+  assert.equal(replies.at(-2)[0], maker);
+  assert.equal(replies.at(-2)[1].example, "!starch 43 keep 2");
+  assert.match(replies.at(-1)[1].hint, /!help starch/);
   assert.equal(room.length, 0);
   assert.equal(fs.readFileSync(file, "utf8"), before);
   const edit = "!rule hunt stay if ticks>137";

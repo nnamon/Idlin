@@ -87,6 +87,22 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(34723, "held-briar", 53, /Bindweed/);
     return groups;
   }
+  if (process.argv.includes("--starch")) {
+    for (const starch of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
+      trip.advance(2285);
+      trip.order("mill", "tinytoaster");
+      trip.advance(21548);
+      if (starch) trip.shot(21548, "starch-menu", 43, /Buckram.*!starch 43 keep 2/s);
+      trip.order((starch ? "starch" : "hoist") + " 43 keep 2");
+      if (starch) trip.shot(21549, "buckram", 43, /Buckram.*Trail stagger/s);
+      trip.order("wear 43");
+      trip.advance(24141);
+      trip.restart();
+      trip.shot(24190, starch ? "early" : "late", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--hoist")) {
     for (const rig of [false, true]) {
       const trip = run(require("./crew.cjs").readCrew().names, "dunkmaster3000");
@@ -637,8 +653,8 @@ async function inspect({ who, item, stage }) {
     const end = lost.parentElement.getBoundingClientRect().bottom;
     ledger.scrollTop += Math.max(0, Math.ceil(end - ledger.getBoundingClientRect().bottom));
   }
-  if (stage === "recipe") {
-    const rig = orders.querySelector(".hoist");
+  if (stage === "recipe" || stage === "starch-menu") {
+    const rig = orders.querySelector(stage === "recipe" ? ".hoist" : ".starch");
     rig.open = true;
     if (rig.querySelector("button")) throw Error("Public Hoist control");
   }
@@ -768,6 +784,7 @@ async function run() {
     [
       "returns",
       "bind",
+      "starch",
       "hoist",
       "reaper",
       "drill",
@@ -804,7 +821,7 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
-    if (prefix === "hoist" || prefix === "bind")
+    if (prefix === "hoist" || prefix === "bind" || prefix === "starch")
       await require("./stash-view.cjs").controls(
         browser,
         folder,
@@ -1017,6 +1034,7 @@ async function run() {
               prefix === "snare" ||
               prefix === "rattle" ||
               prefix === "returns" ||
+              prefix === "starch" ||
               prefix === "hoist" ||
               prefix === "bind" ||
               prefix === "silver" ||

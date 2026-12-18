@@ -37,6 +37,11 @@ module.exports.controls = async (
   const path = require("node:path");
   const t = r.valley(names, true);
   t.voyage = true;
+  const starch = hoist === "starch";
+  if (starch) {
+    while (t.tick < 2285) r.stepVoyage(t);
+    r.fieldCommand(t.expedition, "tinytoaster", "mill", t);
+  }
   const bind = hoist === "bind";
   if (bind) for (const m of t.crew) r.programs.edit(m, "else style briar");
   if (reforge) {
@@ -73,6 +78,27 @@ module.exports.controls = async (
     )
       orders.querySelector('[aria-label="Next item"]').click();
   }, hoist);
+  if (starch) {
+    await page.locator(".starch summary").click({ timeout: 3000 });
+    await page.locator(".starch button").last().click({ timeout: 3000 });
+    if (!(await page.evaluate(() => town.stores.Flour === 12 && selected.stash === 4)))
+      throw Error("Early starch charge");
+    await page.locator("#orders").screenshot({ path: "orchard/dist/starch-confirm.png" });
+    await page
+      .getByRole("button", { name: "Spend 3 glass + 8 Flour + 2 Wool?", exact: true })
+      .click({ timeout: 3000 });
+    await page.waitForFunction(
+      () =>
+        selected.loot.find((p) => p.id === 43).item.unique === "buckram" &&
+        town.stores.Flour === 4 &&
+        town.stores.Wool === 12 &&
+        selected.stash === 1,
+      null,
+      { timeout: 3000 },
+    );
+    await page.close();
+    return;
+  }
   if (hoist) {
     await page.locator(".hoist summary").click({ timeout: 3000 });
     await page.locator(".hoist button").first().click({ timeout: 3000 });

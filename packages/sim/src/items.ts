@@ -313,6 +313,12 @@ export const UNIQUES: readonly Unique[] = Object.freeze([
   Object.freeze({ id: "last_call", name: "Last Call", slot: "charm" as const, family: null }),
 ]);
 // Crafted in Orchard only. Keep it outside the six-way random drop table.
+const buckram = Object.freeze({
+  id: "buckram",
+  name: "Buckram",
+  slot: "coat",
+  family: null,
+} as const);
 const bindweed = Object.freeze({
   id: "bindweed",
   name: "Bindweed",
@@ -320,7 +326,7 @@ const bindweed = Object.freeze({
   family: "briar",
 } as const);
 export const uniqueOf = (id: string) =>
-  id === "bindweed" ? bindweed : UNIQUES.find((u) => u.id === id);
+  id === "buckram" ? buckram : id === "bindweed" ? bindweed : UNIQUES.find((u) => u.id === id);
 
 /** How many lines of each kind a rarity may have, and how many it rolls. */
 const RULES: Readonly<

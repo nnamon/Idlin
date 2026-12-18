@@ -3419,6 +3419,8 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "buckram")
+    note("Trail stagger −" + loot.buckramGain + " ticks (min 3).");
   if (piece.item.unique === "bindweed")
     note("Briar · Hold a charge for " + loot.bindHold + " ticks.");
   if (piece.item.unique === "hoist")
@@ -3602,10 +3604,11 @@ function showRewards(ledger, pieces, aboard) {
       if (stream) option.textContent += " · " + price;
     });
     if (menu.childElementCount > 1) row.append(menu);
-    const rigs = loot.fittings(piece);
-    if (rigs.length) {
+    for (const starch of [false, true]) {
+      const rigs = loot.fittings(piece, starch);
+      if (!rigs.length) continue;
       const rig = document.createElement("details");
-      rig.className = "craft hoist";
+      rig.className = starch ? "craft starch" : "craft hoist";
       rig.name = "craft";
       const summary = document.createElement("summary");
       const { glass, materials, name, effect } = rigs[0];

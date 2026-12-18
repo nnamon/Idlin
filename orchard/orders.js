@@ -294,7 +294,7 @@ function availableOrders(world, citizen) {
 function issueOrder(world, name, id) {
   const citizen = world.crew.find((member) => member.name === name);
   if (!citizen) return false;
-  if (id.startsWith("hoist ") || id.startsWith("bind ")) return loot.rig(world, citizen, id);
+  if (/^(?:hoist|bind|starch) /.test(id)) return loot.rig(world, citizen, id);
   if (id.startsWith("reforge ")) return loot.reforge(world, citizen, id);
   if (id.startsWith("temper ")) return loot.temper(world, citizen, id);
   if (/^(wear|store|stash|take|discard|give|accept) /.test(id))

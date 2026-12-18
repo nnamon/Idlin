@@ -517,6 +517,13 @@ The other line is lost. Hoist costs 3 personal glass, 4 city Hemp and 2 city
 Wool. The same locks apply as for Temper. Loot shows both choices before
 you pay. Send `!help hoist` for the recipe.
 
+For shorter trail staggers, make Buckram instead. During travel,
+`!starch 43 keep 2` keeps line two of a stored level 10+ magic padded
+coat. It uses three personal glass, eight Flour and two Wool from city
+stores. Mill barley on a previous visit for the flour. Wear the coat
+to cut three ticks off trail stagger, down to three ticks. It gives
+no protection from a lethal Basin hit. Send `!help starch` for the cost.
+
 Wear Hoist into the Basin. On a fifth wound it tears back to a magic coat
 with the same number and the line you kept. You turn home with 1 HP even
 if you chose Push. Another blow or missing departure still costs your gear.

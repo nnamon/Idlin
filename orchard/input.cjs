@@ -267,6 +267,14 @@ function orderInput(crew, owner, output = {}) {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
+        if (message === "!help starch") {
+          response = {
+            accepted: true,
+            help: "During travel, keep one line of a stored Lv 10+ magic padded coat. Buckram cuts trail stagger by 3 ticks (min 3). Spend 3 glass, 8 city Flour and 2 Wool.",
+            example: "!starch 43 keep 2",
+          };
+          return true;
+        }
         if (message === "!help bind") {
           response = {
             accepted: true,
@@ -334,6 +342,8 @@ function orderInput(crew, owner, output = {}) {
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
         if (city && streamer && owner.cityHelp) response.hint = owner.cityHelp(message, accepted);
+        else if (!accepted && /^!starch(?: |$)/.test(message))
+          response.hint = "Check the coat, line and materials during travel. Try !help starch.";
         else if (!accepted && /^!bind(?: |$)/.test(message))
           response.hint =
             "Check the stored Briar weapon, line and materials during travel. Try !help bind.";

@@ -227,7 +227,7 @@ function huntItem(item: Item) {
   if (item.rarity === "unique") {
     if (item.level < uniqueLevel) return false;
     if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
-    if (item.unique === "hoist")
+    if (item.unique === "hoist" || item.unique === "buckram")
       return item.base === "padded_coat" && allowed.has(item.lines[0]!.line);
     if (item.unique !== "blot" && item.unique !== "bindweed") return false;
   }
@@ -580,7 +580,17 @@ export function temper(
 }
 
 export const bindHold = 18;
+export const buckramGain = 3;
+export function trailStagger(member: Member, ticks: number, element: Element) {
+  const stiff = worn(member).some((p) => p.item.unique === "buckram");
+  return stagger(member, ticks - (stiff ? buckramGain : 0), element);
+}
 const rigging = {
+  starch: {
+    name: "Buckram",
+    materials: { Flour: 8, Wool: 2 },
+    effect: "Trail stagger −" + buckramGain + " ticks (min 3).",
+  },
   hoist: {
     name: "Hoist",
     materials: { Hemp: 4, Wool: 2 },
@@ -592,7 +602,7 @@ const rigging = {
     effect: "Briar · Hold a charge for " + bindHold + " ticks.",
   },
 };
-export function fittings(piece: Piece) {
+export function fittings(piece: Piece, starch = false) {
   const { item } = piece;
   if (
     piece.state !== "stored" ||
@@ -602,8 +612,15 @@ export function fittings(piece: Piece) {
     item.level < uniqueLevel
   )
     return [];
+  if (starch && item.base !== "padded_coat") return [];
   const verb =
-    item.base === "padded_coat" ? "hoist" : baseOf(item.base)?.family === "briar" ? "bind" : null;
+    item.base === "padded_coat"
+      ? starch
+        ? "starch"
+        : "hoist"
+      : baseOf(item.base)?.family === "briar"
+        ? "bind"
+        : null;
   if (!verb) return [];
   return item.lines.map((line, i) => ({
     command: verb + " " + piece.id + " keep " + (i + 1),
@@ -614,7 +631,7 @@ export function fittings(piece: Piece) {
     item: {
       ...item,
       rarity: "unique",
-      unique: verb === "bind" ? "bindweed" : "hoist",
+      unique: starch ? "buckram" : verb === "bind" ? "bindweed" : "hoist",
       lines: [line],
     } as Item,
   }));
@@ -624,11 +641,11 @@ export function rig(
   member: Customer,
   command: string,
 ) {
-  const match = /^(?:hoist|bind) ([1-9][0-9]*) keep [12]$/.exec(command);
+  const match = /^(?:hoist|bind|starch) ([1-9][0-9]*) keep [12]$/.exec(command);
   if (!match || glass.locked(town, member)) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
   if (!piece) return false;
-  const recipe = fittings(piece).find((r) => r.command === command);
+  const recipe = fittings(piece, command.startsWith("starch ")).find((r) => r.command === command);
   const { stores } = town;
   if (
     !recipe ||
@@ -954,6 +971,7 @@ export function inventory(member: Member, lost: boolean, message: string) {
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
     const item = describe(piece);
     const lines = item.lines.map((line, i) => i + 1 + ". " + line);
+    if (piece.item.unique === "buckram") lines.push(rigging.starch.effect.slice(0, -1));
     if (piece.item.unique === "bindweed") lines.push(rigging.bind.effect.slice(0, -1));
     const level = isRolled(piece.item) ? [item.rarity + " Lv " + item.level] : [];
     return {

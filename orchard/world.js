@@ -592,7 +592,7 @@ function keeperFall(pack, tick, aim) {
     pack.lastShove = { beat: -pack.charge, target: aim };
 }
 function roadStagger(target, ticks, element, sash = target.sash?.worn) {
-  return loot.stagger(
+  return loot.trailStagger(
     target,
     ticks - 2 * (target.mantle || 0) - orchardRules.jewels.road(target.jewel) - Number(!!sash),
     element,
