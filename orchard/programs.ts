@@ -41,7 +41,16 @@ const choices = {
 };
 type Context = keyof typeof choices;
 const styleChecks = ["destination", "friends", "level", "drill", "reaper", "sweep"] as const;
-const packChecks = ["nova", "carts", "drones", "ward", "leech", "haste", "thorns"] as const;
+const packChecks = [
+  "nova",
+  "carts",
+  "drones",
+  "ward",
+  "leech",
+  "haste",
+  "thorns",
+  "brood",
+] as const;
 const sensors = {
   pack: ["level", "bag", "room"],
   haul: ["ticks", "glass", "level"],
@@ -209,7 +218,7 @@ export function help(c: string) {
   if (c === "packs")
     return {
       accepted: true,
-      help: "Check nova, carts, drones, ward, leech, haste or thorns at assignment and on new packs. All are 0 in the Basin. Shoot carts and thorn harts from range. Briar delays a nova. Stop both casts for an extra rare roll.",
+      help: "Check nova, carts, drones, ward, leech, haste, thorns or brood on assignment and new packs. All 0 in Basin. Shoot carts and thorn harts. Sword avoids brood fire. Briar delays a nova. Stop both casts for an extra rare roll.",
       example: "!rule style musket if nova==1",
     };
   if (c === "stock")

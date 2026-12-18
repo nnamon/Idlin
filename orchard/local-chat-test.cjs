@@ -105,7 +105,7 @@ async function check() {
       };
       for (const [tick, who, id, expected] of [
         [21548, "dunkmaster3000", 43, "!stock starch"],
-        [32400, "xXxKittyKatxXx", 57, "!reel 57 keep 2"],
+        [32400, "xXxKittyKatxXx", 54, "!reel 54 keep 1"],
       ]) {
         advance(tick);
         const before = savedWorld(),

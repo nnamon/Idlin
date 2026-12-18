@@ -425,7 +425,7 @@ plan runs.
   For example, `!rule style briar if friends==0` picks Briar when alone.
   Use `!help packs` for trail hazards. On the trail, `nova` (Frost Nova harts),
   `carts` (powder carts), `drones` (shock drones), `ward` (frost spirits),
-  `leech` (healing lynx), `haste` (charging herd) and `thorns` (Pale Mere ice spines) read 1 if that group
+  `brood` (fire-spitting drakes), `leech` (healing lynx), `haste` (charging herd) and `thorns` (Pale Mere ice spines) read 1 if that group
   is alive on your trail. They read 0 in the Basin. For example, put
   `!rule style musket if nova==1` above `!rule style bow if carts==1`
   and use `!else style match` to follow your weapon elsewhere.

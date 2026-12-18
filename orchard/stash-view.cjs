@@ -60,6 +60,8 @@ module.exports.controls = async (
     assert(r.issueOrder(t, "xXxKittyKatxXx", "accept 48"));
   }
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  // Keep the selected recipe at the saved tick while Playwright clicks it.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
   );
@@ -91,7 +93,7 @@ module.exports.controls = async (
         .querySelector("small")
         .textContent.startsWith(
           hoist === "reel"
-            ? "#57 "
+            ? "#54 "
             : hoist === "bind"
               ? "#48 "
               : hoist === "fletch"
@@ -167,7 +169,7 @@ module.exports.controls = async (
         .click({ timeout: 3000 });
       await page.waitForFunction(
         () =>
-          selected.loot.find((p) => p.id === 57).item.unique === "reel" &&
+          selected.loot.find((p) => p.id === 54).item.unique === "reel" &&
           town.stores.Tin === 20 &&
           town.stores.Flax === 33 &&
           selected.stash === 6,

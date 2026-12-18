@@ -382,7 +382,11 @@ Those hunters regain full walking speed even without cleats.
 At Calder Works the city parks between the quarries. Trail 1 turns east
 onto the rail line. Trail 2 loops south to the gate. Trail 3 bends west
 through the hot runoff to the drake. Spending glass at the gate opens
-a shorter route home for the rail party.
+a shorter route home for the rail party. Two hatchlings guard the drake.
+Each spits fire at the first hunter to shoot it, even on a killing hit.
+Fire resistance cuts the stagger. Use `!rule style sword if brood==1`
+to avoid the fire. Kill both without a spit for an extra rare roll
+if the party stays and kills the elder.
 
 Select an outbound hunter on the upper rail line and
 press X to shut the discharge on the way past. The hunter stops for

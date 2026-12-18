@@ -79,11 +79,11 @@ function check(r, loot) {
     for (const row of ["else job third", "else hunt stay"]) assert(r.programs.edit(hunter(), row));
   }
   huntSilver();
-  advance(24113);
+  advance(24128);
   assert.equal(hunter().fur, 2);
   const glass = hunter().stash;
   reload();
-  advance(24114);
+  advance(24129);
   assert.equal(loot.shoulder(hunter()).id, id);
   assert.equal(hunter().mantle, 2);
   assert.equal(hunter().stash, glass);
@@ -117,7 +117,7 @@ function check(r, loot) {
   assert.equal(loot.rank(loot.shoulder(hunter())), 2);
   reload();
   t = r.unpackWorld(upgraded, names);
-  advance(35631);
+  advance(35659);
   // Convert a field reference, then convert the same save after loss.
   function legacyField(beforeReceipts = false) {
     // The pre-receipt save also predates jewel serials. Restore its shared
@@ -149,7 +149,7 @@ function check(r, loot) {
   t = r.unpackWorld(first, names);
   order(2, "store " + id);
   huntSilver();
-  advance(35224);
+  advance(35239);
   const withSpare = r.packWorld(t);
   for (const source of [entry, withSpare])
     for (const missed of [false, true]) {

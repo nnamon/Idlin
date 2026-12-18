@@ -703,7 +703,8 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     if (pack.landing && facing < 0)
       pack = { ...pack, landing: [-pack.landing[0], pack.landing[1]] };
     drawGuard(pen, pack, left + (west ? -69 : drake ? 69 : 58), base, clock, aim, targets, growth);
-    if (pack.spirits) frostHost(pack, left, base, clock, targets, facing);
+    if (drake && pack.spirits) drakeBrood(pack, left, base, clock, targets, facing);
+    else if (pack.spirits) frostHost(pack, left, base, clock, targets, facing);
     return;
   }
   if (pack.engine) {
@@ -2216,8 +2217,9 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
   const contacts = enemy.contacts ?? [];
   if (!engaged && !contacts.length) return;
   let hp = enemy.hp ?? enemy.health;
-  if (enemy.flankers && !enemy.rank)
-    for (const hart of enemy.flankers) {
+  const escorts = enemy.flankers ?? (enemy.guard === "drake" && enemy.spirits);
+  if (escorts && !enemy.rank)
+    for (const hart of escorts) {
       hp += hart.health;
       maximum += hart.max;
     }
@@ -2368,7 +2370,10 @@ function roadCombat(clock, targets) {
       pack.spent ? center : x,
       y,
       base +
-        ((pack.leech || (pack.engine && pack.flankers)) && !pack.rank
+        ((pack.leech ||
+          (pack.guard === "drake" && pack.spirits) ||
+          (pack.engine && pack.flankers)) &&
+        !pack.rank
           ? 68
           : ((pack.nova || pack.thorns) && !pack.rank) || orchardRules.frost.haste(pack)
             ? 42

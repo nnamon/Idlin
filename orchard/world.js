@@ -502,6 +502,7 @@ function newPacks(journeys = 0, age = journeys, hunters = 0) {
   if (engine) packs[0].engine = engine;
   if (engine === "reaper" || engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
+  if (guard === "drake") packs[2].spirits = orchardRules.frost.brood(0);
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
   for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
   return packs;
@@ -777,7 +778,7 @@ function hunt(town, pack, place) {
       target.icePoint = pack.landing;
     }
     target.stagger = Math.max(
-      pack.flankers ? target.stun || 0 : 0,
+      pack.flankers || (pack.guard === "drake" && pack.spirits) ? target.stun || 0 : 0,
       roadStagger(
         target,
         (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) - brace,
@@ -861,6 +862,12 @@ function hunt(town, pack, place) {
     if (escort) {
       contact.spirit = slot;
       escort.hit = town.tick;
+      if (pack.guard === "drake" && impact && escort.cast === undefined) {
+        escort.aim = member.index;
+        escort.cast = member.knock = town.tick;
+        member.stagger = member.stun = Math.max(member.stun || 0, roadStagger(member, 22, "fire"));
+        town.notice = [member.name, "Fire spit · use Sword against hatchlings"];
+      }
       if (pack.thorns && !impact) {
         escort.cast = member.knock = member.chilled = town.tick;
         member.stagger = member.stun = roadStagger(member, 10, "cold");

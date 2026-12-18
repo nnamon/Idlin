@@ -61,6 +61,7 @@ function select(
       drill,
       reaper,
       sweep,
+      brood: Number(foe === "brood"),
       thorns: Number(foe === "thorns"),
       nova: Number(foe === "nova"),
       carts: Number(foe === "carts"),

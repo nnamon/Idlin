@@ -51,7 +51,7 @@ export function haste(pack: Pack) {
 // Style rules run at assignment. Old checkpoints can have a leader without its escorts.
 export function hazard(pack?: Pack) {
   if (!pack || pack.rank) return;
-  if (pack.spirits?.some((s) => s.health)) return "ward";
+  if (pack.spirits?.some((s) => s.health)) return pack.guard === "drake" ? "brood" : "ward";
   if (!pack.flankers?.some((s) => s.health)) return;
   if (pack.engine === "reaper") return "drones";
   if (pack.engine === "sower") return "carts";
@@ -91,7 +91,8 @@ export function advance<T extends Hunter>(
   stagger: (hunter: T, ticks: number) => number,
 ) {
   const pair = pack.spirits ?? pack.flankers;
-  if (!pair || pack.rank || pack.thorns || pack.engine === "sower") return;
+  if (!pair || pack.rank || pack.guard === "drake" || pack.thorns || pack.engine === "sower")
+    return;
   for (const [i, spirit] of pair.entries()) {
     if (!spirit.health || (pack.nova && spirit.cast !== undefined)) continue;
     if (
@@ -154,6 +155,7 @@ export function rewardNotice(pack: Pack) {
     const result = pack.engine === "sower" ? "Carts defused" : "Drones silenced";
     return result + " · extra rare roll on the core";
   }
+  if (pack.guard === "drake") return "Brood silenced · extra rare roll on the elder";
   if (pack.thorns) return "Thorns avoided · extra rare roll on the elder";
   if (pack.nova) return "Frost Nova stopped · extra rare roll on the elder";
   if (pack.leech) return "Leech denied · extra rare roll on the elder";
@@ -165,7 +167,7 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
+  site?: "drake" | "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -176,6 +178,7 @@ export function validate(
   if (pack.leech !== undefined && (site !== "shelf" || pack.leech !== true || !pack.flankers))
     throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
+    const brood = site === "drake" && pack.guard === "drake";
     const herd = pack.flankers !== undefined;
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
@@ -184,7 +187,7 @@ export function validate(
             (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech && !pack.thorns))) ||
           pack.spirits !== undefined ||
           pack.guard
-        : pack.guard !== "veil") ||
+        : !brood && pack.guard !== "veil") ||
       !Array.isArray(pair) ||
       pair.length !== 2
     )
@@ -203,7 +206,12 @@ export function validate(
         (site === "sower" && (s.aim !== -1 || (s.cast !== undefined && s.cast !== s.fall))) ||
         !valid(s.windup, 60) ||
         !(s.aim === -1 || valid(s.aim, seats - 1)) ||
-        (s.aim === -1) !== (s.windup === 0) ||
+        (brood
+          ? s.max !== 6 ||
+            s.windup !== 0 ||
+            (s.aim === -1) !== (s.cast === undefined) ||
+            (s.cast !== undefined && (s.hit === undefined || s.cast > s.hit))
+          : (s.aim === -1) !== (s.windup === 0)) ||
         (s.health === 0) !== (s.fall !== undefined) ||
         [s.fall, s.cast, s.hit].some((at) => at !== undefined && !valid(at, tick))
       )

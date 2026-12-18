@@ -108,6 +108,7 @@ function check(rules) {
     const groups = [
       ["haste", r.newPacks(0, 0, 2)[0]],
       ["nova", r.newPacks(1)[0]],
+      ["brood", r.newPacks(2)[2]],
       ["drones", r.newPacks(2)[0]],
       ["ward", r.newPacks(3)[2]],
       ["thorns", r.newPacks(3)[0]],

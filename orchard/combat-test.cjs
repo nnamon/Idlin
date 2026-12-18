@@ -16,6 +16,44 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const roster = require("./crew.cjs").readCrew().names;
     const town = r.valley(roster, true);
     town.voyage = true;
+    advance(town, 6600);
+    const savedDrake = r.packWorld(town);
+    const oldDrake = JSON.parse(savedDrake);
+    const guard = oldDrake.town.ahead[2];
+    assert.equal(rules.frost.hazard(guard), "brood");
+    delete guard.spirits;
+    guard.health += 12;
+    const alone = r.unpackWorld(JSON.stringify(oldDrake), roster);
+    advance(alone, 7388);
+    assert.equal(alone.packs[2].spirits, undefined);
+    const ranged = r.unpackWorld(savedDrake, roster);
+    for (const m of ranged.crew) assert(r.programs.edit(m, "rule style musket if brood==1"));
+    advance(ranged, 7387);
+    const protectedRun = r.unpackWorld(r.packWorld(ranged), roster);
+    protectedRun.crew[7].loot = [
+      {
+        state: "worn",
+        item: { base: "charm", rarity: "magic", lines: [{ line: "fire_res", value: 20, tier: 1 }] },
+      },
+    ];
+    advance(protectedRun, 7388);
+    advance(ranged, 7388);
+    const young = ranged.packs[2].spirits[1];
+    assert.equal(young.aim, 7);
+    assert.equal(young.cast, young.fall);
+    assert.equal(ranged.crew[7].stun, 22);
+    assert(protectedRun.crew[7].stun < 22);
+    assert.doesNotMatch(r.packWorld(ranged, true), /brood==/);
+    const fire = r.packWorld(ranged);
+    const badFire = JSON.parse(fire);
+    badFire.town.packs[2].spirits[1].aim = -1;
+    assert.throws(() => r.unpackWorld(JSON.stringify(badFire), roster), /Invalid frost/);
+    const restored = r.unpackWorld(fire, roster);
+    for (const run of [ranged, restored]) advance(run, 7450);
+    assert.equal(r.packWorld(ranged) === r.packWorld(restored), true);
+    assert(!rules.frost.shattered(ranged.packs[2]));
+    advance(town, 7465);
+    assert(rules.frost.shattered(town.packs[2]));
     advance(town, 8300);
     const saved = r.packWorld(town);
     const old = JSON.parse(saved);
@@ -398,7 +436,21 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  const together = 7458;
+  const together = 7459;
+  advance(t, together - 1);
+  assert(rules.frost.shattered(t.packs[2]));
+  for (const fired of [true, false]) {
+    const fork = r.unpackWorld(r.packWorld(t), names);
+    const drake = fork.packs[2];
+    if (fired) {
+      const hatchling = drake.spirits[0];
+      hatchling.cast = hatchling.hit;
+      hatchling.aim = 1;
+    }
+    fork.nextRoll = 15;
+    advance(fork, together);
+    assert.equal(drake.contacts.find((c) => c.serial).rare, !fired);
+  }
   advance(t, together);
   assert.deepEqual(
     t.packs[2].contacts.filter((c) => c.at === together).map((c) => c.name),

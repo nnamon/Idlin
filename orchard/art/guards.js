@@ -13,6 +13,81 @@ function clothThread(ink, x, y, cx, cy, end, hem, shade) {
     ink.stroke();
   }
 }
+function drakeBrood(pack, left, base, clock, targets, facing) {
+  const direction = pack.west ? 1 : -1;
+  for (const [i, young] of pack.spirits.entries()) {
+    const age = clock - (young.fall ?? Infinity);
+    if (age >= 13) continue;
+    const fall = smoothUnit(age / 9);
+    const x = left - direction * (i ? 28 : 46);
+    const y = base + (i ? 44 : -52);
+    const spit = clock - (young.cast ?? -100);
+    const pose = drakeBeat(
+      { west: pack.west, lastHit: young.hit ?? -100 },
+      clock + i * 2,
+      null,
+      x,
+      y,
+      0,
+      0,
+      fall,
+      0.36,
+    );
+    pose.jaw = 1 - smoothUnit(spit / 6);
+    const ink = guardSurface;
+    ink.clearRect(0, 0, 480, 400);
+    ink.save();
+    ink.translate(224, 304);
+    ink.scale(2, 2);
+    paintDrake(ink, pose, false, pack.west);
+    ink.restore();
+    if (targets) targets[2 + i] = [x, y - 9];
+    pen.save();
+    pen.globalAlpha *= 1 - smoothUnit((age - 7) / 6);
+    ironwork(pen).disc(x, y, 16, 3, "#26191969");
+    pen.drawImage(ink.canvas, x - 40.32, y - 54.72, 86.4, 72);
+    const mouth = x + direction * 18,
+      top = y - 14 + fall * 10;
+    if (young.cast === undefined || spit < 8) {
+      const heat = pen.createRadialGradient(mouth, top, 0, mouth, top, 12);
+      heat.addColorStop(0, "#ffef99");
+      heat.addColorStop(0.28, "#fe7c25ca");
+      heat.addColorStop(1, "#c3320900");
+      pen.fillStyle = heat;
+      pen.fillRect(mouth - 12, top - 12, 24, 24);
+    }
+    const hunter = town.crew[young.aim];
+    if (hunter && spit >= 0 && spit < 8) {
+      const [tx, ty] = shorePoint(hunter, hunter.progress);
+      pen.globalAlpha *= 1 - smoothUnit((spit - 3) / 5);
+      // The hot core follows the shot back. Cooler tongues lift off the arc.
+      const flame = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+      flame.addColorStop(0, "#fff8bcdb");
+      flame.addColorStop(0.28, "#ffb13abf");
+      flame.addColorStop(0.6, "#e9491294");
+      flame.addColorStop(1, "#b4321000");
+      pen.fillStyle = flame;
+      const dx = tx * facing - mouth,
+        dy = ty - 26 - top;
+      for (let j = 0; j < 50; j++) {
+        const t = (j * 0.618034 + spit * 0.097) % 1;
+        const gust = Math.sin(j * j * 1.17 + spit * 0.55);
+        const width = 2 + 3 * t;
+        const lift = j % 3 === 0 ? (gust + 1) * width * 1.7 : 0;
+        pen.save();
+        pen.translate(
+          mouth + dx * t,
+          top + dy * t - 13 * Math.sin(Math.PI * t) + gust * width - lift,
+        );
+        pen.rotate(Math.atan2(dy - 41 * Math.cos(Math.PI * t) - lift * 6, dx));
+        pen.scale(10 + width + gust * 5, width * (0.86 + gust * 0.4));
+        pen.fillRect(-1, -1, 2, 2);
+        pen.restore();
+      }
+    }
+    pen.restore();
+  }
+}
 function drawGuard(scene, pack, left, base, clock, aim = null, targets, growth = 1) {
   const ink = guardSurface;
   function figure(rank, depth, fall, falling = false) {

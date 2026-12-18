@@ -177,7 +177,7 @@ function check(rules) {
   t = r.valley(names, true);
   t.voyage = true;
   for (const m of t.crew) assert(p.edit(m, "else style musket"));
-  advance(54872);
+  advance(54876);
   assert.equal(t.packs[2].contacts.at(-1).damage, 26);
   advance(128359);
   const normal = createRuntime({

@@ -356,11 +356,11 @@ function reel(rules) {
   const craft = "reel 45 keep 1";
   advance(32400);
   const start = r.packWorld(t);
-  const advice = () => r.inventory(owner(), false, "!item 57", t).help;
-  assert.match(advice(), /!reel 57 keep 2.*!stock reel/);
-  assert.doesNotMatch(advice(), /keep 1|or 1/);
+  const advice = () => r.inventory(owner(), false, "!item 54", t).help;
+  assert.match(advice(), /!reel 54 keep 1.*!stock reel/);
+  assert.doesNotMatch(advice(), /keep 2|or 2/);
   assert.equal(r.packWorld(t), start);
-  assert(order("give 57 quietkoala"));
+  assert(order("give 54 quietkoala"));
   assert.doesNotMatch(advice(), /!reel/);
   t = r.unpackWorld(start, names);
   assert.match(
@@ -368,10 +368,10 @@ function reel(rules) {
     /Tin 24\/4.*Flax 39\/6/,
   );
   assert.deepEqual(
-    rules.loot.fittings(piece(57)).map((x) => x.command),
-    ["reel 57 keep 2"],
+    rules.loot.fittings(piece(54)).map((x) => x.command),
+    ["reel 54 keep 1"],
   );
-  for (const bad of ["reel 45 keep 2", "reel 31 keep 1", "reel 57 keep 1", "reel 20 keep 1"])
+  for (const bad of ["reel 45 keep 2", "reel 31 keep 1", "reel 54 keep 2", "reel 20 keep 1"])
     assert(!order(bad));
   assert.equal(r.packWorld(t), start);
   for (const patch of [{ Tin: 3 }, { Flax: 5 }, { glass: 2 }]) {
@@ -383,6 +383,12 @@ function reel(rules) {
     t = r.unpackWorld(start, names);
   }
   const [resist, damage] = piece(45).item.lines;
+  const reversed = structuredClone(piece(45));
+  reversed.item.lines.reverse();
+  assert.deepEqual(
+    rules.loot.fittings(reversed).map((x) => x.command),
+    ["reel 45 keep 2"],
+  );
   assert(order(craft));
   assert(!order(craft));
   assert.deepEqual([owner().stash, t.stores.Tin, t.stores.Flax], [6, 20, 33]);
@@ -414,10 +420,10 @@ function reel(rules) {
     rules.loot.resolveHit({ ...owner(), loot: owner().loot.slice().reverse() }, undefined, 10),
     hit,
   );
-  assert(order("reel 57 keep 2"));
-  assert(order("wear 57"));
+  assert(order("reel 54 keep 1"));
+  assert(order("wear 54"));
   assert.deepEqual(
-    [31, 45, 57].map((id) => piece(id).state),
+    [31, 45, 54].map((id) => piece(id).state),
     ["worn", "stored", "worn"],
   );
   piece(45).state = "worn";
