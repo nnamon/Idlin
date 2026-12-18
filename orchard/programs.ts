@@ -204,7 +204,7 @@ export function help(c: string) {
   if (c === "stock")
     return {
       accepted: true,
-      help: "Check a material with !stock river-glass or !stock flour. For costs use bind, hoist or starch. Banked goods can still spoil.",
+      help: "Check a material with !stock river-glass or !stock flour. For costs use reel, bind, hoist or starch. Banked goods can still spoil.",
       example: "!stock starch",
     };
   if (c === "temper")
@@ -217,7 +217,7 @@ export function help(c: string) {
     return {
       accepted: true,
       help:
-        "Gear !bag, !item N. Supplies !stock. Recipes in !help temper, !help reforge, !help bind, !help starch and !help hoist. City orders in !help city. Try !help style. Decisions are " +
+        "Gear !bag, !item N. Supplies !stock. Recipes in !help reel, !help temper, !help reforge, !help bind, !help starch and !help hoist. City orders in !help city. Try !help style. Decisions are " +
         decisions +
         ".",
       example: example("style"),

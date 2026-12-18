@@ -412,7 +412,9 @@ function timeForHarvest(world, member, delay = 0) {
   const pickup = nextHarvest(world, member);
   if (pickup === undefined) return false;
   const travel = member.site.road.length + (pickup?.spur.length ?? 0);
-  return world.tick + delay + (travel * 2.18) / basinPace + 45 < basinDeadline;
+  return (
+    world.tick + delay + (travel * 2.18) / basinPace + 19 + loot.gatherTicks(member) < basinDeadline
+  );
 }
 // Spring drakes can follow a runner down the last stretch of the Opal road.
 // Give fighters priority until takeoff. Once airborne, finish the same leap.
@@ -702,7 +704,7 @@ function stepBasin(world, town) {
         member.milled = true;
         programs.carryHome(town, member, basinDeadline - world.tick);
       }
-    } else if (member.state === "gather" && member.beat >= 26) {
+    } else if (member.state === "gather" && member.beat >= loot.gatherTicks(member)) {
       if (member.pickup) site.picked |= 1 << member.pickup.index;
       member.bundle = Math.min(site.stock, site.yieldSize);
       site.stock -= member.bundle;
@@ -1519,7 +1521,7 @@ function drawBasin(world, fraction, preparing = false) {
               : state === "mill"
                 ? (member.beat + fraction) / millTicks
                 : state === "gather"
-                  ? (member.beat + fraction) / 26
+                  ? (member.beat + fraction) / loot.gatherTicks(member)
                   : 0;
     const pose = cycle[Math.floor((beat % 1) * cycle.length)];
     pen.save();

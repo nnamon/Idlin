@@ -154,6 +154,13 @@ async function check(folder) {
   assert.equal(replies.at(-2)[0], maker);
   assert.equal(replies.at(-2)[1].example, "!bind 53 keep 1");
   assert.match(replies.at(-1)[1].hint, /!help bind/);
+  const toolmaker = citizens.find((c) => c.name === "quietkoala").id;
+  assert(message(toolmaker, "reel-help", "!help reel"));
+  assert(!message(toolmaker, "reel-refused", "!reel 45 keep 1"));
+  await flush();
+  assert.equal(replies.at(-2)[0], toolmaker);
+  assert.match(replies.at(-2)[1].help, /resistance.*14 ticks/);
+  assert.match(replies.at(-1)[1].hint, /!help reel/);
   assert(message(maker, "starch-help", "!help starch"));
   assert(!message(maker, "starch-refused", "!starch 43 keep 2"));
   await flush();

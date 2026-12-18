@@ -74,6 +74,24 @@ function samples(load, court, jewel, make, glass) {
     trip.shot(2172 + 1935, "held", 0);
     return groups;
   }
+  if (process.argv.includes("--reel")) {
+    for (const wear of [false, true]) {
+      const trip = run(require("./crew.cjs").readCrew().names, "xXxKittyKatxXx");
+      if (wear) trip.shot(32400, "recipe", 57, /Field reel.*!reel 57 keep 2/s);
+      else trip.advance(32400);
+      trip.order("reel 45 keep 1");
+      trip.order("wear 31");
+      if (wear) {
+        trip.order("wear 45");
+        trip.shot(32401, "equipped", 45, /Field reel.*14 ticks/s);
+      }
+      trip.advance(39220);
+      trip.restart();
+      trip.shot(39232, wear ? "loaded" : "gathering", 0);
+      trip.shot(40145, wear ? "banked" : "returning", 0);
+    }
+    return groups;
+  }
   if (process.argv.includes("--bind")) {
     const names = require("./crew.cjs").readCrew().names;
     const trip = run(names, "xXxKittyKatxXx");
@@ -837,6 +855,7 @@ async function run() {
   const prefix =
     [
       "returns",
+      "reel",
       "bind",
       "winding",
       "stock",
@@ -877,7 +896,7 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
-    if (prefix === "hoist" || prefix === "bind" || prefix === "starch")
+    if (prefix === "reel" || prefix === "hoist" || prefix === "bind" || prefix === "starch")
       await require("./stash-view.cjs").controls(
         browser,
         folder,
@@ -1092,6 +1111,7 @@ async function run() {
               prefix === "returns" ||
               prefix === "winding" ||
               prefix === "stock" ||
+              prefix === "reel" ||
               prefix === "starch" ||
               prefix === "hoist" ||
               prefix === "bind" ||

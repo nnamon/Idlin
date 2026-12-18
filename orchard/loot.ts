@@ -133,7 +133,7 @@ function slotOf(piece: Piece) {
     case "tailored":
       return "shoulder";
     case "hunt":
-      return baseOf(item.base)!.slot;
+      return item.unique === "reel" ? "tool" : baseOf(item.base)!.slot;
   }
 }
 export function shoulder(member: Member) {
@@ -227,6 +227,8 @@ export function rattles(member: Member) {
 function huntItem(item: Item) {
   if (item.rarity === "unique") {
     if (item.level < uniqueLevel) return false;
+    if (item.unique === "reel")
+      return item.base === "field_reel" && item.lines[0]?.line.endsWith("_res");
     if (item.unique === "rattle") return item.base === "charm" && item.lines[0]?.line === "fortune";
     if (item.unique === "hoist" || item.unique === "buckram")
       return item.base === "padded_coat" && allowed.has(item.lines[0]!.line);
@@ -587,7 +589,16 @@ export function trailStagger(member: Member, ticks: number, element: Element) {
   return stagger(member, ticks - (stiff ? buckramGain : 0), element);
 }
 const rigGlass = 3;
+export const reelTicks = 14;
+export function gatherTicks(member: Pick<Member, "loot">) {
+  return member.loot?.some((p) => p.state === "worn" && p.item.unique === "reel") ? reelTicks : 26;
+}
 const rigging = {
+  reel: {
+    name: "Field reel",
+    materials: { Tin: 4, Flax: 6 },
+    effect: "Tool · Gather in " + reelTicks + " ticks instead of 26.",
+  },
   starch: {
     name: "Buckram",
     materials: { Flour: 8, Wool: 2 },
@@ -663,34 +674,42 @@ export function fittings(piece: Piece, starch = false) {
     return [];
   if (starch && item.base !== "padded_coat") return [];
   const verb =
-    item.base === "padded_coat"
-      ? starch
-        ? "starch"
-        : "hoist"
-      : baseOf(item.base)?.family === "briar"
-        ? "bind"
-        : null;
+    item.base === "charm"
+      ? "reel"
+      : item.base === "padded_coat"
+        ? starch
+          ? "starch"
+          : "hoist"
+        : baseOf(item.base)?.family === "briar"
+          ? "bind"
+          : null;
   if (!verb) return [];
-  return item.lines.map((line, i) => ({
-    command: verb + " " + piece.id + " keep " + (i + 1),
-    keep: rollText(line),
-    lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
-    ...rigging[verb],
-    glass: rigGlass,
-    item: {
-      ...item,
-      rarity: "unique",
-      unique: starch ? "buckram" : verb === "bind" ? "bindweed" : "hoist",
-      lines: [line],
-    } as Item,
-  }));
+  return item.lines.flatMap((line, i) =>
+    verb === "reel" && !line.line.endsWith("_res")
+      ? []
+      : {
+          index: i + 1,
+          command: verb + " " + piece.id + " keep " + (i + 1),
+          keep: rollText(line),
+          lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
+          ...rigging[verb],
+          glass: rigGlass,
+          item: {
+            ...item,
+            base: verb === "reel" ? "field_reel" : item.base,
+            rarity: "unique",
+            unique: starch ? "buckram" : verb === "bind" ? "bindweed" : verb,
+            lines: [line],
+          } as Item,
+        },
+  );
 }
 export function rig(
   town: Town & { stores?: Record<string, number>; setGlass: number },
   member: Customer,
   command: string,
 ) {
-  const match = /^(?:hoist|bind|starch) ([1-9][0-9]*) keep [12]$/.exec(command);
+  const match = /^(?:hoist|bind|starch|reel) ([1-9][0-9]*) keep [12]$/.exec(command);
   if (!match || glass.locked(town, member)) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
   if (!piece) return false;
@@ -1026,6 +1045,7 @@ export function inventory(
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
     const item = describe(piece);
     const lines = item.lines.map((line, i) => i + 1 + ". " + line);
+    if (piece.item.unique === "reel") lines.push(rigging.reel.effect.slice(0, -1));
     if (piece.item.unique === "buckram") lines.push(rigging.starch.effect.slice(0, -1));
     if (piece.item.unique === "bindweed") lines.push(rigging.bind.effect.slice(0, -1));
     const level = isRolled(piece.item) ? [item.rarity + " Lv " + item.level] : [];

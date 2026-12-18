@@ -267,6 +267,14 @@ function orderInput(crew, owner, output = {}) {
       if (inspection) {
         if (!reply || !allowReply(account)) return false;
         if (message.length > 48) return false;
+        if (message === "!help reel") {
+          response = {
+            accepted: true,
+            help: "During travel, turn a stored Lv 10+ magic charm into a tool. Keep one resistance. Spend 3 glass, 4 Tin and 6 Flax. Gather in 14 ticks instead of 26.",
+            example: "!reel 45 keep 1",
+          };
+          return true;
+        }
         if (message === "!help starch") {
           response = {
             accepted: true,
@@ -342,6 +350,9 @@ function orderInput(crew, owner, output = {}) {
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
         if (city && streamer && owner.cityHelp) response.hint = owner.cityHelp(message, accepted);
+        else if (!accepted && /^!reel(?: |$)/.test(message))
+          response.hint =
+            "Choose a resistance on a stored magic charm during travel. Try !help reel.";
         else if (!accepted && /^!starch(?: |$)/.test(message))
           response.hint = "Check the coat, line and materials during travel. Try !help starch.";
         else if (!accepted && /^!bind(?: |$)/.test(message))

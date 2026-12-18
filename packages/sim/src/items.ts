@@ -87,7 +87,16 @@ export const BASES: readonly CampBase[] = Object.freeze([
   }),
 ]);
 
-const allBases = [...BASES, ...weaponBases("musket"), ...weaponBases("briar")];
+// A reel inherits a charm resistance. Orchard equips it in the tool slot.
+const fieldReel: Base = Object.freeze({
+  id: "field_reel",
+  name: "field reel",
+  slot: "charm",
+  family: null,
+  index: 0,
+  level: 10,
+});
+const allBases = [...BASES, ...weaponBases("musket"), ...weaponBases("briar"), fieldReel];
 const BASE_BY_ID: ReadonlyMap<string, Base> = new Map(allBases.map((b) => [b.id, b]));
 export const baseOf = (id: string): Base | undefined => BASE_BY_ID.get(id);
 
@@ -313,6 +322,12 @@ export const UNIQUES: readonly Unique[] = Object.freeze([
   Object.freeze({ id: "last_call", name: "Last Call", slot: "charm" as const, family: null }),
 ]);
 // Crafted in Orchard only. Keep it outside the six-way random drop table.
+const reel = Object.freeze({
+  id: "reel",
+  name: "Field reel",
+  slot: "charm",
+  family: null,
+} as const);
 const buckram = Object.freeze({
   id: "buckram",
   name: "Buckram",
@@ -326,7 +341,13 @@ const bindweed = Object.freeze({
   family: "briar",
 } as const);
 export const uniqueOf = (id: string) =>
-  id === "buckram" ? buckram : id === "bindweed" ? bindweed : UNIQUES.find((u) => u.id === id);
+  id === "reel"
+    ? reel
+    : id === "buckram"
+      ? buckram
+      : id === "bindweed"
+        ? bindweed
+        : UNIQUES.find((u) => u.id === id);
 
 /** How many lines of each kind a rarity may have, and how many it rolls. */
 const RULES: Readonly<
@@ -610,6 +631,7 @@ export function readItem(raw: unknown, orchard = false): Item | null {
   const rawLines = ownField(raw, "lines");
   if (typeof baseId !== "string" || typeof unique !== "string") return null;
   const base = baseOf(baseId);
+  if (base === fieldReel && (!orchard || unique !== "reel")) return null;
   if (!orchard && (base?.family === "musket" || base?.family === "briar")) return null;
   if (!base || !isInt32(level) || level < base.level || level > MAX_ITEM_LEVEL) return null;
   // A weapon is on the best base of its family its level allows, as dropBase and firstRoll give it.
@@ -620,7 +642,11 @@ export function readItem(raw: unknown, orchard = false): Item | null {
     const u = uniqueOf(unique);
     if (!u) return null;
     const own =
-      u.family !== null ? familyBase(u.family, level) : slotBase(u.slot as "coat" | "charm");
+      unique === "reel"
+        ? fieldReel
+        : u.family !== null
+          ? familyBase(u.family, level)
+          : slotBase(u.slot as "coat" | "charm");
     if (own.id !== base.id) return null;
   } else if (unique !== "") return null;
   if (!Array.isArray(rawLines) || rawLines.length < rule.min || rawLines.length > MOST_LINES)

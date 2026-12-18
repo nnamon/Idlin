@@ -42,6 +42,7 @@ module.exports.controls = async (
     while (t.tick < 2285) r.stepVoyage(t);
     r.fieldCommand(t.expedition, "tinytoaster", "mill", t);
   }
+  const reel = hoist === "reel";
   const bind = hoist === "bind";
   if (bind) for (const m of t.crew) r.programs.edit(m, "else style briar");
   if (reforge) {
@@ -49,7 +50,7 @@ module.exports.controls = async (
     r.programs.edit(pete, "else site copper");
     r.programs.edit(pete, "else bench bank");
   }
-  while (t.tick < (bind ? 32400 : hoist ? 21548 : reforge ? 6550 : 31982)) r.stepVoyage(t);
+  while (t.tick < (bind || reel ? 32400 : hoist ? 21548 : reforge ? 6550 : 31982)) r.stepVoyage(t);
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.route("http://orchard.test/**", (route) =>
     route.fulfill({ path: path.join(folder, "orchard", new URL(route.request().url()).pathname) }),
@@ -63,7 +64,12 @@ module.exports.controls = async (
   await page.evaluate((hoist) => {
     selected = town.crew.find(
       (m) =>
-        m.name === (hoist === "bind" ? "xXxKittyKatxXx" : hoist ? "dunkmaster3000" : "pixel_pete"),
+        m.name ===
+        (hoist === "bind" || hoist === "reel"
+          ? "xXxKittyKatxXx"
+          : hoist
+            ? "dunkmaster3000"
+            : "pixel_pete"),
     );
     draw();
     toggleOrders(true);
@@ -73,7 +79,9 @@ module.exports.controls = async (
       i < selected.loot.length &&
       !orders
         .querySelector("small")
-        .textContent.startsWith(hoist === "bind" ? "#53 " : hoist ? "#43 " : "#1 ");
+        .textContent.startsWith(
+          hoist === "reel" ? "#57 " : hoist === "bind" ? "#53 " : hoist ? "#43 " : "#1 ",
+        );
       i++
     )
       orders.querySelector('[aria-label="Next item"]').click();
@@ -102,6 +110,29 @@ module.exports.controls = async (
   if (hoist) {
     await page.locator(".hoist summary").click({ timeout: 3000 });
     await page.locator(".hoist button").first().click({ timeout: 3000 });
+    if (reel) {
+      if (
+        !(await page.evaluate(
+          () => town.stores.Tin === 24 && town.stores.Flax === 39 && selected.stash === 9,
+        ))
+      )
+        throw Error("Early tool charge");
+      await page.locator("#orders").screenshot({ path: "orchard/dist/reel-confirm.png" });
+      await page
+        .getByRole("button", { name: "Spend 3 glass + 4 Tin + 6 Flax?", exact: true })
+        .click({ timeout: 3000 });
+      await page.waitForFunction(
+        () =>
+          selected.loot.find((p) => p.id === 57).item.unique === "reel" &&
+          town.stores.Tin === 20 &&
+          town.stores.Flax === 33 &&
+          selected.stash === 6,
+        null,
+        { timeout: 3000 },
+      );
+      await page.close();
+      return;
+    }
     if (bind) {
       if (
         !(await page.evaluate(

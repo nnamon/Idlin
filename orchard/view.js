@@ -3419,6 +3419,7 @@ function showRewards(ledger, pieces, aboard) {
       });
     }
   }
+  if (piece.item.unique === "reel") note("Gather in " + loot.reelTicks + " ticks instead of 26.");
   if (piece.item.unique === "buckram")
     note("Trail stagger −" + loot.buckramGain + " ticks (min 3).");
   if (piece.item.unique === "bindweed")
@@ -3616,11 +3617,11 @@ function showRewards(ledger, pieces, aboard) {
       const price = [glass + " glass", ...stock.map(([key, n]) => n + " " + key)].join(" + ");
       summary.textContent = name + " · " + price;
       rig.append(summary, effect);
-      for (const [index, r] of rigs.entries())
+      for (const r of rigs)
         craft(
           rig,
           r.command,
-          "Rig line " + (index + 1),
+          "Rig line " + r.index,
           price,
           "Keep " + r.keep + (r.lose ? " · Lose " + r.lose : ""),
           selected.stash >= glass && stock.every(([key, n]) => town.stores?.[key] >= n),

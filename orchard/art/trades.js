@@ -241,7 +241,7 @@ function itemStudy(name, jewel) {
     const reward = name
       .toLowerCase()
       .match(
-        /\b(short blade|long blade|great blade|short bow|long bow|war bow|carbine|long musket|musket|thorn switch|briar staff|elder staff|padded coat|tawny mantle|silver mantle|charm)\b/,
+        /\b(short blade|long blade|great blade|short bow|long bow|war bow|carbine|long musket|musket|thorn switch|briar staff|elder staff|padded coat|tawny mantle|silver mantle|field reel|charm)\b/,
       );
     if (reward) name = reward[1].replace(" ", "_");
   }
@@ -264,7 +264,22 @@ function itemStudy(name, jewel) {
   const steel = wash(-8, -14, 6, 12, "#e9ece3", "#829998", "#463446", "#9cb6b6");
   const glass = wash(-9, -9, 8, 15, "#fffced", "#84d5cd", "#288484", "#29334c");
   const dark = "#141723";
-  if (name === "charm") {
+  if (name === "field_reel") {
+    ink.rotate(-0.45);
+    disc(0, -9, 14, 6, dark);
+    disc(0, -9, 13, 5, steel);
+    path(
+      "M-10 -9Q0 -5 10 -9L10 9Q0 14 -10 9Z",
+      wash(-10, 0, 10, 0, "#65402a", "#d6af6b", "#fff1bb", "#976238", "#502d23"),
+    );
+    for (let y = -7; y <= 8; y += 3) path("M-10 " + y + "q9 5 20 0", "#674524", 1);
+    path("M10 3Q18 5 14 14Q12 18 9 15", gold, 1.6);
+    disc(0, 9, 14, 6, dark);
+    disc(0, 9, 13, 5, steel);
+    disc(0, 10, 6, 4, gold);
+    disc(0, 10, 3, 2, dark);
+    ink.rotate(0.45);
+  } else if (name === "charm") {
     path("M-15 -17 Q-12 -3 0 1 Q12 -3 15 -17", dark, 2.5);
     path("M-15 -17 Q-12 -3 0 1 Q12 -3 15 -17", gold, 1.2);
     disc(0, 0, 3, 4, gold);

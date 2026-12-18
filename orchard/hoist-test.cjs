@@ -315,3 +315,102 @@ assert.equal(check(require("./rules.ts")), check(bundle));
 assert.equal(bind(require("./rules.ts")), bind(bundle));
 assert.equal(starch(require("./rules.ts")), starch(bundle));
 console.log("Hoist rescued a scout and Bindweed delayed a charge in both builds.");
+
+function reel(rules) {
+  const r = createRuntime(rules);
+  const name = "xXxKittyKatxXx";
+  let t = r.valley(names, true);
+  t.voyage = true;
+  const advance = (end) => {
+    while (t.tick < end) r.stepVoyage(t);
+  };
+  const owner = () => t.crew.find((m) => m.name === name);
+  const piece = (id) => owner().loot.find((p) => p.id === id);
+  const order = (cmd) => r.issueOrder(t, name, cmd);
+  const craft = "reel 45 keep 1";
+  advance(32400);
+  const start = r.packWorld(t);
+  assert.match(
+    rules.loot.inventory(owner(), false, "!stock reel", t).hint,
+    /Tin 24\/4.*Flax 39\/6/,
+  );
+  assert.deepEqual(
+    rules.loot.fittings(piece(57)).map((x) => x.command),
+    ["reel 57 keep 2"],
+  );
+  for (const bad of ["reel 45 keep 2", "reel 31 keep 1", "reel 57 keep 1", "reel 20 keep 1"])
+    assert(!order(bad));
+  assert.equal(r.packWorld(t), start);
+  for (const patch of [{ Tin: 3 }, { Flax: 5 }, { glass: 2 }]) {
+    if (patch.glass) owner().stash = 2;
+    else Object.assign(t.stores, patch);
+    const before = r.packWorld(t);
+    assert(!order(craft));
+    assert.equal(r.packWorld(t), before);
+    t = r.unpackWorld(start, names);
+  }
+  const [resist, damage] = piece(45).item.lines;
+  assert(order(craft));
+  assert(!order(craft));
+  assert.deepEqual([owner().stash, t.stores.Tin, t.stores.Flax], [6, 20, 33]);
+  assert.deepEqual(piece(45).item.lines, [resist]);
+  assert.match(rules.loot.inventory(owner(), false, "!item 45", t).help, /Field reel.*14 ticks/);
+  assert.equal(piece(45).item.base, "field_reel");
+  assert.equal(require("../packages/sim/src/items.ts").readItem(piece(45).item), null);
+  const made = r.packWorld(t);
+  piece(45).item.lines = [damage];
+  assert.throws(() => r.unpackWorld(r.packWorld(t), names));
+  t = r.unpackWorld(made, names);
+  assert(order("give 45 quietkoala"));
+  assert(r.issueOrder(t, "quietkoala", "accept 45"));
+  assert(r.issueOrder(t, "quietkoala", "wear 45"));
+  assert.equal(
+    rules.loot.gatherTicks(
+      r.unpackWorld(r.packWorld(t), names).crew.find((m) => m.name === "quietkoala"),
+    ),
+    14,
+  );
+  t = r.unpackWorld(made, names);
+  assert(order("wear 31"));
+  const charm = r.packWorld(t);
+  const hit = rules.loot.resolveHit(owner(), undefined, 10);
+  assert(hit.chance > 0);
+  assert(order("wear 45"));
+  assert.deepEqual(rules.loot.resolveHit(owner(), undefined, 10), hit);
+  assert.deepEqual(
+    rules.loot.resolveHit({ ...owner(), loot: owner().loot.slice().reverse() }, undefined, 10),
+    hit,
+  );
+  assert(order("reel 57 keep 2"));
+  assert(order("wear 57"));
+  assert.deepEqual(
+    [31, 45, 57].map((id) => piece(id).state),
+    ["worn", "stored", "worn"],
+  );
+  piece(45).state = "worn";
+  assert.throws(() => r.unpackWorld(r.packWorld(t), names), /Duplicate equipment slot/);
+  for (const use of [false, true]) {
+    t = r.unpackWorld(charm, names);
+    if (use) assert(order("wear 45"));
+    advance(39220);
+    const scout = () => t.expedition.crew[owner().index];
+    assert.equal(scout().state, "gather");
+    const mid = r.packWorld(t);
+    const frame = r.packWorld(t, true);
+    assert.equal(r.packWorld(r.unpackWorld(frame, names, [], true), true), frame);
+    const arrival = use ? 40144 : 40156;
+    advance(arrival);
+    const end = r.packWorld(t);
+    t = r.unpackWorld(mid, names);
+    advance(use ? 39227 : 39239);
+    assert.equal(scout().state, "back");
+    advance(arrival - 1);
+    assert.equal(scout().saved, 0);
+    advance(arrival);
+    assert.equal(scout().saved, 11);
+    assert.equal(r.packWorld(t), end);
+  }
+  return made;
+}
+assert.equal(reel(require("./rules.ts")), reel(bundle));
+console.log("Field reel and charm banked 11 Quartz twelve ticks earlier in both builds");

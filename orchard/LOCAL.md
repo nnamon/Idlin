@@ -510,7 +510,7 @@ the Basin.
 
 ### Reforging resistance
 
-Send `!stock starch`, `!stock bind` or `!stock hoist` to compare your
+Send `!stock reel`, `!stock starch`, `!stock bind` or `!stock hoist` to compare your
 glass and city stores with the recipe cost. The reply is private.
 For one material, try `!stock river-glass` or `!stock flour`. During a
 Basin visit the total includes banked deliveries, as in a site rule.
@@ -535,6 +535,13 @@ During travel, rig a stored level 10 or higher magic padded coat with
 The other line is lost. Hoist costs 3 personal glass, 4 city Hemp and 2 city
 Wool. The same locks apply as for Temper. Loot shows both choices before
 you pay. Send `!help hoist` for the recipe.
+
+During travel, use `!reel 45 keep 1` on a stored level 10+ magic charm
+whose first line is a resistance. Use `keep 2` if the resistance is on
+line two. The Field reel keeps that line and the item number. You lose
+the other line and pay 3 glass, 4 Tin and 6 Flax. Wear it alongside a
+charm to gather at Basin deposits in 1.4 seconds instead of 2.6.
+The mill runs at its usual speed. Check the cost with `!stock reel`.
 
 For shorter trail staggers, make Buckram instead. During travel,
 `!starch 43 keep 2` keeps line two of a stored level 10+ magic padded
@@ -561,7 +568,7 @@ these during travel between landings, outside the Basin.
   piece until then. Wearing it cancels the offer. A new offer replaces it.
 - `!discard 1` permanently removes a stored piece.
 
-You can wear a coat, a charm, one weapon, a mantle, a sash, a cloak and a jewel.
+You can wear a coat, a charm, a tool, one weapon, a mantle, a sash, a cloak and a jewel.
 During travel, `!bind 53 keep 1` turns stored magic Briar weapon #53
 (level 10 or higher) into Bindweed. Keep the chosen line and lose the
 other. This costs 3 personal glass, 4 city Reeds and 2 Copper. Equip it
