@@ -39,7 +39,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         draw();
         const unit = visible.find((u) => u.member === hunter);
         if (visible.length !== 15) throw Error("Missing citizen");
-        if (unit.left >= 1175 && unit.left <= 1275 && unit.base > 368)
+        if (unit.left >= 1175 && unit.left <= 1275 && unit.base > 368 + ridgeRise)
           throw Error("Walked into broken ice");
         const point = [unit.left, unit.base];
         if (previous && distance(point, previous) > 7.5)
@@ -48,7 +48,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         brush.drawImage(
           canvas,
           1000 * ratio,
-          248 * ratio,
+          (248 + ridgeRise) * ratio,
           803 * ratio,
           220 * ratio,
           0,

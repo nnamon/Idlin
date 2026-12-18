@@ -92,12 +92,12 @@ const checkpoints = [
   [2820, "e4f000938b48efc7ddee986d39894d361094b9b76d29ec1ea447a97d051e5a82"],
   [4600, "d5841d88836c644f29b282090a66b383f3335c0e65031feb7b84038d87953d22"],
   [4935, "a8cd9864fccfb3afad145521449d058c61133011568d61fd2c4557f38db1a6fe"],
-  [5700, "917994d478af6720f2dd39533d3e49cfc04ae9d54a7b5f80054d6ec3afc43125"],
+  [5700, "f72a5876360ed54426adbdd53135bb8e45f214fd6da05582faaef04835d095a6"],
   [7500, "3084bd0b3d0123f821db45e48500bbd36c25f837283eb97ebee1c72ca88a6588"],
   [9200, "5d8f0f96c1f18490672c871cb5373f35bd62f14a2fb731c080f91e2b14c15b7d"],
   [10800, "d35d287b360a8709d1e578aa8c488cabb72da2990f0b617b5dc8d067f2cec61f"],
-  [12300, "e9a0c5b4729756fe25391362bf717b03e88a143b92a5bf7c3b066463e19cdce2"],
-  [13558, "1d1046e38011e2d50843f6383829c85536d4cb7cdcac9743482b01817e59b073"],
+  [12300, "6084f99d5c602af2bdbac115530eacd9ddf873be56e002d1c8224653f48a8d08"],
+  [13558, "d3dd7af2f418bdc8f359e8991c78f2d5e03060608e48320075bac2660711ba7d"],
 ];
 
 // The old Silver yard changes only the three checkpoints ashore.
@@ -161,7 +161,7 @@ function quayReturn(runtime) {
   let town = runtime.valley(crew, true);
   town.voyage = true;
   const legs = new Set();
-  while (town.tick < 31848) {
+  while (town.tick < 31847) {
     runtime.stepVoyage(town);
     for (const rider of town.ferry?.riders ?? []) {
       const { at, path } = rider.rescue;
@@ -176,7 +176,7 @@ function quayReturn(runtime) {
   worker().progress = 26.000000000000007;
   town = runtime.unpackWorld(runtime.packWorld(town), crew);
   assert.equal(worker().progress, 26.000000000000007);
-  while (town.tick < 31852) runtime.stepVoyage(town);
+  while (town.tick < 31851) runtime.stepVoyage(town);
   assert.equal(worker().progress, 5.2);
   runtime.stepVoyage(town);
   assert.equal(worker().progress, 0);

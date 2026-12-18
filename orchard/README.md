@@ -312,10 +312,12 @@ key version if changing the fixed route table or incompatible world fields.
 ## Play
 
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
-the Sun Steps and Rimewater again. On the second visit a dredger has reached
+the Sun Steps and Rimewater again. At Rimewater the city stops below a
+frozen ridge. The northern party climbs to the herd, the middle party
+hunts lynx and the southern trail loops past the mill. On the second
+visit a dredger has reached
 the ice. Breaking its shell takes out part of the shelf. Hunters using the
-shortcut slow down and walk around the open water. The bridge stays open
-until the flood. `index.html?route=lock` repeats just the original two landings for
+shortcut slow down and walk around the open water. `index.html?route=lock` repeats just the original two landings for
 timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
 At the Sun Steps the city parks below the amphitheater. The west stair climbs to the engine. The garden stair leads to the guard, and the outer path reaches the spring gate.

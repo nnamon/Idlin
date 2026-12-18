@@ -6,7 +6,7 @@ function drawShelfBreak(world, fraction) {
   const { sin, cos } = Math;
   pen.save();
   const { path, disc, wash } = ironwork(pen);
-  pen.translate(1230, 380);
+  pen.translate(1230, 380 + ridgeRise);
   const cracks = [
     [
       "M324 -53L303 -44 287 -46 256 -34 236 -38 213 -28 206 -30 173 -17 160 -20 140 -14 103 -3 90 -5 61 3 49 -1 27 5 12 -5 -5 -7 -14 1 -28 -1 -39 14 -52 18 -63 38 -73 42",

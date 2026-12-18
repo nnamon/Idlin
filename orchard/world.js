@@ -8,6 +8,7 @@ const {
   snowRoads,
   workplace,
   winterTrails,
+  ridgeTrails,
   sunTrails,
   hillTrails,
   hillFlights,
@@ -26,7 +27,7 @@ const layout = createDeck();
 const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
-const { calderBerth, mereBerth, mereStations, stepsBerth } = orchardRules.routes;
+const { ridgeRise, calderBerth, mereBerth, mereStations, stepsBerth } = orchardRules.routes;
 const valveDistance = 250;
 const valveTicks = 18;
 const coolingTicks = 9;
@@ -93,12 +94,22 @@ function regionTrails(region) {
     works: slagTrails,
     mere: lakeTrails,
     steps: hillTrails,
-    winter: winterTrails,
+    winter: ridgeTrails,
     orchard: roads.slice(5),
   }[circuit[region].trails];
 }
 function trails(town) {
   const paths = regionTrails(regionIndex(town));
+  if (
+    paths === ridgeTrails &&
+    ((town.crew.length < 6 && town.phase === "landing" && !town.ridgeBerth) ||
+      town.crew.some(
+        (m) =>
+          m.role >= 5 &&
+          winterTrails.some((p) => (m.returnRoad ?? m.road)?.points.includes(p.points[0])),
+      ))
+  )
+    return winterTrails;
   if (
     paths === hillTrails &&
     ((town.crew.length < 6 && town.phase === "landing" && !town.hillBerth) ||
@@ -151,7 +162,7 @@ function chasePath(path, herd) {
   const [left, level] = path.points.at(-1);
   const dx = onLake(path) ? -herd.stand : herd.stand;
   const extended = route([...path.points, [left + dx, level + herd.stand * 0.075]]);
-  if (dx < 0) {
+  if (dx < 0 || ridgeTrails.some((p) => path.points.includes(p.points[0]))) {
     extended.length = path.length + Math.hypot(dx, herd.stand * 0.075);
     extended.stops = [...path.stops, extended.length];
   }
@@ -358,6 +369,9 @@ function valley(names, standing = false, lockCircuit = false) {
 }
 function assignments(town) {
   // Small crews can start a landing without a trail assigned. Preserve their route on reload.
+  if (town.crew.length < 6 && regionTrails(regionIndex(town)) === ridgeTrails)
+    town.ridgeBerth = true;
+  else delete town.ridgeBerth;
   if (town.crew.length < 6 && regionIndex(town) === 4) town.hillBerth = true;
   else delete town.hillBerth;
   if (town.crew.length < 6 && regionIndex(town) === 3) town.lakeBerth = true;
@@ -949,7 +963,7 @@ function smallParty(town, member) {
 }
 function deckApproach(prefix, trail) {
   const path = route([...prefix, ...trail.points]);
-  if (trail === lakeShelf || lakeTrails.includes(trail)) {
+  if (trail === lakeShelf || lakeTrails.includes(trail) || ridgeTrails.includes(trail)) {
     const offset = path.stops[prefix.length];
     path.stops = [...path.stops.slice(0, prefix.length), ...trail.stops.map((at) => offset + at)];
     path.length = offset + trail.length;
@@ -1835,6 +1849,10 @@ function trailPoint(member, travel) {
   const trail = member.road.trail ?? member.road;
   if (hillTrails.some((path) => trail.points.includes(path.points[0])))
     return orchardRules.formations.openGround(member, travel, true);
+  if (member.partySize && ridgeTrails.some((p) => trail.points.includes(p.points[0])))
+    return member.role === 5
+      ? orchardRules.formations.point(member, travel, left, base, false, true)
+      : orchardRules.formations.openGround(member, travel);
   if (
     onLake(trail) ||
     mereTrails.some((path) => trail.points.includes(path.points[0])) ||

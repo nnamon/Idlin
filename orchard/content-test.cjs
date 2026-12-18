@@ -26,6 +26,12 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
     assert.equal(paths.regionalPaths.get("mere/east").points[i], paths.winterTrails[2].points[i]);
     assert.equal(paths.sunTrails[0].points[i], paths.sunTrails[2].points[i]);
   }
+  const [ridge, mill, glade] = paths.ridgeTrails.map((p) => routes.position(p, 180));
+  assert(glade[1] - ridge[1] > 100 && mill[1] - glade[1] > 100);
+  for (const [i, p] of paths.ridgeTrails.entries()) {
+    assert.equal(p.length, paths.winterTrails[i].length);
+    assert.deepEqual(routes.position(p, p.length), paths.winterTrails[i].points.at(-1));
+  }
   const [herd, bell, widow] = paths.mereTrails;
   for (const trail of paths.mereTrails) {
     const measured = routes.route(trail.points).length;

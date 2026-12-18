@@ -688,7 +688,17 @@ function contest(style, push, assistance = false, recallAt = 0) {
   const advance = (run, tick) => {
     while (run.tick < tick) stepVoyage(run);
   };
-  advance(city, 14788);
+  // Recovery distance varies with the approach to the ridge. Place the order
+  // when the next expedition opens, before anyone has started work.
+  const nextBasin = () => {
+    const limit = city.tick + 16000;
+    do stepVoyage(city);
+    while (city.expedition?.tick !== 0 && city.tick < limit);
+    assert.equal(city.expedition?.tick, 0);
+    return city.tick;
+  };
+  nextBasin();
+  nextBasin();
   assert.ok(orderWheel(city));
   const prior = city.crew.map((m) => ({ ...m.xp }));
   const strokes = roster.map(() => 0);
@@ -719,12 +729,11 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(packWorld(city), packWorld(departing));
   for (const m of city.crew)
     assert.equal(m.xp.hauling ?? 0, (prior[m.index].hauling ?? 0) + 80 * cargo[m.index]);
-  for (const [start, tier, tin, quartz, oak] of [
-    [26518, 2, 12, 10, 8],
-    [38516, 3, 6, 18, 12],
+  for (const [tier, tin, quartz, oak] of [
+    [2, 12, 10, 8],
+    [3, 6, 18, 12],
   ]) {
-    advance(city, start);
-    assert.equal(city.expedition.tick, 0);
+    const start = nextBasin();
     const before = { ...city.stores };
     const control = restore(city);
     assert.ok(orderWheel(city));
@@ -770,7 +779,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
     assert.equal(control.expedition.siege.spoiled, tier === 2 ? 1 : 0);
     assert.equal(city.expedition.siege.spoiled, 0);
   }
-  advance(city, 50674);
+  nextBasin();
   assert.equal(city.flywheel, 3);
   assert.equal(city.expedition.siege.reserve, 0);
   city.stores.Silver = 23;

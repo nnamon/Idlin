@@ -27,7 +27,7 @@ function towHitch(unit) {
   const [, trailLevel] = position(member.road, travel);
   const along = (trailLevel + member.lane - start) / (end - start);
   const [hook, level] = position(way, Math.max(0, along) * way.length);
-  const belt = base - 25 * size;
+  const belt = base - ridgeRise - 25 * size;
   const length = Math.hypot(left - hook, belt - level + 12);
   const tension =
     smoothUnit((member.road.length - travel - 14) / 28) *
@@ -562,6 +562,12 @@ function ringMereBell(age, power) {
   disc(0, -21, 4, 4, power ? "#cefff3" : "#394351");
 }
 function snowMill(mill, clock, travel = false, terrain = terrainIndex()) {
+  pen.save();
+  if (terrain !== 3) pen.translate(0, ridgeRise);
+  drawSnowMill(mill, clock, travel, terrain);
+  pen.restore();
+}
+function drawSnowMill(mill, clock, travel, terrain) {
   const age = clock - (mill.started ?? Infinity),
     power = smoothUnit(age / 12);
   const drive = Math.max(0, age - 6) * power;

@@ -37,6 +37,7 @@ export function position(path: Route, travel: number): Point {
   return [x * weight + fromX * (1 - weight), y * weight + fromY * (1 - weight)];
 }
 
+export const ridgeRise = 190;
 export const mereBerth = 804;
 export const mereStations: Point[] = [
   [164, 73],
@@ -155,6 +156,37 @@ export function createRoutes() {
       [1734, 465],
     ]),
   ];
+  // Keep the tow, hunting window and combat approach timed like the old crossing.
+  const ridgeTrails = [
+    route([
+      [985, 602],
+      [1070, 512],
+      [1190, 476],
+      [1318, 483],
+      [1404, 470],
+      [1456, 423],
+      [1494, 336],
+    ]),
+    route([
+      [985, 602],
+      [1042, 718],
+      [1171, 789],
+      [1325, 810],
+      [1476, 789],
+      [1599, 744],
+    ]),
+    route([
+      [985, 602],
+      [1148, 619],
+      [1299, 624],
+      [1458, 577],
+      [1550, 509],
+      [1635, 472],
+      [1734, 465],
+    ]),
+  ];
+  for (const [index, path] of ridgeTrails.entries())
+    timeIceRoute(path, winterTrails[index]!.length);
   const sunStair: Point[] = [
     [985, 602],
     [1370, 602],
@@ -379,8 +411,9 @@ export function createRoutes() {
   // On the smooth ice a party covers more ground in the same bell window.
   // Keep the final approach at normal speed for the guard and the fog.
   function skate(index: number, points: Point[], length = mereTrails[index]!.length) {
-    const path = route(points.map(([x, y]) => [x - mereBerth, y]));
-
+    return timeIceRoute(route(points.map(([x, y]) => [x - mereBerth, y])), length);
+  }
+  function timeIceRoute(path: Route, length: number) {
     const coast = path.length - 180;
     path.stops = path.stops.map((at) =>
       at < coast ? (at * (length - 180)) / coast : length - (path.length - at),
@@ -455,6 +488,9 @@ export function createRoutes() {
       ["calder/south", worksTrails[1]!],
       ["calder/east", worksTrails[2]!],
       ["mere/north", liftTrails[0]!],
+      ["ridge/stag", ridgeTrails[0]!],
+      ["ridge/mill", ridgeTrails[1]!],
+      ["ridge/lynx", ridgeTrails[2]!],
       ["mere/ice/shelf", lakeShelf],
       ["mere/ice/stag", lakeTrails[0]!],
       ["mere/ice/bell", lakeTrails[1]!],
@@ -476,6 +512,7 @@ export function createRoutes() {
     snowRoads,
     workplace,
     winterTrails,
+    ridgeTrails,
     sunTrails,
     sunFlights,
     hillTrails,

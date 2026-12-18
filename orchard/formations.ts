@@ -132,6 +132,7 @@ export function point(
   x: number,
   y: number,
   drake: boolean,
+  ridge = false,
 ): [number, number] {
   const file = m.wave % 2;
   const line =
@@ -145,11 +146,18 @@ export function point(
     (m.partySize ?? 0) >= 10 &&
     (m.partySize ?? 0) <= 22;
   const stagger = winter ? (line % 2) * 8 : 0;
-  if (m.returnRoad) {
+  if (m.returnRoad || ridge) {
     // The shelf starts at the assigned waiting place. Its route meets
     // the ordinary trail again at the pack, with the same four stances.
     const far = Math.max(0, Math.min(1, 1 - ((m.road.trail ?? m.road).length - travel) / 210));
     const spread = Math.max(0, Math.min(1, (travel - m.road.stops[1]!) / 48));
+    if (ridge) {
+      const [left, base] = openGround(m, travel);
+      return [
+        left + (x - 24 * m.flank - stagger - left) * far,
+        base + (y + (line - 1.5) * (winter ? 21 : 18) - base) * far,
+      ];
+    }
     return [
       x - (24 * m.flank + stagger) * far,
       y + (line - 1.5) * (16 + (winter ? 5 : 2) * far) * spread,

@@ -445,18 +445,18 @@ function lighter(clock, front) {
   }
   const center = ferryPosition(clock - town.tick),
     water = 755 + Math.sin(clock * 0.19) * 1.3;
-  if (town.ferry && trails(town) === hillTrails) {
+  const roads = town.ferry && trails(town);
+  if (roads && [hillTrails, slagTrails, ridgeTrails, winterTrails].includes(roads)) {
     pen.save();
-    pen.translate(stepsBerth[0] - calderBerth, stepsBerth[1] - 130);
-  }
-  if (town.ferry && [hillTrails, slagTrails].includes(trails(town))) {
+    if (roads === hillTrails) pen.translate(stepsBerth[0] - calderBerth, stepsBerth[1] - 130);
+    else if (roads !== slagTrails) pen.translate(-calderBerth, ridgeRise);
     const x = center + calderBerth;
     if (!front) {
       for (const y of [749, 767]) strut(pen, 1470, y, 1810, y, 6);
       for (const side of [-1, 1]) bearing(pen, x + side * 61, 757, 13, center / 13, 5);
       strut(pen, x - 85, 747, x + 85, 747, 13, "oak");
     } else strut(pen, x - 85, 760, x + 85, 760, 8, "oak");
-    if (trails(town) === hillTrails) pen.restore();
+    pen.restore();
     return;
   }
   if (!front && town.ferry?.weighted) {
@@ -1408,7 +1408,7 @@ function winterBoar(beast, clock) {
     breath = Math.sin(clock * 0.23);
   const left =
     812 + side * (surge * 17 - brace * 7 - broken * 9) - (beast.hitSide || 0) * recoil * 3;
-  const base = 828 + fall * 9;
+  const base = 828 + ridgeRise + fall * 9;
   pen.save();
   pen.translate(left, base);
   pen.scale(-side, 1);
@@ -2259,7 +2259,7 @@ function draw() {
     const [left, base] = member.icePoint;
     const near = snowStance(base);
     pen.save();
-    pen.translate(left - 15 * near, base + 10 * near);
+    pen.translate(left + camera.berth - 15 * near, base + camera.rise + 10 * near);
     rimeAtFeet(pen, age, member.stagger);
     pen.restore();
   }
@@ -2377,6 +2377,14 @@ function draw() {
           blend;
       }
     }
+    if (
+      terrainIndex(0) === 1 &&
+      member.role === 0 &&
+      !member.transfer &&
+      !member.work &&
+      town.phase !== "travel"
+    )
+      base -= 100 * smoothUnit((travel / member.road.length - 0.3) / 0.7);
     const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
     visible.push({ member, left, base, size, travel, guard, stair });
@@ -2407,7 +2415,7 @@ function draw() {
       step++
     ) {
       const [left, base] = shorePoint(member, member.road.length - step * 26);
-      const level = base + (step % 2 ? 3 : -3);
+      const level = base + camera.rise + (step % 2 ? 3 : -3);
       pen.globalAlpha = 0.68 * (1 - smoothUnit((covered - step * 26) / 140));
       ellipse(left + camera.berth, level, 4.6, 1.7, "#324963");
       ellipse(left + camera.berth - 1, level + 1, 4, 0.8, "#f2ffff");
@@ -2423,7 +2431,7 @@ function draw() {
   courierSocket = null;
   let pending = town.boar;
   for (const { member, left, base, size, travel, stair } of visible) {
-    if (pending && base >= 828) {
+    if (pending && base >= 828 + (pending.otter ? 0 : ridgeRise)) {
       winterBoar(pending, clock);
       pending = null;
     }
@@ -2712,7 +2720,7 @@ function draw() {
     pen.restore();
   }
   if (pending) winterBoar(pending, clock);
-  if (town.phase !== "travel" && (terrainIndex(0) < 2 || town.ferry)) lighter(clock, true);
+  if (town.phase !== "travel" && (terrainIndex(0) === 0 || town.ferry)) lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
   const foreground =
     camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;

@@ -47,7 +47,7 @@ function passCountry(miles, west, east, fraction) {
   const winter = (town.journeys + ahead) % 2;
   if (winter) winterWorks(fraction, false, regionIndex(town, ahead));
   else oilWorks(fraction, false, regionIndex(town, ahead));
-  if (terrain < 2) {
+  if (terrain === 0) {
     crossing(clock);
     lighter(clock, false);
     lighter(clock, true);
@@ -55,6 +55,7 @@ function passCountry(miles, west, east, fraction) {
   bankWeather(terrain, clock, packs);
   if (winter) snowMill(packs[1], clock, true, terrain);
   else gateWater(packs[1], clock, paths === slagTrails, paths === hillTrails);
+  if (terrain === 1) pen.translate(0, ridgeRise);
   if (paths === lakeTrails) pen.translate(mereBerth, 0);
   if (paths === hillTrails) pen.translate(...stepsBerth);
   if (paths === slagTrails) pen.translate(calderBerth, 0);
@@ -413,6 +414,12 @@ function mereWorks(fraction, active) {
   pen.restore();
 }
 function winterWorks(fraction, active, region) {
+  pen.save();
+  if (region !== 3) pen.translate(0, ridgeRise);
+  drawWinterWorks(fraction, active, region);
+  pen.restore();
+}
+function drawWinterWorks(fraction, active, region) {
   if (region === 3) {
     pen.save();
     pen.translate(mereBerth, 0);
@@ -440,7 +447,7 @@ function winterWorks(fraction, active, region) {
       pen.globalAlpha = heat * (1 - age) * 0.17;
       ellipse(
         485 - age * 57 + Math.sin(age * 7) * 6,
-        737 - age * 86,
+        637 - age * 86,
         5 + age * 26,
         4 + age * 10,
         "#eff3f7",
@@ -973,7 +980,13 @@ function roadView(fraction) {
           ? calderBerth
           : 0) *
     (1 - focus);
-  const rise = paths === hillTrails ? stepsBerth[1] * (1 - focus) : 0;
+  const rise =
+    (paths === hillTrails
+      ? stepsBerth[1]
+      : paths === ridgeTrails || paths === winterTrails
+        ? ridgeRise
+        : 0) *
+    (1 - focus);
   const top = 539 * (1 - 1 / zoom);
   const project = (across, level) => [
     960 + (across + berth + offset - 960) * zoom,
@@ -991,8 +1004,8 @@ function roadView(fraction) {
     pen.drawImage(background[terrainIndex(0)], 0, 0, canvas.width, canvas.height);
     pen.restore();
     drawShelfBreak(town, fraction);
-    if (terrainIndex(0) < 2) crossing(town.tick + fraction);
-    if (terrainIndex(0) < 2 || town.ferry) lighter(town.tick + fraction, false);
+    if (terrainIndex(0) === 0) crossing(town.tick + fraction);
+    if (terrainIndex(0) === 0 || town.ferry) lighter(town.tick + fraction, false);
   }
   if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
   if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));

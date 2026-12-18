@@ -950,8 +950,9 @@ function paintBanks(winter = false, reach = 0) {
     });
     return canvas;
   }
+  const ridge = winter && !reach;
   meadow(
-    reach === 2
+    ridge || reach === 2
       ? "M-60 162Q481 190 896 204Q1565 147 1980 193V1140H-60Z"
       : reach === 3
         ? "M-60 206Q378 156 939 231L905 339Q1013 436 963 471L1040 558L1036 652Q963 687 978 772C958 819 854 791 838 841Q831 880 714 909C612 932 698 1021 485 1008L214 1130H-60Z"
@@ -960,7 +961,7 @@ function paintBanks(winter = false, reach = 0) {
           : "M-60 204Q330 150 886 232Q980 270 911 326Q817 369 978 453Q924 502 1051 554L1030 650Q936 727 1029 778Q1174 831 1060 897Q802 946 921 1160H-60Z",
     ["#758348", "#acac67", "#445f42", "#989652"],
   );
-  if (reach !== 2 && reach !== 4)
+  if (!ridge && reach !== 2 && reach !== 4)
     meadow(
       reach === 3
         ? "M1960 174Q1698 186 1630 235C1586 277 1462 215 1426 282Q1411 304 1333 315Q1269 324 1317 373L1484 356Q1545 363 1465 433L1330 551L1310 662Q1392 668 1444 731C1485 784 1629 797 1748 778Q1805 770 1815 816Q1825 888 1960 895Z"
@@ -1127,6 +1128,10 @@ function paintBanks(winter = false, reach = 0) {
       );
     }
   }
+  if (ridge) {
+    brush.save();
+    brush.translate(0, ridgeRise);
+  }
   if (reach === 4) {
     lane("M1211 886Q1040 959 770 935T310 929Q226 892 225 750", 37);
     lane("M558 925L321 895", 31);
@@ -1214,6 +1219,11 @@ function paintBanks(winter = false, reach = 0) {
     }
     if (reach !== 3)
       for (const rock of [
+        [88, 160, 248, 124],
+        [350, 117, 221, 156],
+        [595, 184, 211, 194],
+        [827, 162, 180, 125],
+        [1083, 202, 210, 185],
         [1338, 284, 145, 223],
         [1514, 255, 167, 177],
         [1693, 250, 172, 256],
@@ -1359,9 +1369,17 @@ function paintBanks(winter = false, reach = 0) {
       ])
         tree(left, base, rise, true);
     } else {
-      mist(1393, 300, 182, 72, "#c8eaf574");
-      lane("M1320 610Q1402 610 1463 735Q1527 795 1646 735", 29);
-      lane("M1395 518L1550 509Q1665 459 1740 468", 31);
+      for (const trail of ridgeTrails) lane("M" + trail.points.join("L"), 26);
+      for (let i = 0; i < 90; i++) tree(rand(1190), 80 + rand(106), 45 + rand(76));
+      for (const [x, y, r] of [
+        [1200, 553, 70],
+        [1330, 707, 95],
+        [968, 833, 65],
+        [1790, 630, 85],
+      ]) {
+        crag(x, y, r, 48);
+        for (let i = 0; i < 8; i++) tree(x - r + rand(2 * r), y + rand(16), 34 + rand(49));
+      }
     }
   } else if (reach === 2) {
     for (const [index, trail] of slagTrails.entries()) {
@@ -1881,7 +1899,7 @@ function paintBanks(winter = false, reach = 0) {
     patch(0, 8, 2.5, 2.5, "#f4d791");
     brush = bankBrush;
   }
-  if (reach !== 3 && reach !== 2 && reach !== 4) paintCrossing();
+  if (!winter && !reach) paintCrossing();
 
   seed = winter ? 1902651573 : 531056645;
   const landBrush = brush,
@@ -3571,7 +3589,7 @@ function paintBanks(winter = false, reach = 0) {
     }
     if (reach !== 3) {
       sledRoad("M866 536C495 530 531 683 213 666");
-      sledRoad("M866 528C740 622 846 840 503 909");
+      sledRoad("M866 528C740 622 846 808 503 809");
     }
     brush.restore();
     function lamp(left, base) {
@@ -3615,7 +3633,7 @@ function paintBanks(winter = false, reach = 0) {
       });
       for (let cluster = 0; cluster < 14; cluster++)
         drift(240 + rand(375), 954 + rand(48), 20 + rand(47));
-      local(425, 909, 1, () => {
+      local(425, 809, 1, () => {
         mist(35, 6, 176, 55, "#15273ce3");
         path("M-79 2V-68L-20 -135L42 -70V5Z", wash(-110, 4, "#77483a", "#412527", "#211b23"));
         for (let across = -72; across <= 34; across += 7)
@@ -3823,7 +3841,10 @@ function paintBanks(winter = false, reach = 0) {
   mist(120, 1011, 920, 263, "#08212bae");
   mist(1920, 979, 734, 278, "#071c27bb");
   if (winter) {
-    if (reach !== 3) paintShelf(brush, 1);
+    if (ridge) {
+      paintShelf(brush, 1);
+      brush.restore();
+    }
     return canvas;
   }
   if (reach) return canvas;

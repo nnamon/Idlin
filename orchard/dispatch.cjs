@@ -679,15 +679,46 @@ for (const season of [0, 1])
           for (let at = 1; at < road.length; at++) {
             const point = shorePoint(member, at),
               [left, base] = point;
-            assert(
-              left < 1308 || left >= 1408 || base <= 396 || base >= 565,
-              "keeper collision " + point,
-            );
+            if (season) {
+              for (const [x, y] of [
+                [1200, 553],
+                [1330, 707],
+              ])
+                assert(Math.hypot(left - x, base - y) > 28, "ridge grove collision " + point);
+            } else
+              assert(
+                left < 1308 || left >= 1408 || base <= 396 || base >= 565,
+                "keeper collision " + point,
+              );
             assert(Math.hypot(left - last[0], base - last[1]) < 2.2, "lane jump " + point);
             last = point;
           }
         }
     }
+// A scout can take the shelf home without changing rank at the herd.
+{
+  const { stepVoyage } = require("./runtime.cjs");
+  const town = valley(
+    Array.from({ length: 64 }, (_, i) => "Demo" + (i + 1)),
+    true,
+  );
+  town.voyage = true;
+  let switches = 0;
+  while (town.tick < 6100) {
+    const old =
+      town.journeys === 1 && town.phase === "landing"
+        ? town.crew.map((m) => m.role === 5 && m.load && !m.returnRoad && shorePoint(m, m.progress))
+        : null;
+    stepVoyage(town);
+    if (!old) continue;
+    for (const m of town.crew)
+      if (old[m.index] && m.returnRoad) {
+        assert(distance(old[m.index], shorePoint(m, m.progress)) < 12, "shelf handoff");
+        switches++;
+      }
+  }
+  assert(switches > 0, "expected a loaded hunter on the shelf");
+}
 for (const early of [true, false]) {
   const town = valley(viewers);
   while (town.tick < 8000 && (town.journeys !== 3 || town.phase !== "landing")) stepTown(town);
