@@ -13,17 +13,67 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const roster = require("./crew.cjs").readCrew().names;
+    const garden = r.valley(roster, true);
+    garden.voyage = true;
+    advance(garden, 10690);
+    const pack = garden.packs[2];
+    assert.equal(pack.guard, "keeper");
+    assert.equal(rules.frost.hazard(pack), "ward");
+    assert.deepEqual(
+      pack.spirits.map((s) => s.windup),
+      [13, 24],
+    );
+    const saved = r.packWorld(garden);
+    const resumed = r.unpackWorld(saved, roster);
+    const [first, second] = pack.spirits;
+    advance(garden, 10703);
+    assert.equal(first.cast, garden.tick);
+    assert.equal(garden.crew[first.aim].knock, first.cast);
+    advance(garden, 10714);
+    assert.equal(garden.crew.filter((m) => m.role === 7 && m.fighting).length, 2);
+    assert.equal(first.aim, second.aim);
+    assert.equal(garden.crew[first.aim].knock, garden.tick);
+    assert.equal(second.cast, garden.tick);
+    advance(garden, 10769);
+    advance(resumed, 10769);
+    assert.equal(r.packWorld(garden), r.packWorld(resumed));
+    assert(pack.spent);
+    assert.equal(rules.frost.shattered(pack), false);
+    const bad = JSON.parse(saved);
+    bad.town.packs[2].spirits[0].max = 8;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid frost spirit/);
+    const old = r.unpackWorld(saved, roster);
+    const keeper = old.packs[2];
+    keeper.health += 12;
+    delete keeper.spirits;
+    assert.equal(r.unpackWorld(r.packWorld(old), roster).packs[2].spirits, undefined);
+  }
+  {
     const roster = ["Demo1", "Demo2", "Demo3"];
     const city = r.valley(roster, true);
     city.voyage = true;
+    // The lone garden hunter silences both moths. The second roll turns
+    // the same elder drop rare only if neither moth fired.
+    advance(city, 13579);
+    assert(rules.frost.shattered(city.packs[2]));
+    for (const cast of [false, true]) {
+      const fork = r.unpackWorld(r.packWorld(city), roster);
+      const keeper = fork.packs[2];
+      if (cast) keeper.spirits[0].cast = keeper.spirits[0].fall - 1;
+      fork.nextRoll = 1;
+      r.stepVoyage(fork);
+      assert(keeper.spent);
+      assert.equal(keeper.contacts.at(-1).rare, !cast);
+    }
     advance(city, 61000);
     const ranged = r.unpackWorld(r.packWorld(city), roster);
     for (const m of ranged.crew) assert(r.programs.edit(m, "rule style bow if carts==1"));
-    advance(city, 62130);
+    advance(city, 62143);
     const pack = city.packs[0];
     assert.equal(pack.engine, "sower");
     const first = pack.flankers[0].cast;
-    assert.equal(first, 62098);
+    assert.equal(first, 62111);
     const threshold = (age, tier = 2) => rules.frost.retreatThreshold(pack, 1, first + age, tier);
     assert.equal(threshold(12, 1), 0);
     assert.equal(threshold(18), 16);
@@ -61,7 +111,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.deepEqual(ranged.crew[0].scrap, ["Seed wheel"]);
     assert(ranged.crew[0].xp.hunting > city.crew[0].xp.hunting);
     // The sword hunter can try again, but loses the window for the second part.
-    for (const t of [city, ranged]) advance(t, 62578);
+    for (const t of [city, ranged]) advance(t, 62591);
     assert.deepEqual(city.crew[0].scrap, ["Seed wheel"]);
     assert.deepEqual(ranged.crew[0].scrap, ["Metering gear"]);
     assert(!city.packs[0].spent && ranged.packs[0].spent);

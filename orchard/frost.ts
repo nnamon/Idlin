@@ -93,10 +93,12 @@ export function advance<T extends Hunter>(
   const pair = pack.spirits ?? pack.flankers;
   if (!pair || pack.rank || pack.guard === "drake" || pack.thorns || pack.engine === "sower")
     return;
+  const moths = pack.guard === "keeper";
   for (const [i, spirit] of pair.entries()) {
     if (!spirit.health || (pack.nova && spirit.cast !== undefined)) continue;
     if (
-      pack.flankers &&
+      // Once the amber warning appears, a late arrival cannot steal the bolt.
+      (pack.flankers || (moths && spirit.windup > 16)) &&
       spirit.aim >= 0 &&
       i === 1 &&
       hunters.length > 1 &&
@@ -113,7 +115,9 @@ export function advance<T extends Hunter>(
             ? 22 + i * 11
             : pack.flankers
               ? 14 + i * 7
-              : 23 + i * 11
+              : moths
+                ? 18 + i * 11
+                : 23 + i * 11
         : 0;
       continue;
     }
@@ -125,8 +129,8 @@ export function advance<T extends Hunter>(
       continue;
     }
     spirit.cast = tick;
-    spirit.windup = pack.engine ? 36 : pack.flankers ? 24 : 34;
-    if ((pack.spirits || pack.leech) && target.grip) continue;
+    spirit.windup = moths ? 38 : pack.engine ? 36 : pack.flankers ? 24 : 34;
+    if (((pack.spirits && !moths) || pack.leech) && target.grip) continue;
     if (pack.leech && spirit.health < spirit.max) {
       spirit.health = Math.min(spirit.max, spirit.health + 2);
       spirit.fed = tick;
@@ -134,7 +138,7 @@ export function advance<T extends Hunter>(
     target.knock = tick;
     target.stagger = target.stun = Math.max(
       target.stun || 0,
-      stagger(target, pack.engine ? 12 : pack.leech ? 11 : pack.flankers ? 15 : 9),
+      stagger(target, moths || pack.engine ? 12 : pack.leech ? 11 : pack.flankers ? 15 : 9),
     );
   }
 }
@@ -196,6 +200,7 @@ export function rewardNotice(pack: Pack) {
     const result = pack.engine === "sower" ? "Carts defused" : "Drones silenced";
     return result + " · extra rare roll on the core";
   }
+  if (pack.guard === "keeper") return "Moths silenced · extra rare roll on the keeper";
   if (pack.guard === "drake") return "Brood silenced · extra rare roll on the elder";
   if (pack.thorns) return "Thorns avoided · extra rare roll on the elder";
   if (pack.nova) return "Frost Nova stopped · extra rare roll on the elder";
@@ -208,7 +213,7 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "drake" | "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
+  site?: "keeper" | "drake" | "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -219,6 +224,7 @@ export function validate(
   if (pack.leech !== undefined && (site !== "shelf" || pack.leech !== true || !pack.flankers))
     throw Error("Invalid Leech pack");
   if (pair !== undefined || pack.spirits !== undefined) {
+    const moths = site === "keeper" && pack.guard === "keeper";
     const brood = site === "drake" && pack.guard === "drake";
     const herd = pack.flankers !== undefined;
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
@@ -228,7 +234,7 @@ export function validate(
             (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech && !pack.thorns))) ||
           pack.spirits !== undefined ||
           pack.guard
-        : !brood && pack.guard !== "veil") ||
+        : !brood && !moths && pack.guard !== "veil") ||
       !Array.isArray(pair) ||
       pair.length !== 2
     )
@@ -237,7 +243,7 @@ export function validate(
       if (
         !s ||
         (herd ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || pack.nova || pack.thorns || machine) && s.max !== 6) ||
+        ((pack.leech || pack.nova || pack.thorns || moths || machine) && s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||

@@ -449,11 +449,12 @@ function paintWidow(ink, pose, elder) {
 }
 
 function frostHost(pack, left, base, clock, targets, facing = 1) {
+  const moths = pack.guard === "keeper";
   const glow = (x, y, radius, alpha) => {
     const light = pen.createRadialGradient(x, y, 0, x, y, radius);
-    light.addColorStop(0, "#ecffff");
-    light.addColorStop(0.32, "#82e7fcaa");
-    light.addColorStop(1, "#54dbff00");
+    light.addColorStop(0, moths ? "#fffcd2" : "#ecffff");
+    light.addColorStop(0.32, moths ? "#ffba3daa" : "#82e7fcaa");
+    light.addColorStop(1, moths ? "#f8591400" : "#54dbff00");
     pen.save();
     pen.globalAlpha *= alpha;
     pen.fillStyle = light;
@@ -467,10 +468,13 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     const cast = clock - (spirit.cast ?? -100);
     const rise = spirit.windup ? smoothUnit((16 - spirit.windup) / 15) : 0;
     const fall = smoothUnit(age / 8);
-    const x = left + 36 - sign * 5 + Math.sin(clock * 0.13 + i) * 4 + fall * 12;
-    const y = base + sign * 65 + Math.sin(clock * 0.19 + i) * 3 - 24 - rise * 10 + fall * 20;
+    // The garden backs onto the tracks. Keep the upper moth in the clearing.
+    const upper = moths && !i && facing < 0;
+    const x = left + (upper ? 96 : 36) - sign * 5 + Math.sin(clock * 0.13 + i) * 4 + fall * 12;
+    const y =
+      base + sign * (upper ? 22 : 65) + Math.sin(clock * 0.19 + i) * 3 - 24 - rise * 10 + fall * 20;
     if (targets) targets[2 + i] = [x, y];
-    // Each surviving spirit feeds one side of the ice ward.
+    // Each surviving spirit feeds one side of the ward.
     if (spirit.health) {
       for (let n = 0; n < 12; n++) {
         const t = (n / 12 + clock * 0.042) % 1;
@@ -502,26 +506,31 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     pen.save();
     pen.globalAlpha *= 1 - fall;
     pen.translate(x, y);
-    const tile = casting("rime" + i, (ink, dab, noise) => {
-      const pull = rake(ink, noise);
-      for (let n = 0; n < 34; n++) {
-        const side = noise() * 2 - 1;
-        pull(
-          side * 10,
-          -17 + noise() * 12,
-          side * 23 + 13,
-          18 + noise() * 36,
-          6 + noise() * 7,
-          ["#253b57", "#405a78", "#7194a9", "#c8e5ea", "#7188a2"][n % 5],
-        );
-      }
-      dab("M-17 -3Q-18 -27 1 -41Q16 -28 17 -6L4 9Z", "#adcedb");
-      dab("M-14 -5Q-8 -26 1 -30L10 -13L5 2L-6 8Z", "#233753");
-      pull(-14, -8, -3, -34, 5, "#e1f3fa");
-      pull(12, 10, 3, -32, 6, "#63859e");
-      pull(-10, -12, 1, -15, 4, "#dcffff");
-    });
-    pen.drawImage(tile, -36, -36, 72, 72);
+    if (moths) {
+      const frame = Math.floor(clock * 2 + i * 9) % 24;
+      pen.drawImage(nightwing(frame, false), -36, -37.5, 84, 72);
+    } else {
+      const tile = casting("rime" + i, (ink, dab, noise) => {
+        const pull = rake(ink, noise);
+        for (let n = 0; n < 34; n++) {
+          const side = noise() * 2 - 1;
+          pull(
+            side * 10,
+            -17 + noise() * 12,
+            side * 23 + 13,
+            18 + noise() * 36,
+            6 + noise() * 7,
+            ["#253b57", "#405a78", "#7194a9", "#c8e5ea", "#7188a2"][n % 5],
+          );
+        }
+        dab("M-17 -3Q-18 -27 1 -41Q16 -28 17 -6L4 9Z", "#adcedb");
+        dab("M-14 -5Q-8 -26 1 -30L10 -13L5 2L-6 8Z", "#233753");
+        pull(-14, -8, -3, -34, 5, "#e1f3fa");
+        pull(12, 10, 3, -32, 6, "#63859e");
+        pull(-10, -12, 1, -15, 4, "#dcffff");
+      });
+      pen.drawImage(tile, -36, -36, 72, 72);
+    }
     glow(-2, -6, 10 + rise * 12, 0.55 + rise * 0.45);
     if (clock - spirit.hit < 5) glow(0, 0, 25, 1 - (clock - spirit.hit) / 5);
     pen.restore();

@@ -8,7 +8,7 @@ module.exports = (run, r) => {
   trip.order("stash 1");
   trip.shot(31983, "reserve-stash", 1, /Bag 5\/6 · Stash 1\/12/);
   trip.restart();
-  trip.shot(34450, "reserve-drop", 64, /carried/i);
+  trip.shot(34475, "reserve-drop", 64, /carried/i);
   trip.shot(34944, "reserve-bank", 64, /Bag 6\/6 · Stash 1\/12/);
   trip.refuse("pixel_pete", "take 1");
   trip.order("stash 3");

@@ -2213,7 +2213,7 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
   const contacts = enemy.contacts ?? [];
   if (!engaged && !contacts.length) return;
   let hp = enemy.hp ?? enemy.health;
-  const escorts = enemy.flankers ?? (enemy.guard === "drake" && enemy.spirits);
+  const escorts = enemy.flankers ?? (enemy.guard !== "veil" && enemy.spirits);
   if (escorts && !enemy.rank)
     for (const hart of escorts) {
       hp += hart.health;
@@ -2368,7 +2368,7 @@ function roadCombat(clock, targets) {
       y,
       base +
         ((pack.leech ||
-          (pack.guard === "drake" && pack.spirits) ||
+          (pack.guard !== "veil" && pack.spirits) ||
           (pack.engine && pack.flankers)) &&
         !pack.rank
           ? 68

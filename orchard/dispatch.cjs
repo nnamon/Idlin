@@ -59,7 +59,7 @@ for (const fitted of [true, false]) {
   }
   assert.deepEqual([...crossings], [1, -1]);
   assert.equal(town.packs[2].clearedAt, fitted ? 7918 : undefined);
-  assert.equal(town.packs[2].fall, fitted ? 8013 : 8019);
+  assert.equal(town.packs[2].fall, fitted ? 8026 : 8031);
 }
 for (const staffed of [true, false]) {
   const town = valley(viewers, true);

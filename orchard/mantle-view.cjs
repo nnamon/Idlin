@@ -603,8 +603,11 @@ function samples(load, court, jewel, make, glass) {
     seed.order("else job third", "Demo26");
     seed.order("else job first", "Demo24");
     for (const wear of [false, true]) {
-      const trip = run(28, "Demo20", seed.save());
-      if (wear) trip.order("wear 123");
+      const start = run(28, "Demo20", seed.save());
+      if (wear) start.order("wear 123");
+      start.advance(21800);
+      const solo = require("./legacy-herd.cjs").soloKeeper(start.state());
+      const trip = run(28, "Demo20", r.packWorld(solo));
       trip.advance(21952);
       trip.restart();
       trip.shot(

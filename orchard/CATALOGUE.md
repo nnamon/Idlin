@@ -877,6 +877,13 @@ Limit each pair of steps to 48 units of travel. Allow 22 across the lane
 downhill and 10 uphill, where the planted boot has farther to reach.
 Subtract the body's displacement on both axes from the fixed footprints.
 Only the height of the swinging boot contributes to the bounce.
+Two sun moths take six health each from the common keeper's shield.
+Each lights the path to its victim before a lightning hit. Once the amber
+trail appears, a new arrival cannot draw that bolt away. Use
+`!rule style briar if ward==1` to delay their casts. Kill both before
+either fires for an extra rare roll on the elder. Older saves with a lone
+keeper finish that encounter alone.
+
 The keeper retraces the steps over nine ticks using the saved landing.
 Briar holds the stride until the countdown can advance. A keeper killed
 during a shove keeps the beat and aim in `lastShove` for the 13 ticks

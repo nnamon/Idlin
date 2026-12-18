@@ -113,6 +113,7 @@ function check(rules) {
       ["ward", r.newPacks(3)[2]],
       ["thorns", r.newPacks(3)[0]],
       ["carts", r.newPacks(4)[0]],
+      ["ward", r.newPacks(4)[2]],
       ["leech", r.newPacks(5)[2]],
     ];
     for (const [key, pack] of groups) {

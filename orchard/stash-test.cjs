@@ -51,7 +51,7 @@ function check(rules) {
   for (const cmd of ["wear 1", "store 1", "stash 1", "give 1 quietkoala", "discard 1"])
     assert(!order(cmd), cmd);
   v.reload();
-  v.advance(34450);
+  v.advance(34475);
   assert.equal(pete().loot.at(-1).state, "carried");
   assert(!order("stash 64"));
   assert(!order("take 1"));

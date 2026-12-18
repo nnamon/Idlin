@@ -74,15 +74,15 @@ function check(rules) {
     if (!unique) blade().item = { ...item, rarity: "magic", unique: "" };
     assert(order("wear 56"));
     assert.equal(loot.blotBurst({ ...pete(), basinStyle: "Bow" }, 27), 0);
-    advance(34394);
+    advance(34407);
     reload();
     const xp = pete().xp.hunting;
-    advance(34395);
+    advance(34408);
     const contact = pack().contacts.at(-1);
-    assert.equal(contact.damage, 8);
+    assert.equal(contact.damage, 4);
     assert.equal(contact.burst, unique ? 13 : undefined);
     assert.equal(pack().health, unique ? 14 : 27);
-    assert.equal(pete().xp.hunting - xp, 32 + rules.progression.guardXP);
+    assert.equal(pete().xp.hunting - xp, 16 + rules.progression.guardXP);
     if (unique) {
       for (const bad of [12, 0, 1.5, "13"]) {
         contact.burst = bad;
@@ -91,7 +91,7 @@ function check(rules) {
       contact.burst = 13;
     }
     reload();
-    advance(unique ? 34408 : 34447);
+    advance(unique ? 34421 : 34460);
     assert.equal(pack().fall, t.tick);
     assert.equal(pack().contacts.find((c) => c.at === t.tick && c.finish).burst, undefined);
     reload();

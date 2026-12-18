@@ -9,9 +9,9 @@ module.exports = (run, r) => {
   blade.item = { ...blade.item, unique: "", rarity: "magic" };
   const plain = run(names, who, r.packWorld(control));
   plain.order("wear 56");
-  plain.shot(34395, "plain-first", ["Kill −8"]);
-  plain.shot(34408, "plain-alive", ["−15"]);
-  plain.shot(34447, "plain-last", ["Kill −3"]);
+  plain.shot(34408, "plain-first", ["Kill −4"]);
+  plain.shot(34421, "plain-alive", ["−15"]);
+  plain.shot(34460, "plain-last", ["Kill −3"]);
   const bow = run(names, who, trip.save());
   bow.order("wear 56");
   bow.advance(32610);
@@ -19,9 +19,9 @@ module.exports = (run, r) => {
   bow.shot(32611, "blot-bow", 56, /Off-style/i);
   trip.order("wear 56");
   trip.shot(31983, "blot-worn", 56, /Worn.*first trail rank/is);
-  trip.advance(34394);
+  trip.advance(34407);
   trip.restart();
-  trip.shot(34395, "burst", ["Kill −8 · Burst −13"]);
+  trip.shot(34408, "burst", ["Kill −4 · Burst −13"]);
   trip.restart();
-  trip.shot(34408, "blot-last", ["Kill −14"]);
+  trip.shot(34421, "blot-last", ["Kill −14"]);
 };

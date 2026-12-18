@@ -78,6 +78,9 @@ function check(rules) {
   for (const wear of [false, true]) {
     t = r.unpackWorld(base, names);
     if (wear) assert(r.issueOrder(t, "Demo20", "wear 123"));
+    advance(21800);
+    require("./legacy-herd.cjs").soloKeeper(t);
+    reload();
     advance(21951);
     assert.equal(member("Demo20").fighting, true);
     assert.equal(pack().target.name, "Demo20");

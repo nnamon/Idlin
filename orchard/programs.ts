@@ -218,7 +218,7 @@ export function help(c: string) {
   if (c === "packs")
     return {
       accepted: true,
-      help: "Check nova, carts, drones, ward, leech, haste, thorns or brood on new packs. All 0 in Basin. Shoot carts and thorn harts. Late chain blasts force a retreat. Sword avoids brood fire. Briar delays a nova. Stop both casts for an extra rare roll.",
+      help: "Packs (0 in Basin): nova, carts, drones, ward, leech, haste, thorns, brood. Shoot carts and thorn harts. Late blasts force retreat. Sword avoids brood fire. Briar delays nova and ward (moths, spirits). Stop both casts for an extra rare roll.",
       example: "!rule style musket if nova==1",
     };
   if (c === "stock")

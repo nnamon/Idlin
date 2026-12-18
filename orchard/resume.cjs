@@ -133,7 +133,7 @@ for (const rank of [1, 2]) {
 for (const [journey, tick, berth, current, previous, elapsed = 420, role = 7, point = -1] of [
   [1, 4937, "ridgeBerth", [1070, 512], [1414, 578], 600, 5, 2],
   [3, 9730, "lakeBerth", [-423, 632], [1599, 744], 420, 6],
-  [4, 11929, "hillBerth", [300, 583], [1732, 491], 500],
+  [4, 11929, "hillBerth", [300, 583], [1732, 491], 400],
 ]) {
   const roster = Array.from({ length: 4 }, (_, i) => "Demo" + (i + 1));
   const town = valley(roster, true);
@@ -196,7 +196,7 @@ for (const raise of [false, true]) {
   while (steps.tick < 7700) stepTown(steps);
   const volunteer = steps.crew.find((member) => member.role === 6 && member.offer);
   if (!raise) assert(issueOrder(steps, volunteer.name, "abbey"));
-  while (steps.tick < 7991) stepTown(steps);
+  while (steps.tick < 8004) stepTown(steps);
   assert.equal(steps.packs[1].raised, raise ? 7960 : undefined);
   const hunters = steps.crew.filter((member) => member.role === 7);
   assert.deepEqual(
@@ -210,7 +210,7 @@ for (const raise of [false, true]) {
   while (steps.tick < 8190) {
     stepTown(steps);
     stepTown(saved);
-    if (steps.tick === 8013) {
+    if (steps.tick === 8026) {
       assert.equal(steps.packs[2].fall, steps.tick);
       assert.deepEqual(
         hunters.map((member) => member.load),

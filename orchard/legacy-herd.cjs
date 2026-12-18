@@ -14,6 +14,8 @@ module.exports = (runtime, names, tick, style, voyage = true) => {
   const town = opening.valley(names, true);
   if (voyage) town.voyage = true;
   while (town.tick < tick) {
+    const guard = town.packs[2];
+    if (guard.guard === "keeper" && guard.spirits) soloKeeper(town);
     const front = town.packs[0];
     if (
       front.waiting &&
@@ -31,3 +33,15 @@ module.exports = (runtime, names, tick, style, voyage = true) => {
   }
   return runtime.unpackWorld(runtime.packWorld(town), names);
 };
+
+// Rebuild the pre-moth shield before first contact. Silencing both moths
+// would grant the same second rare roll as the Rattle under test.
+function soloKeeper(town) {
+  const pack = town.packs[2];
+  if (pack.guard !== "keeper" || !pack.spirits?.every((s) => s.health === s.max && s.aim === -1))
+    throw Error("Expected an untouched keeper");
+  pack.health += pack.spirits.reduce((total, s) => total + s.max, 0);
+  delete pack.spirits;
+  return town;
+}
+module.exports.soloKeeper = soloKeeper;
