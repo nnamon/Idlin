@@ -23,9 +23,23 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
   );
   for (let i = 0; i < 3; i++) {
     assert.equal(paths.farTrails[2].points[i], paths.roads[7].points[i]);
-    assert.equal(paths.farTrails[3].points[i], paths.winterTrails[2].points[i]);
+    assert.equal(paths.regionalPaths.get("mere/east").points[i], paths.winterTrails[2].points[i]);
     assert.equal(paths.sunTrails[0].points[i], paths.sunTrails[2].points[i]);
   }
+  const [herd, bell, widow] = paths.mereTrails;
+  for (const trail of paths.mereTrails) {
+    const measured = routes.route(trail.points).length;
+    assert(Math.abs(trail.length - measured) < 0.5);
+    assert.deepEqual(routes.position(trail, trail.length), trail.points.at(-1));
+  }
+  assert.equal(paths.farTrails[3], widow);
+  assert.equal(paths.regionalPaths.get("mere/lake/east"), widow);
+  assert.notEqual(paths.regionalPaths.get("mere/east"), widow);
+  const [x, y] = herd.points[0];
+  assert.ok(routes.position(herd, 120)[1] < y - 90);
+  assert.ok(routes.position(bell, 120)[0] > x + 100);
+  assert.ok(routes.position(widow, 120)[0] < x - 60);
+  assert.ok(widow.points.at(-1)[1] > 900);
   for (const extra of [0, 0.000001]) {
     let at = 26.000000000000007 + extra;
     for (let tick = 0; tick < 5; tick++) at = routes.advanceRoute(at, -5.2, 100);

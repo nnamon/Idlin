@@ -13,6 +13,7 @@ const {
   farTrails,
   worksTrails,
   mereTrails,
+  liftTrails,
   shelf,
 } = createRoutes();
 const { deckPoint, scheduleDeck, createDeck } = orchardRules.deck;
@@ -91,7 +92,16 @@ function regionTrails(region) {
   }[circuit[region].trails];
 }
 function trails(town) {
-  return regionTrails(regionIndex(town));
+  const paths = regionTrails(regionIndex(town));
+  // Keep an old crew and its guard together through the current landing.
+  if (
+    paths === mereTrails &&
+    town.crew.some(
+      (m) => m.role >= 5 && liftTrails.some((p) => m.road?.points.includes(p.points[0])),
+    )
+  )
+    return liftTrails;
+  return paths;
 }
 function chasePath(path, herd) {
   if (!herd?.stand) return path;
@@ -1714,6 +1724,8 @@ function trailPoint(member, travel) {
   const [left, base] = position(member.road, travel);
   if (member.road.refuge) return [left, base];
   const trail = member.road.trail ?? member.road;
+  if (mereTrails.some((path) => trail.points.includes(path.points[0])))
+    return orchardRules.formations.openGround(member, travel);
   if (member.partySize)
     return orchardRules.formations.point(member, travel, left, base, trail === farTrails[2]);
   const iceSpread = trail.split

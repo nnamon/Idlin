@@ -680,7 +680,7 @@ function drownedVigil(age, clock) {
 let mereMist;
 function freezingFog(road, hazard, clock, age) {
   const lifted = smoothUnit((age - 5) / (bellDelay - 5));
-  if (!mereMist) {
+  if (mereMist?.road !== road) {
     const bank = new OffscreenCanvas(208, 72);
     const brush = bank.getContext("2d");
     for (const [across, level, width, height, colour] of [
@@ -705,6 +705,7 @@ function freezingFog(road, hazard, clock, age) {
       brush.restore();
     }
     mereMist = {
+      road,
       bank,
       anchors: Array.from({ length: 11 }, (_, index) =>
         position(road, road.length - hazard.at + hazard.radius * (index / 5 - 1)),
@@ -834,7 +835,7 @@ function bankWeather(region, clock, packs = town.packs) {
   if (region === 3) {
     const age = clock - (packs[1].started ?? Infinity);
     drownedVigil(age, clock);
-    return freezingFog(road, hazard, clock, age);
+    return freezingFog(packs === town.packs ? trails(town)[2] : road, hazard, clock, age);
   }
   const { disc, rod } = ironwork(pen);
   pen.save();

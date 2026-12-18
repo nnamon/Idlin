@@ -79,6 +79,36 @@ type Walker = Assignment & {
   returnRoad?: unknown;
 };
 
+// On open ground each trail has its own approach. Blend from the quay
+// into the local normal, then fan into four firing positions at the end.
+export function openGround(m: Walker, travel: number): [number, number] {
+  const road = m.road;
+  const remaining = road.length - travel;
+  const fan = Math.min(1, Math.max(0, 1 - remaining / 210));
+  const rank = Math.min(6, m.flank);
+  const at = Math.max(0, travel - rank * 21 * fan);
+  const [x, y] = position(road, at);
+  const [a, b] = position(road, Math.max(0, at - 34));
+  const [c, d] = position(road, Math.min(road.length, at + 34));
+  const span = Math.hypot(c - a, d - b) || 1;
+  const lane = m.partySize ? ((m.wave % 2) - 0.5) * 22 : m.lane;
+  const side = (lane + (m.direction < 0 ? 10 : 0)) * (1 - fan) + m.lane * fan;
+  const [start, level] = road.points[0]!;
+  const [qx, qy] =
+    m.quaySlot !== undefined
+      ? quayPlace(m.quaySlot)
+      : start === 985 && level === 602
+        ? [start - (m.role - 5) * 41, level + m.lane]
+        : [start, level];
+  // A back-row scout has up to 350 extra units to walk to the fork.
+  // Spread that approach over the same interval as the quay pace adjustment.
+  const join = Math.max(0, 1 - travel / (m.quaySlot === undefined ? 150 : approach));
+  return [
+    x + (qx - road.points[0]![0]) * join - ((d - b) / span) * side * (1 - join),
+    y + (qy - road.points[0]![1]) * join + ((c - a) / span) * side * (1 - join),
+  ];
+}
+
 // Keep two files for each destination on the common approach. The first
 // and third trails share the upper turn after the waterworks fork.
 export function point(

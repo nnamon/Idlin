@@ -2594,7 +2594,7 @@ function draw() {
   }
   if (town.phase !== "travel") huntFlights(clock, targets);
   if (pending) winterBoar(pending, clock);
-  if (town.phase !== "travel") lighter(clock, true);
+  if (town.phase !== "travel" && (terrainIndex(0) !== 3 || town.ferry)) lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
   const foreground =
     camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;

@@ -973,9 +973,9 @@ for (const stocked of [false, true]) {
                 [1548, 468],
               ]
             : [
-                [1394, 463],
-                [1492, 689],
-                [1590, 439],
+                [1355, 432],
+                [1470, 776],
+                [1146, 998],
               ]
         )[member.role - 5];
         if (distance(position(member.road, member.progress), waypoint) < 6) {

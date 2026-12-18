@@ -1272,18 +1272,60 @@ function paintBanks(winter = false, reach = 0) {
         scatter(across - 7, 290, 16, 8, ["#a6cbd5", "#e7f3f5", "#7da7c1"], 8, 5);
       }
     if (reach === 3) {
-      const track = mereTrails[0].points.slice(1);
-      for (let mark = 0; mark < 42; mark++) {
-        const portion = mark / 42;
-        const along =
-          mereTrails[0].stops[1] + portion * (mereTrails[0].length - mereTrails[0].stops[1]);
-        const [left, level] = position(mereTrails[0], along);
-        const [next, tip] = position(mereTrails[0], along + 6);
-        const offset = (mark % 2 ? 1 : -1) * (3 + rand(3));
-        stroke(left + offset, level, next + offset, tip, "#c4eef0a6", 1 + rand(1.5));
+      // The tide has cut an inlet behind the southern spit.
+      // Leave open water below the southern edge for the rescue boat.
+      const lake =
+        "M839 486Q1010 437 1038 345L1357 285L1536 298L1565 373L1454 428L1395 485L1357 538L1220 581L1124 547L1132 568L1280 578L1436 661L1583 659L1740 748L1692 834L1499 870L1345 818L1266 713L1044 695Q979 757 1060 802L1135 861L1276 855Q1429 838 1420 956L1393 1026L1187 1052L968 1042L894 906L814 727Z";
+      const sheetEdge = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      sheetEdge.setAttribute("d", lake);
+      brush.save();
+      brush.clip(new Path2D(lake));
+      brush.fillStyle = wash(273, 867, "#d5e6eb", "#9fbdca", "#759cb3", "#b6ced7", "#8298b0");
+      brush.fillRect(800, 260, 1120, 820);
+      for (let i = 0; i < 4200; i++) {
+        const x = 860 + rand(1090),
+          y = 290 + rand(773);
+        patch(
+          x,
+          y,
+          7 + rand(32),
+          1 + rand(3),
+          pick(["#335a7733", "#deeff550", "#e7ede93d", "#42839f26"]),
+          -0.12 + rand(0.17),
+        );
       }
-      path(`M${track.join("L")}`, "#98e2f333", 14);
-      for (const trail of mereTrails.slice(1)) lane(`M${trail.points.slice(1).join("L")}`, 24);
+      for (const trail of mereTrails) {
+        const [x, y] = trail.points.at(-1);
+        mist(x + 37, y, 197, 96, "#f1f6f0cc");
+        lane("M" + trail.points.join("L"), 38);
+        for (let mark = 12; mark < trail.length; mark += 8) {
+          const [left, base] = position(trail, mark);
+          patch(left + rand(18) - 9, base + rand(20) - 10, 4 + rand(6), 1.3, "#e6ffff9c", -0.26);
+        }
+      }
+      brush.restore();
+      const length = sheetEdge.getTotalLength();
+      for (let step = 0; step < length; step += 4) {
+        const point = sheetEdge.getPointAtLength(step);
+        const x = point.x + 5 * sin(step * 0.041) + 3 * sin(step * 0.12),
+          y = point.y + 6 * sin(step * 0.034) + 3 * sin(step * 0.19);
+        if (x < 950 && y < 815) {
+          scatter(x, y, 52, 22, ["#94a7bd72", "#cbd3da88", "#95aabb93", "#7e939f80"], 85, 13);
+          continue;
+        }
+        scatter(x, y + 5, 15, 6, ["#557d98", "#708fa6", "#709db1"], 13, 6);
+        scatter(x, y - 2, 13, 6, ["#dde5e7", "#acccda", "#e0eeee"], 15, 5);
+      }
+      for (const [left, base, rise] of [
+        [1486, 535, 102],
+        [1524, 519, 82],
+        [1580, 530, 140],
+        [1412, 604, 54],
+        [1440, 615, 35],
+        [1499, 608, 65],
+        [1332, 837, 44],
+      ])
+        tree(left, base, rise, true);
     } else {
       mist(1393, 300, 182, 72, "#c8eaf574");
       lane("M1320 610Q1402 610 1463 735Q1527 795 1646 735", 29);
@@ -1804,7 +1846,7 @@ function paintBanks(winter = false, reach = 0) {
     patch(0, 8, 2.5, 2.5, "#f4d791");
     brush = bankBrush;
   }
-  paintCrossing();
+  if (reach !== 3) paintCrossing();
 
   seed = winter ? 1902651573 : 531056645;
   const landBrush = brush,

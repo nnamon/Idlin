@@ -47,9 +47,11 @@ function passCountry(miles, west, east, fraction) {
   const winter = (town.journeys + ahead) % 2;
   if (winter) winterWorks(fraction, false, regionIndex(town, ahead));
   else oilWorks(fraction, false, regionIndex(town, ahead));
-  crossing(clock);
-  lighter(clock, false);
-  lighter(clock, true);
+  if (terrain !== 3) {
+    crossing(clock);
+    lighter(clock, false);
+    lighter(clock, true);
+  }
   bankWeather(terrain, clock, packs);
   if (winter) snowMill(packs[1], clock, true, terrain);
   else gateWater(packs[1], clock);
@@ -965,8 +967,8 @@ function roadView(fraction) {
     pen.drawImage(background[terrainIndex(0)], 0, 0, canvas.width, canvas.height);
     pen.restore();
     drawShelfBreak(town, fraction);
-    crossing(town.tick + fraction);
-    lighter(town.tick + fraction, false);
+    if (terrainIndex(0) !== 3) crossing(town.tick + fraction);
+    if (terrainIndex(0) !== 3 || town.ferry) lighter(town.tick + fraction, false);
   }
   if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
   if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));

@@ -223,7 +223,8 @@ export function createRoutes() {
   ];
   worksTrails[0]!.stairStart = worksTrails[0]!.stops[2]!;
   worksTrails[0]!.stairEnd = worksTrails[0]!.stops[5]!;
-  const mereTrails = [
+  // Existing voyages can still be halfway across the original lift.
+  const liftTrails = [
     route([
       [985, 602],
       [1374, 597],
@@ -242,7 +243,47 @@ export function createRoutes() {
     ]),
     farTrails[3],
   ];
-  for (const trail of mereTrails) trail.ice = true;
+  for (const trail of liftTrails) trail.ice = true;
+  const mereTrails = [
+    route([
+      [985, 602],
+      [1050, 497],
+      [1120, 455],
+      [1210, 536],
+      [1318, 516],
+      [1355, 432],
+      [1437, 411],
+      [1494, 336],
+    ]),
+    route([
+      [985, 602],
+      [1075, 635],
+      [1193, 652],
+      [1292, 663],
+      [1372, 746],
+      [1470, 776],
+      [1599, 744],
+    ]),
+    route([
+      [985, 602],
+      [877, 658],
+      [885, 747],
+      [968, 821],
+      [965, 908],
+      [1012, 987],
+      [1146, 998],
+      [1225, 920],
+      [1290, 935],
+    ]),
+  ];
+  // Keep the bell and fog on the same stride clock. Rounding the bends to
+  // whole paint coordinates changes these runs by less than half a unit.
+  for (const [i, trail] of mereTrails.entries()) {
+    trail.ice = true;
+    const length = liftTrails[i]!.length;
+    trail.stops[trail.stops.length - 1] = trail.length = length;
+  }
+  farTrails[3] = mereTrails[2]!;
   const shelf = namedRoute("winter/shelf", [
     [985, 602],
     [948, 531],
@@ -261,9 +302,12 @@ export function createRoutes() {
       ["calder/north", worksTrails[0]!],
       ["calder/south", worksTrails[1]!],
       ["calder/east", worksTrails[2]!],
-      ["mere/north", mereTrails[0]!],
-      ["mere/south", mereTrails[1]!],
-      ["mere/east", mereTrails[2]!],
+      ["mere/north", liftTrails[0]!],
+      ["mere/lake/north", mereTrails[0]!],
+      ["mere/south", liftTrails[1]!],
+      ["mere/lake/south", mereTrails[1]!],
+      ["mere/east", liftTrails[2]!],
+      ["mere/lake/east", mereTrails[2]!],
       ["steps/north", sunTrails[0]!],
       ["steps/south", sunTrails[1]!],
       ["steps/east", sunTrails[2]!],
@@ -278,6 +322,7 @@ export function createRoutes() {
     farTrails,
     worksTrails,
     mereTrails,
+    liftTrails,
     shelf,
   };
 }
