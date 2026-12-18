@@ -293,7 +293,11 @@ On a crowded glass run, the crew with less Engineering gets first turn.
 With private replies, send `!bag` for the first three pieces you own,
 including worn and stashed gear. Use `!bag 2` for the next page.
 Send `!item 43` to read #43 and its numbered rolls before choosing
-a line to temper, reforge or keep. Gear lost in the Basin drops out
+a line to temper, reforge or keep. Stored magic gear lists matching
+travel recipes and cost checks. For example, if only line two on charm
+#57 is a resistance, the reply shows `!reel 57 keep 2` and `!stock reel`.
+Crafting removes the other line. Inspect a unique to see its effect.
+Gear lost in the Basin drops out
 of the list immediately.
 
 With a private reply adapter, send `!help` for the decision names.

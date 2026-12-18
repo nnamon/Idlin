@@ -25,6 +25,12 @@ function check(rules) {
   assert.match(bag("!bag").help, /!bag 2/);
   assert.match(bag("!bag 2").help, /2\/2 · #43/);
   assert.match(bag("!item 43").help, /1\. .*cold res.*2\. .*armour/);
+  const advice = bag("!item 43");
+  assert.match(
+    advice.help,
+    /Lose the other line.*!hoist 43 keep 1 \(or 2\).*!stock hoist.*!starch 43 keep 1 \(or 2\).*!stock starch/,
+  );
+  assert((advice.help + " " + advice.example).length <= 280);
   for (const invalid of [
     "!bag 0",
     "!bag 3",
@@ -37,6 +43,7 @@ function check(rules) {
   assert.equal(inspect.snapshot(), start);
   assert(inspect.chat(who, "!stash 43"));
   assert.match(bag("!bag 2").help, /Bag 2\/6 · Stash 1\/12.*stashed/);
+  assert.doesNotMatch(bag("!item 43").help, /!hoist|!starch/);
   const lines = coat().item.lines;
   const paid = t.setGlass;
   for (const bad of [
@@ -68,6 +75,7 @@ function check(rules) {
   assert.equal(r.packWorld(t), start);
   assert(order("hoist 43 keep 2"));
   assert.deepEqual(coat().item.lines, [lines[1]]);
+  assert.match(clock().inventory(who, "!item 43").help, /Survive one lethal Basin hit/);
   assert(order("give 43 quietkoala"));
   assert(r.issueOrder(t, "quietkoala", "accept 43"));
   t = r.unpackWorld(r.packWorld(t), names);
@@ -169,6 +177,7 @@ function bind(rules) {
     paid = t.setGlass;
   const cmd = "bind 53 keep 1";
   const clock = require("./clock.cjs").localClock(names, before, null, undefined, true);
+  assert.match(clock.inventory(who, "!item 53").help, /!bind 53 keep 1.*!stock bind/);
   assert(clock.chat(who, "!" + cmd));
   assert.match(clock.inventory(who, "!item 53").help, /Bindweed.*18 ticks/);
   for (const id of ["bind 53 keep 2", "bind 053 keep 1", "hoist 53 keep 1", "bind 53"])
@@ -330,6 +339,13 @@ function reel(rules) {
   const craft = "reel 45 keep 1";
   advance(32400);
   const start = r.packWorld(t);
+  const advice = () => r.inventory(owner(), false, "!item 57", t).help;
+  assert.match(advice(), /!reel 57 keep 2.*!stock reel/);
+  assert.doesNotMatch(advice(), /keep 1|or 1/);
+  assert.equal(r.packWorld(t), start);
+  assert(order("give 57 quietkoala"));
+  assert.doesNotMatch(advice(), /!reel/);
+  t = r.unpackWorld(start, names);
   assert.match(
     rules.loot.inventory(owner(), false, "!stock reel", t).hint,
     /Tin 24\/4.*Flax 39\/6/,

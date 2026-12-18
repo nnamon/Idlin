@@ -94,6 +94,36 @@ async function check() {
     await wait("title", host.name);
     assert.equal(await page.locator("a").getAttribute("href"), "/");
     assert.equal(await page.locator("a").getAttribute("target"), "_blank");
+    if (process.argv.includes("--recipes")) {
+      const savedWorld = () => {
+        app.owner.checkpoint();
+        const { world } = JSON.parse(
+          fs.readFileSync(require("node:path").join(dir, "voyage.json"), "utf8"),
+        );
+        assert(world);
+        return JSON.stringify(world);
+      };
+      for (const [tick, who, id, expected] of [
+        [21548, "dunkmaster3000", 43, "!stock starch"],
+        [32400, "xXxKittyKatxXx", 57, "!reel 57 keep 2"],
+      ]) {
+        advance(tick);
+        const before = savedWorld(),
+          frame = app.owner.frame();
+        await choose(who);
+        await send("!item " + id);
+        await wait("feed", expected);
+        assert.equal(savedWorld(), before);
+        assert.equal(app.owner.frame(), frame);
+        assert.deepEqual(await (await fetch(origin + "/room")).json(), []);
+        await shot("recipe-" + id);
+        await choose("pixel_pete");
+        assert(!(await get("feed").innerText()).includes(expected));
+      }
+      assert.deepEqual(errors, []);
+      console.log("Private recipes matched both owners without changing the save or frame");
+      return;
+    }
     const swatches = fs
       .readFileSync("orchard/portrait.js", "utf8")
       .split("];")[0]

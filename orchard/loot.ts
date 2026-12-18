@@ -595,21 +595,25 @@ export function gatherTicks(member: Pick<Member, "loot">) {
 }
 const rigging = {
   reel: {
+    unique: "reel",
     name: "Field reel",
     materials: { Tin: 4, Flax: 6 },
     effect: "Tool · Gather in " + reelTicks + " ticks instead of 26.",
   },
   starch: {
+    unique: "buckram",
     name: "Buckram",
     materials: { Flour: 8, Wool: 2 },
     effect: "Trail stagger −" + buckramGain + " ticks (min 3).",
   },
   hoist: {
+    unique: "hoist",
     name: "Hoist",
     materials: { Hemp: 4, Wool: 2 },
     effect: "Survive one lethal Basin hit and retreat.",
   },
   bind: {
+    unique: "bindweed",
     name: "Bindweed",
     materials: { Reeds: 4, Copper: 2 },
     effect: "Briar · Hold a charge for " + bindHold + " ticks.",
@@ -689,6 +693,7 @@ export function fittings(piece: Piece, starch = false) {
       ? []
       : {
           index: i + 1,
+          verb,
           command: verb + " " + piece.id + " keep " + (i + 1),
           keep: rollText(line),
           lose: item.lines[1 - i] && rollText(item.lines[1 - i]!),
@@ -698,7 +703,7 @@ export function fittings(piece: Piece, starch = false) {
             ...item,
             base: verb === "reel" ? "field_reel" : item.base,
             rarity: "unique",
-            unique: starch ? "buckram" : verb === "bind" ? "bindweed" : verb,
+            unique: rigging[verb].unique,
             lines: [line],
           } as Item,
         },
@@ -1028,6 +1033,34 @@ export function describe(piece: Piece) {
   };
 }
 
+function itemAdvice(piece: Piece): string[] {
+  const unique = piece.item.unique;
+  if (unique === "blot") return ["Sword · Kill the first trail rank to halve the next rank’s HP"];
+  if (unique === "rattle")
+    return [
+      "Draw the next trail charge. Finish the fight as the target to give fighters a second roll for rare loot",
+    ];
+  if (unique) {
+    const effect = Object.values(rigging).find((recipe) => recipe.unique === unique)?.effect;
+    return effect ? [effect.slice(0, -1)] : [];
+  }
+  const recipes = [fittings(piece), fittings(piece, true)].flatMap((options) => {
+    const first = options[0];
+    if (!first) return [];
+    const other = options[1];
+    return [
+      "!" + first.command + (other ? " (or " + other.index + ")" : "") + " · !stock " + first.verb,
+    ];
+  });
+  if (!recipes.length) return [];
+  return [
+    piece.item.lines.length > 1
+      ? "Craft during travel. Lose the other line"
+      : "Craft during travel",
+    ...recipes,
+  ];
+}
+
 // A Basin loss clears the scout's gear before the owner's bag settles.
 export function inventory(
   member: Member & { stash?: number },
@@ -1045,9 +1078,7 @@ export function inventory(
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
     const item = describe(piece);
     const lines = item.lines.map((line, i) => i + 1 + ". " + line);
-    if (piece.item.unique === "reel") lines.push(rigging.reel.effect.slice(0, -1));
-    if (piece.item.unique === "buckram") lines.push(rigging.starch.effect.slice(0, -1));
-    if (piece.item.unique === "bindweed") lines.push(rigging.bind.effect.slice(0, -1));
+    lines.push(...itemAdvice(piece));
     const level = isRolled(piece.item) ? [item.rarity + " Lv " + item.level] : [];
     return {
       accepted: true,

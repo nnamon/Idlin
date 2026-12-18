@@ -17,6 +17,9 @@ function check(rules) {
         sample = { journeys: 9 };
       loot.drop(sample, m, bonus);
       assert.equal(m.loot[0].item.unique, unique);
+      const item = loot.inventory(m, false, "!item 1").help;
+      if (unique === "rattle") assert.match(item, /Draw the next trail charge.*second roll/);
+      if (unique === "blot") assert.match(item, /Sword.*halve/);
       assert.equal(sample.nextRoll, 2);
       assert.equal(sample.nextLoot, 2);
     }
