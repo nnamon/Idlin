@@ -16,8 +16,8 @@ const roster = (size) =>
 const unique = (values) =>
   assert.equal(new Set(values.map((v) => JSON.stringify(v))).size, values.length);
 
-const { descentFile, descentShift } = require("./deck.ts");
-function checkGangway(crew, unloading = false) {
+const { rampFile, rampShift } = require("./deck.ts");
+function checkGangway(crew) {
   const ramp = [];
   for (const { transfer: trip } of crew) {
     if (!trip) continue;
@@ -25,9 +25,9 @@ function checkGangway(crew, unloading = false) {
     const head = points.findIndex(([x, y]) => x === 785 && y === 402);
     if (head < 2 || trip.at < stops[head - 2] || trip.at > stops[head]) continue;
     const along = Math.round(stops[head] * 1e6) - Math.round(trip.at * 1e6);
-    const file = unloading ? descentFile(trip, crew.length) : 0;
+    const file = rampFile(trip, crew.length);
     const [x, y] = native.position(trip.path, trip.at);
-    const left = x + (unloading ? descentShift(trip, trip.at, crew.length) : 0);
+    const left = x + rampShift(trip, trip.at, crew.length);
     for (const other of ramp) {
       const separate = file * other.file === -1;
       assert.ok(Math.abs(along - other.along) >= (separate ? 8e6 : 16e6), "Crowded gangway");
@@ -133,7 +133,7 @@ function voyage(size, initial, visits) {
     for (const { r, t } of runs) r.stepVoyage(t, joined ? [] : late);
     const t = runs[0].t;
     if (t.crew.length > 20 && (t.phase === "boarding" || t.phase === "unloading"))
-      checkGangway(t.crew, t.phase === "unloading");
+      checkGangway(t.crew);
     if (!joined && t.crew.length === size) {
       joined = true;
       stages.clear();
@@ -386,9 +386,14 @@ function fullDispatch(r) {
   assert.equal(town.parts, 1);
   const post = scouts.filter((m) => m.work?.post);
   assert.equal(post.length, 6);
+  let firstQueue = 0;
   let resumed, returning;
   while (town.tick < 7000 && !(town.journeys === 1 && town.phase === "boarding")) {
     r.stepVoyage(town);
+    if (town.journeys === 0 && (town.phase === "landing" || town.phase === "boarding")) {
+      firstQueue += town.crew.filter((m) => m.transfer?.wait).length;
+      if (town.phase === "boarding") checkGangway(town.crew);
+    }
     if (town.tick === 300) {
       assert.equal(town.raises, 1);
       assert.equal(town.drive, 0);
@@ -428,6 +433,7 @@ function fullDispatch(r) {
       resumed = r.unpackWorld(r.packWorld(town), names);
     }
   }
+  assert(firstQueue > 0 && firstQueue < 5000, "First boarding queue backed up");
   assert.equal(crossed.size, scouts.length);
   for (const party of order) {
     const times = party.map((m) => crossed.get(m));
@@ -657,7 +663,7 @@ function wideQuay(initial) {
     }
     if (town.expedition) basin = true;
     if (town.phase === "unloading") {
-      checkGangway(town.crew, true);
+      checkGangway(town.crew);
       descent++;
     }
     const ashore = descent && town.phase === "landing";

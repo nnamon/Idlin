@@ -244,7 +244,9 @@ export function createDeck() {
           const ahead = rampOffset(leader, units(prior));
           if (ahead === null || ahead < offset || (ahead === offset && other.index > member.index))
             continue;
-          next = Math.max(start, Math.min(next, start + ahead - offset - rampGap));
+          const separate = rampFile(trip, crew.length) * rampFile(leader, crew.length) === -1;
+          const gap = separate ? rampGap / 2 : rampGap;
+          next = Math.max(start, Math.min(next, start + ahead - offset - gap));
         }
       }
     }
@@ -298,18 +300,36 @@ function deckSlot(trip: Trip, sign: Direction) {
     head >= 0 ? trip.path.stops[head]! : upper ? trip.path.stops.at(-3)! - 88 : start - 785;
   return (units(stop) - units(trip.at)) * sign + (trip.wait ?? 0) * stride;
 }
-function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number, crowded: boolean) {
+function bookFlight(
+  trip: Trip,
+  sign: Direction,
+  others: Trip[],
+  slack: number,
+  population: number,
+) {
   const due = deckSlot(trip, sign);
   if (due === null) return;
-  const booked = others
-    .map((other) => deckSlot(other, sign))
-    .filter((time) => time !== null)
-    .sort((a, b) => a - b);
+  const crowded = population > 20;
+  const file = sign > 0 ? rampFile(trip, population) : 0;
+  const booked = others.flatMap((other) => {
+    const time = deckSlot(other, sign);
+    if (time === null) return [];
+    const separate = file !== 0 && file * rampFile(other, population) === -1;
+    return [{ time, separate }];
+  });
   for (const spacing of crowded ? [4] : [6, 5, 4]) {
-    const gap = spacing * stride;
+    // Opposite files need only half the interval. Reserve the upper stair
+    // and any approach without a file against both sides of the ramp.
+    const intervals = booked
+      .map(({ time, separate }) => {
+        const gap = (separate ? 2 : spacing) * stride;
+        return { start: time - gap, end: time + gap };
+      })
+      .sort((a, b) => a.start - b.start);
     let wait = 0;
-    for (const slot of booked) {
-      if (Math.abs(due + wait * stride - slot) < gap) wait = Math.ceil((slot + gap - due) / stride);
+    for (const { start, end } of intervals) {
+      const arrival = due + wait * stride;
+      if (arrival > start && arrival < end) wait = Math.ceil((end - due) / stride);
     }
     if (crowded || wait <= slack) {
       trip.wait = wait;
@@ -319,7 +339,7 @@ function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number, 
 }
 // Upper berths share the stair. Alternate the lower berth columns so both
 // files draw from the full length of the deck, even on a partial rank.
-export function descentFile(trip: Trip, population: number) {
+export function rampFile(trip: Trip, population: number) {
   if (population <= 40 || rampHead(trip) < 2) return 0;
   const [x, y] = trip.path.points.at(-1)!;
   return y < 310 || Math.floor((x - 145) / 32) % 2 === 0 ? -1 : 1;
@@ -327,8 +347,8 @@ export function descentFile(trip: Trip, population: number) {
 
 // The planks widen at the hinge. Ease out of the rank on deck and
 // back onto each work road without changing the saved distance.
-export function descentShift(trip: Trip, at: number, population: number) {
-  const file = descentFile(trip, population);
+export function rampShift(trip: Trip, at: number, population: number) {
+  const file = rampFile(trip, population);
   if (!file) return 0;
   const head = rampHead(trip);
   const { stops, length } = trip.path;
@@ -352,7 +372,7 @@ function shortenDescent(trips: Trip[], ticks: (trip: Trip) => number) {
   const finish = Math.max(...trips.map((t) => ticks(t) + (t.wait ?? 0)));
   const pending = trips.flatMap((trip) => {
     const due = deckSlot({ ...trip, wait: 0 }, -1);
-    return due === null ? [] : [{ trip, due, file: descentFile(trip, trips.length) }];
+    return due === null ? [] : [{ trip, due, file: rampFile(trip, trips.length) }];
   });
   const free = [0, 0, 0];
   const plan = new Map<Trip, number>();
@@ -399,8 +419,8 @@ export function scheduleDeck(
     if (started(trip)) continue;
     trip.wait = 0;
     // A larger crew can need longer than the longest walk to clear the
-    // gangway. Keep the four-tick spacing even when it delays departure.
-    bookFlight(trip, sign, ready, duration - ticks(trip), population > 20);
+    // gangway. Keep four ticks between walkers in the same file.
+    bookFlight(trip, sign, ready, duration - ticks(trip), population);
     ready.push(trip);
   }
   if (freshDescent) shortenDescent(trips, ticks);

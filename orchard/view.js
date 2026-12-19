@@ -1368,11 +1368,7 @@ function deckPosition(left, base, member) {
       );
       if (start < 0 || top < 0 || Math.abs(start - top) !== 1) continue;
       const sign = transfer && town.phase === "unloading" ? -1 : 1;
-      if (
-        sign !== -1 ||
-        flight.x !== 827 ||
-        !orchardRules.deck.descentFile(transfer, town.crew.length)
-      )
+      if (!transfer || flight.x !== 827 || !orchardRules.deck.rampFile(transfer, town.crew.length))
         lane = Math.sign(top - start) * sign * 6;
       if (!on) {
         const outside = Math.min(
@@ -2602,9 +2598,9 @@ function draw() {
       town.phase !== "travel"
     )
       base -= 100 * smoothUnit((travel / member.road.length - 0.3) / 0.7);
-    if (member.transfer && town.phase === "unloading") {
+    if (member.transfer) {
       const { previous, at } = member.transfer;
-      left += orchardRules.deck.descentShift(
+      left += orchardRules.deck.rampShift(
         member.transfer,
         previous + (at - previous) * fraction,
         town.crew.length,
