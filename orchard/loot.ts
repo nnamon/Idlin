@@ -394,10 +394,11 @@ export function drop(
   town: Town,
   member: Member,
   rattled = false,
-  source: "hunt" | "titan" = "hunt",
+  source: "hunt" | "titan" | "edge" = "hunt",
 ) {
   member.loot ??= [];
   const pieces = member.loot;
+  if (source === "edge" && pieces.some((p) => isRolled(p.item))) return;
   const overflow = load(pieces) >= capacity;
   if (overflow && (source !== "titan" || stashed(pieces) >= stashCapacity)) return;
   const id = town.nextLoot ?? 1;
@@ -412,12 +413,15 @@ export function drop(
   const rarity = nextInt(rng, 10000);
   const threshold = 25 * (100 + fortune);
   // The party bonus cannot change a unique, weapon family or subsequent roll.
-  const rare = rarity < threshold || (rattled && nextInt(createRng(~seed), 10000) < threshold);
+  const rare =
+    source !== "edge" &&
+    (rarity < threshold || (rattled && nextInt(createRng(~seed), 10000) < threshold));
   const level = Math.min(MAX_ITEM_LEVEL, 1 + town.journeys);
   // Half the weapon rolls favour the current style. The other half
   // draw from all four families, including pieces to trade.
-  const blot = level >= uniqueLevel && rarity < 100;
-  const rattle = level >= uniqueLevel && rarity >= 100 && rarity < 200;
+  const unique = source !== "edge" && level >= uniqueLevel;
+  const blot = unique && rarity < 100;
+  const rattle = unique && rarity >= 100 && rarity < 200;
   const roll = !blot && slot === "weapon" ? nextInt(rng, 8) : 0;
   const family =
     roll < 4

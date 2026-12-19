@@ -1072,9 +1072,9 @@ function hunt(town, pack, place) {
       : tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0), town.tick);
     const rattled = pack.rank && hunters.includes(pack.target) && loot.rattles(pack.target);
     for (const companion of hunters) {
-      if (pack.rank) {
+      if (pack.rank || companion.zone === "edge") {
         const packBonus = orchardRules.frost.shattered(pack);
-        const rare = loot.drop(town, companion, rattled || packBonus);
+        const rare = loot.drop(town, companion, rattled || packBonus, pack.rank ? "hunt" : "edge");
         if (rare !== undefined) {
           const id = town.nextLoot - 1;
           orchardRules.combat.award(pack, town.tick, companion.name, id, rare);
@@ -2378,10 +2378,11 @@ function stepTown(town, arrivals) {
   expireRoadContacts(town);
   updateSpotlight(town);
 }
+function trailParty(town, slot) {
+  return town.crew.filter((m) => (town.crew.length < 6 ? huntingPlace(m) : m.role) === slot + 5);
+}
 function rallyPack(town, slot, pack) {
-  const size = town.crew.filter(
-    (m) => (town.crew.length < 6 ? huntingPlace(m) : m.role) === slot + 5,
-  ).length;
+  const size = trailParty(town, slot).length;
   pack.hunters = size;
   orchardRules.frost.rally(pack, size);
   pack.health = packCapacity(pack, slot, town.journeys);
@@ -2401,7 +2402,13 @@ function reinforce(town) {
   if (town.open < dispatchCutoff || town.packs[0].hunters === undefined) return;
   for (const slot of [0, 2]) {
     const old = town.packs[slot];
-    if (!old.spent || town.tick - old.fall < 24) continue;
+    if (!old.rank || town.tick - old.fall < 24) continue;
+    if (!old.spent) {
+      // Only replace an untouched leader when every hunter chose the outskirts.
+      if (old.lastHit > old.entry) continue;
+      const party = trailParty(town, slot);
+      if (!party.length || party.some((m) => m.zone !== "edge" || m.fighting)) continue;
+    }
     const next = newPacks(
       regionIndex(town),
       town.journeys,

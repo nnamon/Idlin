@@ -32,6 +32,9 @@ attacks and cuts damage to a quarter. Heroes automatically guard at
 a hero facing a leader alone also guards at full health. Falling costs the
 current haul and ends the hunt until the next landing. Stored gear stays
 safe. Choose `!risk edge` to return before a regional leader.
+If you have no hunt gear, the first rank can drop a magic item for you
+on the outskirts. When everyone on a trail chooses the outskirts, fresh
+packs replace the unchallenged leader while the lift still sends hunters out.
 
 A double ring warns of a rare leader’s first pulse. It deals 16 extra
 damage before armour and guard. Counter the escorts or snare the leader

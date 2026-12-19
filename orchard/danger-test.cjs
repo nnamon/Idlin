@@ -92,6 +92,37 @@ for (const [friends, depth] of [
 firstHunt();
 firstHunt("press");
 firstHunt("rule");
+for (const mixed of [false, true]) {
+  const town = r.valley(names, true, false, true);
+  town.voyage = true;
+  for (const m of town.crew) m.zone = "edge";
+  if (mixed) town.crew.find((m) => m.role === 5).zone = "titan";
+  const opening = town.packs[0];
+  while (!opening.rank && town.tick < 1000) r.stepVoyage(town);
+  assert(opening.rank);
+  const award = opening.contacts.find((c) => c.serial);
+  assert(award);
+  const winner = town.crew.find((m) => m.name === award.name);
+  assert.equal(winner.zone, "edge");
+  assert.equal(winner.loot.find((p) => p.id === award.serial).item.rarity, "magic");
+  const restored = r.unpackWorld(r.packWorld(town), names);
+  for (let i = 0; i < 25; i++) {
+    r.stepVoyage(town);
+    r.stepVoyage(restored);
+  }
+  assert.equal(r.packWorld(town) === r.packWorld(restored), true);
+  assert.equal(town.packs[0] === opening, mixed);
+  if (!mixed) {
+    while (town.phase === "landing" && town.tick < 1600) r.stepVoyage(town);
+    assert.equal(town.phase, "boarding");
+    assert(
+      town.crew.every(
+        (m) => !m.fallenAt && (m.loot ?? []).filter((p) => p.item.rarity === "magic").length <= 1,
+      ),
+    );
+    assert(winner.loot.some((p) => p.id === award.serial && p.state === "stored"));
+  }
+}
 const reckless = run("press");
 assert(reckless > 0);
 for (const mode of ["guard", "kit", "rules", "edge"]) assert(run(mode) < reckless);
