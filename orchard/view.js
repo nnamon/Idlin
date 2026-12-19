@@ -4728,6 +4728,26 @@ function paintHunt(camera, fraction) {
           pen.globalAlpha = 1;
           pen.globalCompositeOperation = "source-over";
         }
+        if (c.crit && age < 5) {
+          pen.save();
+          pen.rotate(Math.atan2(y - start.base + 32, x - start.left));
+          pen.globalAlpha = 1 - age / 5;
+          pen.globalCompositeOperation = "lighter";
+          breachLight(0, 0, 26, "#ffb33da1");
+          for (let k = -2; k <= 2; k++) {
+            pen.save();
+            pen.rotate(k * 0.48);
+            const tip = (k % 2 ? 23 : 31) + age * 5;
+            pen.beginPath();
+            pen.moveTo(age * 6, -2);
+            pen.lineTo(tip, 0);
+            pen.lineTo(age * 6, 2);
+            pen.fillStyle = k % 2 ? "#ff9b32" : "#ffebad";
+            pen.fill();
+            pen.restore();
+          }
+          pen.restore();
+        }
         if (c.forged) {
           pen.save();
           pen.translate(0, 29);
@@ -5001,7 +5021,7 @@ function paintHunt(camera, fraction) {
       const face = visit?.face ?? h.face;
       const age = clock - h.swing;
       const smith = aboard && m.action === "Forging";
-      const armed = aboard && m.life && loot.weaponLook(m);
+      const armed = m.life && loot.weaponLook(m);
       const practice =
         transit && armed && !moving && !smith && m.life === orchardRules.breach.vitality(m)
           ? town.travel + fraction - (66 + ((m.identity >>> 0) % 109))
@@ -5024,15 +5044,16 @@ function paintHunt(camera, fraction) {
                 : 2;
       const outfit = costumes.get(m.name);
       const scale = atlas.scale[outfit] * 0.756 * size;
-      const style = aboard
-        ? armed && armed.family !== "blade"
-          ? loot.styleOf(m)
-          : ""
-        : m.school === "storm"
-          ? "Bow"
-          : m.school === "frost"
-            ? "Briar"
-            : "";
+      const style =
+        armed || aboard
+          ? armed && armed.family !== "blade"
+            ? loot.styleOf(m)
+            : ""
+          : m.school === "storm"
+            ? "Bow"
+            : m.school === "frost"
+              ? "Briar"
+              : "";
       const frames = atlas.frames[outfit][mode + atlas.modes];
       const cycle = mode === 1 && style ? sortieCycle(frames, style) : frames;
       const phase = !m.life
