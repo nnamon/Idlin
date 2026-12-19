@@ -9,6 +9,8 @@ import {
   type Actor,
   ADVENTURER,
   BOARDING,
+  breakAfter,
+  type Cycle,
   compileBots,
   createCity,
   landed,
@@ -392,6 +394,9 @@ function watchRamp(world: World, part: keyof typeof ramp): void {
 
 beforeAll(() => {
   const world = createCity(1, programs);
+  // The break held to 520 ticks into the siege, at 11:37, so the moments
+  // after it stay put however the siege is tuned.
+  breakAfter(world.cycle as Cycle);
   const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
   // The messages the server would send, read as the page reads them. Between the ticks the
   // scene reads, a change covers every tick since the last one it was sent.
@@ -928,7 +933,7 @@ describe("the live viewer", () => {
     expect(breaking?.to).toBe("lift-off");
     expect(at(7020).words.has("to lift-off")).toBe(true);
     expect(breaking?.late).toBe(true);
-    // The stand-in breaks the shield at 11:37 and lift-off is 30 seconds on.
+    // The shield breaks at 11:37 here and lift-off is 30 seconds on.
     expect(breaking?.left).toBeCloseTo(25, 6);
     const land = at(7020).land;
     const head = `${land?.size} ${land?.levels[0]}–${land?.levels[1]}`;

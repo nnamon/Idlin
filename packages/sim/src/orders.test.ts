@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
-import { SIGHTING } from "./cycle.ts";
+import { MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
 import { GATHER_TICKS } from "./gather.ts";
 import { type Point, parseMap, place, placeConstants } from "./map.ts";
 import {
@@ -198,8 +198,9 @@ describe("params from chat", () => {
       run(world, 1, [set("1001", "margin", margin)]);
       const tim = citizen(world, "goofguy");
       let last = 0;
-      while (world.tick < 6900) {
-        step(world, world.tick === 6599 ? [{ type: "break" }] : []);
+      // Up to the siege: from then on it goes out again to hold the wall.
+      while (world.tick < MARCH + MARCH_TICKS) {
+        step(world);
         if (!aboard(world.atlas, tim.x, tim.y)) last = world.tick;
       }
       return last;
@@ -240,7 +241,8 @@ describe("the flag", () => {
   it("is reported as held under a winning turn back, and as unread by a program that never reads it", () => {
     const world = createCity(405, shippedPrograms());
     step(world, [join("1001", "goofguy")]);
-    while (world.tick < 6000) step(world);
+    // Late in the march, inside the default margin of 30 seconds of the front.
+    while (world.tick < MARCH + MARCH_TICKS - 150) step(world);
     const tim = citizen(world, "goofguy");
     run(world, 10, [go("1001", "north")]);
     expect(tim.flag).toBe(FLAG_TILE);

@@ -45,21 +45,11 @@ export const GUARD_LAST = 50;
 /** The lift-off tally stays in the log this long. */
 export const LIFT_TALLY = 200;
 /**
- * A stand-in until piece 31 builds the shield, which alone decides the
- * break: with no shield, the break comes this long after the siege begins,
- * unless a `break` input brings it sooner. It is section 1's siege for a new
- * city on untouched settings, so a city left alone breaks at 11:37 with the
- * march at 9:30, lifts at 12:07 and starts its next cycle at 13:00. Nothing
- * reads it: `lift_eta` counts as if the shield broke the moment the siege
- * began.
+ * What `breakAt` reads while the shield stands: the break is whenever its
+ * pool runs out (siege.ts), which nothing knows ahead, so the siege's span
+ * runs this far on until it does.
  */
-export const PLACEHOLDER_SIEGE = 520;
-/**
- * The stand-in's siege on a held cycle, which only tests make: longer than
- * any siege section 1 works out (356 seconds), so a test's `break` input can
- * be put anywhere a real break could come.
- */
-export const HELD_SIEGE = 2400;
+export const OPEN_SIEGE = 2 ** 40;
 
 /** The beats a cycle passes through, in order. After lift-off it is in transit again. */
 export const BEATS = [
@@ -100,34 +90,42 @@ export interface Cycle {
    */
   boarding?: Edge;
   /**
-   * Set only by tests, which need a break by input later than the stand-in's
-   * own: the stand-in then breaks HELD_SIEGE into the siege, every cycle.
-   * Absent otherwise, and then neither saved nor hashed.
+   * Set only by tests, which break the shield by input when they choose: on a
+   * held cycle the shield takes no loss from the siege (siege.ts). Absent
+   * otherwise, and then neither saved nor hashed.
    */
   held?: true;
+  /**
+   * Set only by tests, with `held`, for tests that need the break on a tick
+   * known ahead: the shield's pool empties on this tick if nothing broke it
+   * sooner. Absent otherwise, and then neither saved nor hashed.
+   */
+  breakBy?: number;
 }
 
-/** Marks a cycle held (see `Cycle.held`), for tests that break it late by input. */
+/** Marks a cycle held (see `Cycle.held`), for tests that break it by input. */
 export const hold = (cycle: Cycle): void => {
   cycle.held = true;
+};
+
+/**
+ * For tests: holds the cycle and has its shield break `after` ticks into
+ * the siege, 520 unless given, the siege of a new city on untouched settings.
+ */
+export const breakAfter = (cycle: Cycle, after = 520): void => {
+  cycle.held = true;
+  cycle.breakBy = siegeAt(cycle) + after;
 };
 
 /** The tick the front reaches the bubble and the siege begins. */
 export const siegeAt = (cycle: Cycle): number => cycle.start + MARCH + MARCH_TICKS;
 
-/** How long the stand-in's siege runs on this cycle. */
-export const standInSiege = (cycle: Cycle): number => (cycle.held ? HELD_SIEGE : PLACEHOLDER_SIEGE);
-
-/** The stand-in loses one point per siege tick. A test input can empty it during the siege. */
-export function standInPool(cycle: Cycle, tick: number, empty = false): number {
-  if (cycle.broke > 0) return 0;
-  const siege = siegeAt(cycle);
-  return empty && tick >= siege ? 0 : Math.max(0, breakAt(cycle) - Math.max(tick, siege));
-}
-
-/** The tick the shield breaks: when it did, or when the stand-in has it break. */
+/**
+ * The tick the shield broke; while it stands, a test's `breakBy`, or
+ * OPEN_SIEGE past the siege's start.
+ */
 export const breakAt = (cycle: Cycle): number =>
-  cycle.broke > 0 ? cycle.broke : siegeAt(cycle) + standInSiege(cycle);
+  cycle.broke > 0 ? cycle.broke : (cycle.breakBy ?? siegeAt(cycle) + OPEN_SIEGE);
 
 export const liftAt = (cycle: Cycle): number => breakAt(cycle) + LIFT_TICKS;
 
@@ -137,8 +135,8 @@ export const nextStart = (cycle: Cycle): number =>
 
 /**
  * The beat at `tick`, and the ticks it runs from and to (the next beat's
- * first tick). In the siege `to` is the stand-in's break (`standInSiege`),
- * which means nothing: until piece 31 builds the shield, no view shows it.
+ * first tick). In the siege `to` is OPEN_SIEGE on until the shield breaks,
+ * since nothing knows the break ahead.
  */
 export interface BeatSpan {
   readonly beat: Beat;
@@ -215,8 +213,19 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { city, start, count, landing, broke, held, rampDeparture, noWinch, lastLift, boarding } =
-    raw as Record<string, unknown>;
+  const {
+    city,
+    start,
+    count,
+    landing,
+    broke,
+    held,
+    breakBy,
+    rampDeparture,
+    noWinch,
+    lastLift,
+    boarding,
+  } = raw as Record<string, unknown>;
   if (!CITY_SIZES.includes(city as CitySize)) return null;
   if (held !== undefined && held !== true) return null;
   if (typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || start > tick)
@@ -232,6 +241,17 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   if ((input.far !== undefined) !== tick >= start + LEGS_PLANT) return null;
   const cycle: Cycle = { city: city as CitySize, start, count, landing: input, broke };
   if (held) cycle.held = true;
+  if (breakBy !== undefined) {
+    if (
+      !held ||
+      typeof breakBy !== "number" ||
+      !Number.isSafeInteger(breakBy) ||
+      breakBy < siegeAt(cycle) ||
+      (broke > 0 ? broke > breakBy : tick >= breakBy)
+    )
+      return null;
+    cycle.breakBy = breakBy;
+  }
   if (lastLift !== undefined) {
     if (
       typeof lastLift !== "number" ||
@@ -261,10 +281,7 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
       return null;
     cycle.rampDeparture = rampDeparture;
   }
-  const siege = siegeAt(cycle);
-  const most = standInSiege(cycle);
-  if (broke > 0 && (broke < siege || broke > siege + most)) return null;
-  if (broke === 0 && tick >= siege + most) return null;
+  if (broke > 0 && broke < siegeAt(cycle)) return null;
   if (tick >= nextStart(cycle)) return null;
   return cycle;
 }
@@ -307,6 +324,7 @@ export const cycleInts = (cycle: Cycle): number[] => [
   ...(cycle.noWinch ? [-4] : []),
   ...(cycle.lastLift === undefined ? [] : [-5, ...halves(cycle.lastLift)]),
   ...(cycle.boarding === undefined ? [] : [-6, EDGES.indexOf(cycle.boarding)]),
+  ...(cycle.breakBy === undefined ? [] : [-7, ...halves(cycle.breakBy)]),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

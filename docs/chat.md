@@ -16,11 +16,9 @@ of their account (`packages/sim/src/orders.ts`), with tokens, the lookup of
 section 3.2 and the interrupt, and every input from a chatter's messages
 marks them heard. Deckhand declares section 9's params and slice.md's four
 more, and reads `stance`, `margin` and the flag. It goes home to the hold by
-`lift_eta`, which counts to the siege's start and 300 ticks more until the
-shield is built (slice piece 31), and every flag comes down at lift-off. The built
-Deckhand's margin is 120 and its `ramp` is board or guard, as they were
-before the siege was specified; slice pieces 14 and 31 move its defaults to
-section 9's. The gate,
+`front_eta`, holds the wall at the siege until `lift_eta` says the shield is
+20 seconds from breaking, and every flag comes down at lift-off. Its margin
+is 30 and its `ramp` is wall, section 9's defaults. The gate,
 the queue with its bounds and the scripted crowd are `packages/chat`, and the
 crowd format is described at the top of `packages/chat/src/crowd.ts`. The
 crowd files are `content/chat/crowd-15.txt` and `crowd-150.txt`. Flood control
@@ -331,9 +329,11 @@ With the shipped program (section 9) a new citizen understands:
 
 The slice's Deckhand declares four more params, each a command the same way:
 `keep`, `over`, `aid` and `ramp` ([slice.md](slice.md), section 5). `ramp`
-is what the citizen does at the siege: `!board`, `!hold`, which is the
+is what the citizen does at the siege: `!board`, `!wall`, which is the
 default and fights at the shield until 20 seconds before it breaks, or
-`!guard`, which stays out past the break, and the strip says so.
+`!guard`, which fights at the shield until its walk to the ramp would end at
+the break and then holds the ramp's foot until 5 seconds before the lift, and
+the strip says so.
 
 The issue's starting list also had `!help ana`, `!crew guns` and
 `!craft spear`. `!help ana` is `!go ana`: the shipped program walks to a

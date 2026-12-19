@@ -89,8 +89,10 @@ const clock = (t: number): string => {
 
 const cycle = world.cycle;
 if (!cycle) throw new Error("no cycle");
-const lift = liftAt(cycle);
-while (world.tick <= lift) {
+// The lift is known once the shield breaks, so it is read again each tick.
+let lift = liftAt(cycle);
+// The lift is read again each tick: it is known only once the shield breaks.
+for (; world.tick <= lift; lift = liftAt(cycle)) {
   const events = step(world, chat.take(world.tick));
   const fought = (id: number): void => {
     lastFight.set(id, world.tick);

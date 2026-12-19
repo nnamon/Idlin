@@ -1,6 +1,6 @@
 // The city's cycle: its beats on their ticks, the landing set down at
 // legs-plant and the deck again at lift-off, the next cycle's 0:00, the break
-// by input while the shield is a stand-in, and what lift-off does to whoever
+// when the shield's pool runs out or by a test's input, and what lift-off does to whoever
 // is outside.
 import { describe, expect, it } from "vitest";
 import { joined, terrainOf, tileAt, walkable } from "./atlas.ts";
@@ -12,7 +12,6 @@ import {
   CYCLE_TICKS,
   type Cycle,
   drawLanding,
-  HELD_SIEGE,
   hold,
   LEGS_PLANT,
   LIFT_TICKS,
@@ -20,7 +19,7 @@ import {
   MARCH,
   MARCH_TICKS,
   nextStart,
-  PLACEHOLDER_SIEGE,
+  OPEN_SIEGE,
   RAID,
   RAMP_DOWN,
   readCycle,
@@ -42,7 +41,7 @@ import { blackClock, hordeDistance, PRESS } from "./front.ts";
 import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
 import { AROUND } from "./laying.ts";
 import { NEIGHBOURS, type Point, placeConstants } from "./map.ts";
-import { liftEta, NOT_SIGHTED, wayHome } from "./orders.ts";
+import { frontEta, liftEta, NOT_SIGHTED, wayHome } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
 import { headOf, onDeck } from "./posts.ts";
 import { createRng } from "./rng.ts";
@@ -76,6 +75,8 @@ const CONTENT = { ...PROGRAMS, ...BEASTS.programs, ...STILL };
 const city = (seed = 1): World => createCity(seed, CONTENT, BEASTS.kinds);
 // The long sweep: more seeds and more ticks than the gate has time for.
 const LONG = process.env.IDLIN_LONG === "1";
+/** Longer than any siege section 1 works out (356 seconds): a held cycle's break by input goes anywhere in it. */
+const LONGEST_SIEGE = 2400;
 
 /** Steps the world until its tick is `tick`, applying `inputs` at the tick each is keyed by. */
 function runTo(
@@ -314,7 +315,7 @@ describe("the cycle's ticks", () => {
   });
 
   it("puts each beat on section 1's tick", () => {
-    const cycle = at(0);
+    const cycle = at(0, 6970);
     const want: [number, string][] = [
       [0, "transit"],
       [RAID - 1, "transit"],
@@ -326,7 +327,8 @@ describe("the cycle's ticks", () => {
       [SIGHTING, "sighting"],
       [MARCH, "march"],
       [MARCH + MARCH_TICKS, "siege"],
-      [siegeAt(cycle) + PLACEHOLDER_SIEGE, "break"],
+      [6969, "siege"],
+      [6970, "break"],
       [liftAt(cycle), "transit"],
     ];
     for (const [tick, name] of want) expect([tick, beatOf(cycle, tick).beat]).toEqual([tick, name]);
@@ -340,14 +342,11 @@ describe("the cycle's ticks", () => {
     expect(nextStart(at(0, 6600))).toBe(CYCLE_TICKS);
     expect(nextStart(at(0, 7700))).toBe(8000);
     expect(nextStart(at(0, 8600))).toBe(8900);
-    // The stand-in breaks the shield 520 ticks into the siege, at 11:37, and
-    // the cycle is 13:00 long.
-    expect(breakAt(at(0))).toBe(6970);
-    expect(liftAt(at(0))).toBe(7270);
-    expect(nextStart(at(0))).toBe(CYCLE_TICKS);
-    // A held cycle's stand-in breaks 2,400 ticks in, at 14:45.
-    expect(breakAt({ ...at(0), held: true })).toBe(8850);
-    expect(nextStart({ ...at(0), held: true })).toBe(9150);
+    // While the shield stands nothing knows the break ahead: the siege runs
+    // on until its pool is empty.
+    expect(breakAt(at(0))).toBe(6450 + OPEN_SIEGE);
+    expect(beatOf(at(0), 6450 + 20_000).beat).toBe("siege");
+    expect(nextStart(at(0))).toBe(6450 + OPEN_SIEGE + LIFT_TICKS);
     expect(nextStart(at(500, 7700 + 500))).toBe(8500);
   });
 
@@ -375,13 +374,14 @@ describe("the cycle's ticks", () => {
     expect(readCycle({ ...good, broke: s + 6600 }, s + 6900)).not.toBeNull();
     // Past the next 0:00 a new cycle would have begun.
     expect(readCycle({ ...good, broke: s + 6600 }, s + CYCLE_TICKS)).toBeNull();
-    expect(readCycle(good, s + 6450 + PLACEHOLDER_SIEGE)).toBeNull();
-    expect(readCycle({ ...good, broke: s + 6450 + PLACEHOLDER_SIEGE + 1 }, s + 7000)).toBeNull();
-    // A held cycle runs its stand-in to HELD_SIEGE, and keeps saying so.
+    // A shield may stand any length of siege, and break on any tick of it.
+    expect(readCycle(good, s + 6450 + 20_000)).toEqual(good);
+    expect(readCycle({ ...good, broke: s + 6450 + 3000 }, s + 6450 + 3100)).not.toBeNull();
+    expect(readCycle({ ...good, broke: s + 6449 }, s + 7000)).toBeNull();
+    // A held cycle keeps saying so.
     const held: Cycle = { ...good, held: true };
-    expect(readCycle(held, s + 6450 + PLACEHOLDER_SIEGE)).toEqual(held);
+    expect(readCycle(held, s + 6450 + 20_000)).toEqual(held);
     expect(readCycle({ ...held, broke: s + 8000 }, s + 8100)).toEqual({ ...held, broke: s + 8000 });
-    expect(readCycle(held, s + 6450 + HELD_SIEGE)).toBeNull();
     expect(readCycle({ ...good, held: false }, t)).toBeNull();
     expect(readCycle({ ...good, held: 1 }, t)).toBeNull();
     // The count has to fit the 0:00: the first cycle starts at 0, and each
@@ -994,7 +994,7 @@ describe("the deck and the landing", () => {
   });
 });
 
-describe("the walk home at the default margin", () => {
+describe("the walk home at a margin of 110", () => {
   // On seed 8 (seed 10 before the land's edge, #891), as the citizen turns
   // back with no monster within 5 tiles and
   // the black more than 9 away, stationary monsters fill the eight tiles
@@ -1019,6 +1019,9 @@ describe("the walk home at the default margin", () => {
     const world = createCity(8, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
+    // At a margin of 110 it turns back at tick 4927 with no monster within 5
+    // tiles and the black far off; at 30 a monster stood 2 tiles away.
+    step(world, [{ type: "param", account: me.account, name: "margin", value: "110" }]);
     const rules = world.programs.deckhand?.rules ?? [];
     const back = rules.indexOf("turn back");
     const cut = [rules.indexOf("cut a way home"), rules.indexOf("clear the way home")];
@@ -1100,12 +1103,10 @@ describe("the walk home at the default margin", () => {
     });
     expect(withCut.posts).toBeGreaterThan(0);
     expect(withCut.walls).toBe(AROUND.length);
-    // Both runs reach the same trap.
-    expect(walledIn(DECKHAND.replace(CUT, "").replace(CLEAR, ""))).toEqual({
-      ...withCut,
-      cut: false,
-      onBlack: true,
-    });
+    // Both runs reach the same trap. Without the rules it waits for the
+    // black, which may put it down before it walks home across it.
+    const without = walledIn(DECKHAND.replace(CUT, "").replace(CLEAR, ""));
+    expect({ ...without, downs: 0 }).toEqual({ ...withCut, cut: false, onBlack: true });
   });
 });
 
@@ -1133,6 +1134,8 @@ describe("the walk home through a ring of monsters (#860)", () => {
     const world = createCity(8, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
+    // The margin of the trap above.
+    step(world, [{ type: "param", account: me.account, name: "margin", value: "110" }]);
     const rules = world.programs.deckhand?.rules ?? [];
     const named = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") ?? -1;
     const margin = me.params[named] as number;
@@ -1144,12 +1147,12 @@ describe("the walk home through a ring of monsters (#860)", () => {
     let behind: Point = me;
     const decided: string[] = [];
     const blows: (readonly Point[])[] = [];
-    // Deckhand turns back once `lift_eta` comes under its margin and the walk
+    // Deckhand turns back once `front_eta` comes under its margin and the walk
     // home. The walk home gets shorter as it goes, so one that turns back on
     // that line can step back over it; then it is not going home, and strikes
     // the nearest post as any citizen would until the line comes round again.
     // Only what it does on its way home counts.
-    const homeward = (): boolean => liftEta(world) < 10 * margin + wayHome(world, me);
+    const homeward = (): boolean => frontEta(world) < 10 * margin + wayHome(world, me);
     // From the tick it is ringed until it steps off its tile, or 600 ticks.
     while (held < 0 && (walled < 0 || world.tick < walled + 600) && world.tick < 2 * CYCLE_TICKS) {
       for (const e of step(world)) {
@@ -1260,27 +1263,37 @@ describe("the break and lift-off", () => {
     expect(world.atlas).toBe(deckGround(1));
   });
 
-  it("breaks 520 ticks into the siege with no input, starts the next cycle 7,800 ticks on and plants 1,800 after that", () => {
+  it("breaks on the tick the shield's pool runs out with no input, starts the next cycle at 13:00 or lift-off and plants 1,800 after that", () => {
     const world = city();
     step(world, joins(15));
-    runTo(world, 6969);
+    const siege = siegeAt(cycleOf(world));
+    runTo(world, siege + 100);
     expect(cycleOf(world).broke).toBe(0);
-    // Snapshot and resume on the tick before the break and run across it.
+    // Snapshot and resume mid-siege and run across the break.
     const copy = restore(snapshot(world), null, CONTENT, BEASTS.kinds);
-    const events = runTo(world, 6970);
-    expect(events.filter((e) => e.type === "beat").map((e) => [e.tick, e.beat])).toEqual([
-      [6970, "break"],
-    ]);
-    expect(cycleOf(world).broke).toBe(siegeAt(cycleOf(world)) + 520);
-    runTo(world, 6970 + LIFT_TICKS + 40);
+    let breaks: [number, string][] = [];
+    let before = world.shield?.pool ?? 0;
+    while (cycleOf(world).broke === 0 && world.tick < siege + LONGEST_SIEGE) {
+      before = world.shield?.pool ?? 0;
+      breaks = runTo(world, world.tick + 1)
+        .filter((e) => e.type === "beat")
+        .map((e) => [e.tick, e.beat]);
+    }
+    const broke = cycleOf(world).broke;
+    expect(broke).toBeGreaterThan(siege + 100);
+    expect(breaks).toEqual([[broke, "break"]]);
+    expect(before).toBeGreaterThan(0);
+    expect(world.shield?.pool).toBe(0);
+    runTo(world, broke + LIFT_TICKS + 40);
     runTo(copy, world.tick);
     expect(hashWorld(copy)).toBe(hashWorld(world));
-    runTo(world, CYCLE_TICKS - 1);
+    const next = Math.max(CYCLE_TICKS, broke + LIFT_TICKS);
+    runTo(world, next - 1);
     expect(cycleOf(world).count).toBe(1);
     step(world);
-    expect(cycleOf(world).start).toBe(CYCLE_TICKS);
+    expect(cycleOf(world).start).toBe(next);
     expect(cycleOf(world).count).toBe(2);
-    runTo(world, CYCLE_TICKS + LEGS_PLANT - 1);
+    runTo(world, next + LEGS_PLANT - 1);
     expect(world.atlas).toBe(deckGround(1));
     step(world);
     expect(world.atlas).toBe(groundOf(cycleOf(world), world.tick));
@@ -1299,8 +1312,8 @@ describe("the break and lift-off", () => {
     const saved = snapshot(held);
     const atThirteen = CYCLE_TICKS - LIFT_TICKS - siege;
     const afters = LONG
-      ? Array.from({ length: Math.ceil(HELD_SIEGE / 97) }, (_, i) => i * 97)
-      : [0, atThirteen - 1, atThirteen, atThirteen + 1, HELD_SIEGE - 1];
+      ? Array.from({ length: Math.ceil(LONGEST_SIEGE / 97) }, (_, i) => i * 97)
+      : [0, atThirteen - 1, atThirteen, atThirteen + 1, LONGEST_SIEGE - 1];
     for (const after of afters) {
       const world = restore(saved, null, CONTENT, BEASTS.kinds);
       const breakTick = siege + after;
@@ -1379,14 +1392,16 @@ describe("the break and lift-off", () => {
 });
 
 describe("lift_eta", () => {
-  it("reads 9999 until the sighting, then counts to the siege's start and 300 more", () => {
+  it("reads 9999 until the sighting, then past the siege's start and 300 more, and counts down from the break", () => {
     const world = city();
     runTo(world, SIGHTING - 1);
     expect(liftEta(world)).toBe(NOT_SIGHTED);
     step(world);
-    expect(liftEta(world)).toBe(6450 - SIGHTING + LIFT_TICKS);
+    // From the sighting it runs the siege forward from a full pool.
+    expect(liftEta(world)).toBeGreaterThan(6450 - SIGHTING + LIFT_TICKS);
+    expect(liftEta(world)).toBeLessThan(NOT_SIGHTED);
     runTo(world, 6500);
-    expect(liftEta(world)).toBe(LIFT_TICKS);
+    expect(liftEta(world)).toBeGreaterThan(LIFT_TICKS);
     runTo(world, 6601, new Map([[6599, [{ type: "break" }]]]));
     expect(liftEta(world)).toBe(299);
     runTo(world, 6900);
@@ -1395,13 +1410,16 @@ describe("lift_eta", () => {
 
   it("never reads past the real lift-off", () => {
     const world = city();
-    hold(cycleOf(world));
-    const inputs = new Map([[7000, [{ type: "break" } as Input]]]);
-    for (; world.tick < 7301; ) {
+    const cycle = cycleOf(world);
+    const reads: [number, number][] = [];
+    while (cycle.broke === 0 || world.tick < liftAt(cycle)) {
       const eta = liftEta(world);
-      if (eta !== NOT_SIGHTED) expect(world.tick + eta).toBeLessThanOrEqual(7301);
-      step(world, inputs.get(world.tick) ?? []);
+      if (eta !== NOT_SIGHTED) reads.push([world.tick, eta]);
+      step(world);
     }
+    expect(reads.length).toBeGreaterThan(2000);
+    for (const [tick, eta] of reads)
+      expect(tick + eta, `tick ${tick}`).toBeLessThanOrEqual(liftAt(cycle));
   });
 });
 

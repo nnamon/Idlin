@@ -69,9 +69,9 @@ describe("the transit land's seam", () => {
 describe("the land in transit after a lift-off", () => {
   const plantView = (size: CitySize): View => viewOf(openAim(size, RIG_SOUTH, 0, W, H), W, H);
   const landing = { seed: 1, size: "large", biome: "crags", level: 5 } as const;
-  /** The first cycle's lift-off on the stand-in break, and the next plant, 2,330 ticks on. */
+  /** The first cycle's lift-off on a break at 11:37, and the next plant, 2,330 ticks on. */
   const timing = (size: CitySize) => {
-    const cycle: Cycle = { city: size, start: 0, count: 1, landing, broke: 0 };
+    const cycle: Cycle = { city: size, start: 0, count: 1, landing, broke: 6970 };
     const lift = liftAt(cycle);
     const next = nextStart(cycle);
     return { lift, next, plant: next + LEGS_PLANT };

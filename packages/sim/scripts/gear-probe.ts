@@ -118,8 +118,8 @@ if (runs("dressed")) {
         }
       }
       const ids = new Set(citizensOf(world).map((a) => a.id));
-      const lift = liftAt(world.cycle as NonNullable<World["cycle"]>);
-      while (world.tick < lift)
+      // The lift is known once the shield breaks.
+      while (world.tick < liftAt(world.cycle as NonNullable<World["cycle"]>))
         for (const e of step(world)) {
           if (e.type === "down") {
             if (e.kind === "adventurer") downs++;

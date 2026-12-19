@@ -1,5 +1,5 @@
 // The walking city run with a crowd for three cycles, the break
-// put by input at 11:00, 12:50 and 14:20 of each (slice piece 2): lift-off
+// held to 11:00, 12:50 and 14:20 of each (slice piece 2): lift-off
 // comes 300 ticks after each break, the next cycle's 0:00 at 13:00 or at
 // lift-off, the later, and its legs plant 1,800 ticks after that. Snapshot and
 // resume in each beat give the same hash.
@@ -8,12 +8,13 @@ import {
   ADVENTURER,
   aboard,
   beat,
+  breakAfter,
   type Cycle,
   createCity,
   hashWorld,
-  hold,
   type Input,
   restore,
+  siegeAt,
   snapshot,
   step,
 } from "@idlin/sim";
@@ -33,8 +34,10 @@ const BREAKS = [6600, 7700, 8600];
 describe(`three cycles of the city with the ${CROWD_SIZE}-chatter crowd`, () => {
   it("lifts 300 ticks after each break and plants 1,800 ticks after each next 0:00", () => {
     const world = createCity(150, PROGRAMS);
-    // Held, so the stand-in breaks no cycle before its break by input.
-    hold(world.cycle as Cycle);
+    // Each cycle breaks on its tick in BREAKS and on no other, and lift_eta
+    // reads that break, so the crowd on untouched settings comes in for it.
+    const breakOn = (n: number) =>
+      breakAfter(cycle(), (BREAKS[n - 1] as number) - (siegeAt(cycle()) - cycle().start));
     const chat = new Chat({ crowd: CROWD, start: world.tick });
     const cycle = (): Cycle => world.cycle as Cycle;
     const log = new Map<number, Input[]>();
@@ -49,13 +52,13 @@ describe(`three cycles of the city with the ${CROWD_SIZE}-chatter crowd`, () => 
     const peace: number[] = [];
     const winched: number[] = [];
     const plants = (): number => beats.filter(([, b]) => b === "legs").length;
+    breakOn(1);
     while (plants() < 4 || world.tick < (saved.at(-1)?.tick ?? 0) + AHEAD) {
       const inputs: Input[] = [...chat.take(world.tick)];
       const cycles = cycle().count;
-      if (cycles <= 3 && world.tick === cycle().start + (BREAKS[cycles - 1] as number) - 1)
-        inputs.push({ type: "break" });
       log.set(world.tick, inputs);
       const events = step(world, inputs);
+      if (cycle().count !== cycles && cycle().count <= 3) breakOn(cycle().count);
       for (const e of events) {
         if (e.type === "winch")
           winched.push(world.actors.find((a) => a.id === e.actor)?.params[1] ?? -1);

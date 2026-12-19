@@ -244,6 +244,10 @@ describe("a full deck through a cycle and a landing's packs", () => {
         expect(c.most).toBeLessThanOrEqual(3);
         expect(c.waiting).toBeLessThanOrEqual(11);
       },
+      // From the sighting a deck of 150 fights the whole siege to its break
+      // and walks home through the swarm's retreat: about 10 s here, and up
+      // to 40 s on a slow CI runner.
+      120_000,
     );
   });
 });

@@ -23,7 +23,7 @@
 
 import { linked, stepTile, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { attackAt } from "./brain.ts";
-import { MARCH } from "./cycle.ts";
+import { LEGS_PLANT, MARCH, MARCH_TICKS } from "./cycle.ts";
 import { landingFor } from "./deck.ts";
 import { blackNear } from "./front.ts";
 import { type Grid, gridOf, setPath, tallyOf, tileOf } from "./grid.ts";
@@ -50,6 +50,7 @@ import {
   walkFrom,
 } from "./laying.ts";
 import { ABOARD, NEIGHBOURS, type Point } from "./map.ts";
+import { isSiegePack, SIEGE_POCKET, siegeStruck, swarmMayStand } from "./siege.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -87,6 +88,11 @@ export interface PackState {
   target: number;
   /** Citizens that have struck it, in id order: it goes for them whatever their level. */
   struck: number[];
+  /**
+   * A siege swarm's monsters when it stepped out, its leader among them
+   * (siege.ts): its fodder grows with the siege. Absent on any other pack.
+   */
+  readonly size?: number;
 }
 
 /** A pack waiting in a den. */
@@ -261,7 +267,8 @@ export function pocketsAt(world: World, x: number, y: number): number[] {
 export function blowCountsAt(world: World, at: readonly number[], target: Actor): boolean {
   if (target.pack === 0) return true;
   const pack = packOf(world, target);
-  return !pack || at.includes(pack.pocket);
+  // A siege swarm has no pocket; the bubble's edge is all that stops a blow on it.
+  return !pack || isSiegePack(pack) || at.includes(pack.pocket);
 }
 
 /** Whether a citizen's blow on laid monster `target` counts: it does nothing from outside the pocket. */
@@ -278,6 +285,10 @@ export function blowCounts(world: World, attacker: Actor, target: Actor): boolea
 export function struckBy(world: World, target: Actor, attacker: Actor): void {
   const pack = packOf(world, target);
   if (!pack || attacker.kind !== ADVENTURER) return;
+  if (isSiegePack(pack)) {
+    siegeStruck(world, pack, attacker);
+    return;
+  }
   if (!pack.struck.includes(attacker.id)) {
     pack.struck.push(attacker.id);
     pack.struck.sort((p, q) => p - q);
@@ -290,6 +301,7 @@ export function struckBy(world: World, target: Actor, attacker: Actor): void {
 export function mayStand(world: World, actor: Actor, x: number, y: number): boolean {
   if (actor.pack === 0) return true;
   const pack = packOf(world, actor);
+  if (pack && isSiegePack(pack)) return swarmMayStand(world, x, y);
   return pack !== undefined && inPocket(world, pack.pocket, x, y);
 }
 
@@ -924,6 +936,8 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
     return pockets.includes(pack.pocket);
   };
   for (const pack of plate.packs) {
+    // A siege swarm goes only for one that strikes it (siege.ts).
+    if (isSiegePack(pack)) continue;
     const mine = members.get(pack.id) ?? [];
     if (pack.target !== 0) {
       const c = byId.get(pack.target);
@@ -1329,6 +1343,7 @@ export const plateInts = (plate: Plate): number[] => [
     p.target,
     p.struck.length,
     ...p.struck,
+    ...(p.size === undefined ? [] : [-1, p.size]),
   ]),
   plate.dens.length,
   ...plate.dens.flatMap((d) => [
@@ -1419,7 +1434,11 @@ export function plateFits(plate: Plate, actors: readonly Actor[]): boolean {
     if (!pack || a.level !== pack.level) return false;
     const ranks = MEMBERS[PACK_KINDS[pack.kind] as PackKind];
     if (!ranks.includes(a.kind as Rank)) return false;
-    if (a.id < pack.leader || a.id >= pack.leader + ranks.length) return false;
+    // A siege swarm's monsters are its own, and only theirs; its leader is its first.
+    if (isSiegePack(pack) !== (a.siege === true)) return false;
+    const size = pack.size ?? ranks.length;
+    if (a.id < pack.leader || a.id >= pack.leader + size) return false;
+    if (isSiegePack(pack) && (a.id === pack.leader) !== (a.kind === "pack")) return false;
   }
   return plate.packs.every(
     (p) => !monsters.has(p.target) && !p.struck.some((s) => monsters.has(s)),
@@ -1479,15 +1498,28 @@ export function readPlate(
     const lx = p.x + ox;
     const ly = p.y + oy;
     if (lx < 0 || ly < 0 || lx >= landing.width || ly >= landing.height) return null;
-    if (p.pocket < 1 || p.pocket >= landing.districts.length) return null;
+    // A siege swarm (siege.ts) holds a station of the wall, a swarm sent by
+    // the horde for nobody's share, paid as written; it stepped out after the
+    // siege began and has its size.
+    const siege = p.pocket === SIEGE_POCKET;
+    if (siege) {
+      if (p.kind !== PACK_KINDS.indexOf("swarm") || p.pay !== 1 || p.per !== 1) return null;
+      if (p.owner !== 0 || p.den !== -1) return null;
+      if (!landing.stations.some((s) => s.x === lx && s.y === ly)) return null;
+      if (!isInt32(p.size) || p.size < 2 || p.size > 0xffff) return null;
+      if (tick < plant - LEGS_PLANT + MARCH + MARCH_TICKS) return null;
+    } else {
+      if (p.size !== undefined) return null;
+      if (p.pocket < 1 || p.pocket >= landing.districts.length) return null;
+    }
     if (!payFits(p.pay, p.per) || !id(p.owner) || !id(p.target)) return null;
     // Its monsters' ids follow its leader's, and are handed out already.
-    const members = MEMBERS[PACK_KINDS[p.kind] as PackKind].length;
+    const members = siege ? (p.size as number) : MEMBERS[PACK_KINDS[p.kind] as PackKind].length;
     if (!isInt32(p.leader) || p.leader < 1 || p.leader + members > nextActorId) return null;
     if (!isInt32(p.den) || p.den < -1 || p.den >= landing.dens.length) return null;
-    // No two packs hold one post.
+    // No two packs hold one post; swarms share the wall's stations.
     const post = ly * landing.width + lx;
-    if (held.has(post)) return null;
+    if (!siege && held.has(post)) return null;
     held.add(post);
     if (!Array.isArray(p.struck) || p.struck.length > nextActorId) return null;
     const struck = p.struck as unknown[];
@@ -1507,8 +1539,9 @@ export function readPlate(
       leader: p.leader,
       target: p.target as number,
       struck: [...(struck as number[])],
+      ...(siege ? { size: p.size as number } : {}),
     };
-    if (!postFits(landing, pack)) return null;
+    if (!siege && !postFits(landing, pack)) return null;
     plate.packs.push(pack);
   }
   for (let n = 0; n < dens.length; n++) {

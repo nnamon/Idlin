@@ -946,11 +946,12 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
   /** Monsters there one tick and gone the next, and the plate's count of kills at each tick. */
   let gone = 0;
   const kills: number[] = [];
-  const lift = liftAt(world.cycle as NonNullable<World["cycle"]>);
+  const cycle = world.cycle as NonNullable<World["cycle"]>;
   let resting = { gap: Number.POSITIVE_INFINITY, where: "" };
   let restingAt = 0;
   runTo(world, LEGS_PLANT);
-  while (world.tick < lift - 1) {
+  // The lift is known once the shield breaks.
+  while (cycle.broke === 0 || world.tick < liftAt(cycle) - 1) {
     if (world.tick < SIGHTING && (world.tick - LEGS_PLANT) % 60 === 0) {
       const now = restingGap(world);
       if (now.gap < resting.gap) resting = now;
@@ -961,10 +962,11 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
     const at = new Map(before.map((a) => [a.id, { x: a.x, y: a.y }]));
     const events = step(world);
     const after = new Set(world.actors.map((a) => a.id));
-    // One the black took is not a kill (front.ts, `runFront`).
+    // One the black took is not a kill (front.ts, `runFront`). The black
+    // takes no siege monster: those wait in it and are killed there.
     gone += before.filter((a) => {
       const p = at.get(a.id) as Point;
-      return !after.has(a.id) && !blackAt(world, p.x, p.y);
+      return !after.has(a.id) && (a.siege === true || !blackAt(world, p.x, p.y));
     }).length;
     kills.push(world.plate?.kills ?? -1);
     for (const e of events)

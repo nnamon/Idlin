@@ -715,6 +715,10 @@ describe("pressed citizens", () => {
     putAt(world, out, from.x, from.y);
     putAt(world, back, beside.x, beside.y);
     const far = tileTakenAt(world, (t) => t >= MARCH && t < MARCH + MARCH_TICKS / 4);
+    // At a margin of 120 neither has time for the drop that lies between
+    // them; at 30 both went for it.
+    const margin = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+    out.params[margin] = back.params[margin] = 120;
     for (const [citizen, to] of [
       [out, far],
       [back, home],

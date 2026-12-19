@@ -172,8 +172,10 @@ describe("world", () => {
     // It was e490009f8c1b0376 until citizens' walks kept to their own lanes
     // (#886): those heading the same way spread across the ground. It was
     // 7ca0882614ee5187 until the land's edge of woods, water or rock ran in
-    // from the rim (#891).
-    expect(hashWorld(run(city, 4000))).toBe("e3e6ed1e4f103307");
+    // from the rim (#891). It was e3e6ed1e4f103307 until the shield (#608)
+    // joined the hash from legs-plant, with each citizen's side once it has
+    // come in: hashed without those two, this run still gives e3e6ed1e4f103307.
+    expect(hashWorld(run(city, 4000))).toBe("13ffa5d2aeb8ea8f");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

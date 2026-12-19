@@ -9,8 +9,10 @@
 //   it stands between a citizen and the viewer. It leans in as it rises; the crown is not drawn.
 //   It comes up over HALF_SECOND ticks from the march and goes over BREAK_TICKS from the break.
 //   Its light follows the pool.
-// - The shield shows no blows yet: the sim resolves none on it (piece 31, #949), so the landing
-//   passes no hits. `hitsOf` and the flares are kept for when it does. `hitsOf` gives a body of
+// - The shield shows no blows yet. The sim resolves slams as the pool's loss on each post's arc
+//   (sim/siege.ts), but the shield's state keeps only the tick's whole loss, not which arcs or
+//   which swarms it came from, so the landing passes no hits. `hitsOf` and the flares are kept
+//   for when it does. `hitsOf` gives a body of
 //   the horde within REACH of the foot during the siege a slam once every SLAM ticks, at a phase
 //   from its id; on that tick the body takes its contact pose, and the wall and rim flare round
 //   the place for FLARE ticks.

@@ -22,6 +22,7 @@ import { dropChance, dropsFor } from "./laying.ts";
 import { packOf } from "./packs.ts";
 import { isBoarder } from "./raid.ts";
 import { nextInt, type Rng } from "./rng.ts";
+import { siegePays } from "./siege.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -338,12 +339,14 @@ export function dropLoot(
     return;
   }
   const owner = ownerOf(world, sharers);
+  // Past its share's weight the siege drops nothing for a citizen.
+  if (monster.siege && !siegePays(world, byId.get(owner) as Actor)) return;
   const pack = packOf(world, monster);
   const under = salvageOnly(pack !== undefined, level, armsOf(byId.get(owner) as Actor));
   const pay = pack?.pay ?? 1;
   const per = pack?.per ?? 1;
   const n = dropsFor(dropChance(rank, pay, per), nextInt(world.loot, FULL));
-  const bonus = dropBonus({ brute: rank === "brute" });
+  const bonus = dropBonus({ brute: rank === "brute", horde: monster.siege === true });
   for (let i = 0; i < n; i++) {
     const kind = under ? "salvage" : rollKind(world.loot, bonus);
     put(world, events, monster, owner, monster.id, kind, rollDropItem(world.loot, kind, level));

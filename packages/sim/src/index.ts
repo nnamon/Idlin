@@ -31,10 +31,10 @@ export {
   type Beat,
   type BeatSpan,
   beatOf,
+  breakAfter,
   breakAt,
   CYCLE_TICKS,
   type Cycle,
-  HELD_SIEGE,
   hold,
   LEGS_PLANT,
   LIFT_TICKS,
@@ -43,7 +43,7 @@ export {
   MARCH,
   MARCH_TICKS,
   nextStart,
-  PLACEHOLDER_SIEGE,
+  OPEN_SIEGE,
   RAID,
   RAID_OVER,
   RAMP_DOWN,
@@ -275,6 +275,17 @@ export {
 } from "./raid.ts";
 export { type Retreating, retreatStep } from "./retreat.ts";
 export { chance, createRng, nextInt, nextU32, type Rng } from "./rng.ts";
+export {
+  DARK_TIMES,
+  fullShield,
+  inBubble,
+  MILLI,
+  postCondition,
+  postsOf as shieldPostsOn,
+  type Shield,
+  shieldPoints,
+  shieldPosts,
+} from "./siege.ts";
 export {
   gainXp,
   killXp,

@@ -74,7 +74,8 @@ for (let seed = first; seed <= last; seed++) {
       role: "viewer" as const,
     })),
   );
-  const lift = liftAt(world.cycle as Cycle);
+  // The lift is known once the shield breaks, so it is read again each tick.
+  let lift = liftAt(world.cycle as Cycle);
   const tracks = [idle, any].map((count) => ({
     count,
     open: new Map<number, Chase>(),
@@ -107,7 +108,7 @@ for (let seed = first; seed <= last; seed++) {
   // Drops that fell, by id, and those taken from the ground by a pick-up.
   const fallen = new Set<number>();
   const taken = new Set<number>();
-  while (world.tick <= lift) {
+  for (; world.tick <= lift; lift = liftAt(world.cycle as Cycle)) {
     if (world.tick === lift) {
       const lying = new Set(world.drops.map((d) => d.id));
       fell += fallen.size;

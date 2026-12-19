@@ -828,8 +828,10 @@ export function packTargets(
     r.stallTicks += ticks;
     r.longestStall = Math.max(r.longestStall, ticks);
   };
-  const end = toLift ? liftAt(cycle) : cycle.start + MARCH;
-  while (world.tick < end) {
+  // To the lift, which is known once the shield breaks, or to the march.
+  while (
+    toLift ? cycle.broke === 0 || world.tick < liftAt(cycle) : world.tick < cycle.start + MARCH
+  ) {
     const counting = world.tick < cycle.start + MARCH;
     const before = new Map<number, Actor>();
     const spots = new Map<number, Point[]>();
