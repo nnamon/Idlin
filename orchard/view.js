@@ -680,6 +680,14 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
     point[0] = -point[0];
   });
 }
+const denPositions = [
+  [-2, 58],
+  [62, 48],
+  [-69, 38],
+  [51, 104],
+  [-16, 111],
+  [-83, 95],
+];
 function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
   if (index === 1) {
     if (winter) snowMill(pack, clock);
@@ -736,7 +744,11 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
     const size =
       (0.7 + level * 0.00034) *
-      (rank ? 1.04 : index === 2 && !lynx && slot >= 2 ? 0.68 : 0.86) *
+      (rank
+        ? 1.04
+        : index === 2 && (!lynx || pack.flankers?.length > 2) && slot >= 2
+          ? 0.68
+          : 0.86) *
       growth;
     const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
     if (targets)
@@ -942,13 +954,16 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       pack.nova || pack.thorns ? 0 : smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
     const victim = town.crew[hart.aim];
     const bird = index === 2 && !lynx;
-    const start = left + (bird ? (i ? 190 : 106) : lynx ? (i ? 132 : 30) : i ? 196 : 112);
-    const level = base + (bird ? (i ? -45 : 56) : lynx ? (i ? 37 : 61) : i ? 4 : 38);
+    const den = lynx && pack.flankers.length > 2 ? denPositions[i] : null;
+    const start =
+      left + (den?.[0] ?? (bird ? (i ? 190 : 106) : lynx ? (i ? 132 : 30) : i ? 196 : 112));
+    const level = base + (den?.[1] ?? (bird ? (i ? -45 : 56) : lynx ? (i ? 37 : 61) : i ? 4 : 38));
     const aim = step && victim?.fighting ? shorePoint(victim, victim.progress) : null;
     const run = aim ? step * (start - facing * aim[0] - 36) : 0;
     const x = start - run;
     const flight = bird ? 104 * step * (1 - step) : 0;
-    const y = level + (aim ? step * (aim[1] + (i ? 6 : -6) - level) : 0) - flight;
+    const offset = lynx ? (i % 2 ? 6 : -6) * (1 + Math.floor(i / 2)) : i ? 6 : -6;
+    const y = level + (aim ? step * (aim[1] + offset - level) : 0) - flight;
     if (age >= 12) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;

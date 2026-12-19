@@ -489,6 +489,41 @@ for (const rules of [require("./rules.ts"), bundle]) {
     );
     const hunt = r.valley(crowd, true);
     hunt.voyage = true;
+    assert.deepEqual(
+      [17, 18, 22, 23, 30, 31].map((n) => rules.frost.lynxes(n).length),
+      [2, 4, 4, 6, 6, 4],
+    );
+    while (hunt.journeys < 1 || hunt.phase !== "landing") {
+      assert(hunt.tick < 6000);
+      r.stepVoyage(hunt);
+    }
+    const den = hunt.packs[2];
+    assert.equal(den.flankers.length, 6);
+    const legacyDen = r.unpackWorld(r.packWorld(hunt), crowd);
+    legacyDen.packs[2].flankers.length = 2;
+    assert.equal(r.unpackWorld(r.packWorld(legacyDen), crowd).packs[2].flankers.length, 2);
+    const approach = hunt.tick;
+    while (!den.flankers[0].cast) {
+      assert(hunt.tick < approach + 400);
+      r.stepVoyage(hunt);
+    }
+    const checkpoint = r.packWorld(hunt);
+    const restart = r.unpackWorld(checkpoint, crowd);
+    for (const corrupt of [(p) => p.flankers.pop(), (p) => (p.flankers[5].max = 6)]) {
+      const bad = JSON.parse(checkpoint);
+      corrupt(bad.town.packs[2]);
+      assert.throws(() => r.unpackWorld(JSON.stringify(bad), crowd));
+    }
+    const first = den.flankers[0].cast;
+    advance(hunt, first + 35);
+    assert.equal(den.flankers[5].cast, first + 35);
+    advance(restart, first + 35);
+    assert.equal(r.packWorld(restart), r.packWorld(hunt));
+    const fallen = restart.packs[2];
+    for (const [i, cat] of fallen.flankers.entries()) cat.fall = first + 5 * i;
+    assert(rules.frost.shattered(fallen));
+    fallen.flankers[5].fall += 6;
+    assert(!rules.frost.shattered(fallen));
     advance(hunt, 6900);
     for (const m of hunt.crew) r.programs.edit(m, "rule style briar if drones==1");
     while (hunt.journeys < 2 || hunt.phase !== "landing") {

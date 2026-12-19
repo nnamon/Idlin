@@ -340,9 +340,12 @@ citizens, the den hunters take the sled track as soon as the first scout
 opens the ice shelf. Without an early crossing they leave when the lift
 starts. Parties of up to 22 send one hunter every two ticks. Larger
 parties leave four ticks apart to give returning hunters room.
-Two lynxes pounce seven ticks apart in the west den. Cold resistance reduces
+
+A pair of lynxes guards the west den. Parties of 18 or more face two pairs,
+with a third pair for groups of 23 to 30.
+Their first pounces come seven ticks apart. Cold resistance reduces
 stagger. Briar delays a pounce. With six or more hunters the cats have 24
-health each. Drop them within a second of each other for an extra rare roll on the elder.
+health each. Drop each pair within a second of each other for an extra rare roll on the elder.
 
 Two harts on the ridge each cast Frost Nova once. Watch for a shrinking blue ring. The
 burst staggers sword users. Cold resistance shortens the stagger, ranged

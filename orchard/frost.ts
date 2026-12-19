@@ -34,7 +34,10 @@ export function herd(hunters: number): Spirit[] {
 }
 
 export function lynxes(hunters: number): Spirit[] {
-  return huntingPair(hunters >= 6);
+  if (hunters < 18) return huntingPair(hunters >= 6);
+  // Oversized parties reach the den in separate files.
+  const count = hunters > 22 && hunters <= 30 ? 6 : 4;
+  return Array.from({ length: count }, () => ({ health: 24, max: 24, aim: -1, windup: 0 }));
 }
 
 function huntingPair(large: boolean): Spirit[] {
@@ -225,8 +228,13 @@ export function shattered(pack: Pack) {
     if (pack.engine || pack.nova || pack.thorns)
       return pack.flankers.every((drone) => !drone.health && drone.cast === undefined);
     if (pack.leech) return pack.flankers.every((cat) => !cat.health && cat.fed === undefined);
-    const [a, b] = pack.flankers;
-    return a?.fall !== undefined && b?.fall !== undefined && Math.abs(a.fall - b.fall) <= 10;
+    const cats = pack.flankers;
+    return cats.every((cat, i) => {
+      const mate = cats[i ^ 1];
+      return (
+        cat.fall !== undefined && mate?.fall !== undefined && Math.abs(cat.fall - mate.fall) <= 10
+      );
+    });
   }
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
@@ -273,6 +281,8 @@ export function validate(
     const moths = site === "keeper" && pack.guard === "keeper";
     const brood = site === "drake" && pack.guard === "drake";
     const herd = pack.flankers !== undefined;
+    const den =
+      site === "den" && herd && Array.isArray(pair) && (pair.length === 4 || pair.length === 6);
     const squad =
       site === "reaper" &&
       pack.engine === "reaper" &&
@@ -296,7 +306,7 @@ export function validate(
           pack.guard
         : !brood && !moths && pack.guard !== "veil") ||
       !Array.isArray(pair) ||
-      (!squad && !flight && pair.length !== 2)
+      (!squad && !flight && !den && pair.length !== 2)
     )
       throw Error("Invalid frost pack");
     for (const s of pair) {
@@ -304,7 +314,7 @@ export function validate(
         !s ||
         (flight
           ? s.max !== (pair.length === 4 ? 18 : 24)
-          : squad
+          : squad || den
             ? s.max !== 24
             : herd
               ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
