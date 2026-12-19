@@ -104,6 +104,8 @@ import { ringMeets } from "../three/cover.ts";
 import {
   type Blow3,
   type Citizen3,
+  type Drop3,
+  type Dust3,
   type Frame3,
   type Horde3,
   KILL_TICKS,
@@ -174,7 +176,16 @@ import {
   ellipse,
   paintOps,
 } from "./draw.ts";
-import { MARKED, type Marked, markerDrawing } from "./drops.ts";
+import {
+  MARKED,
+  type Marked,
+  markerDrawing,
+  nameDrawing,
+  plantedAt,
+  plateOf,
+  type Taken,
+  takenSince,
+} from "./drops.ts";
 import { Footholds } from "./footholds.ts";
 import { BAKE_MS, Frames, type Frames as FramesT, type Sprite } from "./frames.ts";
 import {
@@ -940,6 +951,10 @@ export class LiveLanding {
   /** The monster under the column's plates where it stands, in px², and whether no place was clear. */
   private columnCover = { cover: 0, fallback: false };
   private took = new Map<number, number>();
+  /** Marked drops taken in the last DUST_TICKS ticks, for the dust at their foot in 3D (#1001). */
+  private taken: Taken[] = [];
+  /** The view and citizen height the 3D frame was last drawn with, which the unique's name is lettered by. */
+  private view3: { readonly view: View; readonly px: number } | null = null;
   private prevDrawn = new Map<number, [number, number]>();
   /** Each swarm leader's share of the way out to its heap's edge, and when it was last eased. */
   private readonly edges = new Map<number, { w: number; t: number }>();
@@ -1114,6 +1129,12 @@ export class LiveLanding {
     this.tickBlows = message.blows;
     for (const b of message.blows) this.strikes.set(b.by, b.target);
     this.took = new Map(message.takes.map((t) => [t.actor, t.drop]));
+    this.taken = takenSince(
+      prev?.drops ?? [],
+      message.takes.map((t) => t.drop),
+      tick,
+      this.taken,
+    );
     this.calls = callsAfter(this.calls, this.callQueue, message.calls ?? [], tick, (id) => {
       const p = this.plates.get(id);
       return (
@@ -4734,6 +4755,7 @@ export class LiveLanding {
       const under = drawn.filter((d) => d.citizen).map((d) => this.figureBox(d.sx, d.sy));
       this.drawDenLabels(v, held, under, three);
     }
+    if (this.lettering) this.drawUniqueNames(world, three);
     if (this.lettering) this.drawNames(world, f, v, drawn, corners);
     p.end();
   }
@@ -5011,7 +5033,9 @@ export class LiveLanding {
     }
     const px = this.px3(tick);
     this.blowsShown = blowBoxes(view, px, blows, kills);
+    this.view3 = { view, px };
     return {
+      ...this.drops3(world, px, lift),
       stand: this.stand3Of(stand),
       tick: world.tick,
       f,
@@ -5029,6 +5053,62 @@ export class LiveLanding {
       ramp: !!cycle && rampDown(cycle, world.tick),
       settle,
     };
+  }
+
+  /**
+   * The drops' markers for the 3D frame, and the dust where one was planted or taken (#1001), at
+   * the tile point the 2D frame plants them on: on the deck where its raider fell in transit,
+   * riding `lift` with the hull.
+   */
+  private drops3(world: World, px: number, lift: number): { drops: Drop3[]; dust: Dust3[] } {
+    const left = leftOf(world);
+    const top = topOf(world);
+    const at = (wx: number, wy: number): [number, number, number] => {
+      const x = wx - left + 0.5;
+      const y = wy - top + 0.5;
+      return this.transit ? [...this.drawnAt(x, y), this.zAt(x, y) + lift] : [x, y, 0];
+    };
+    const drops: Drop3[] = [];
+    const dust: Dust3[] = [];
+    for (const p of plantedAt(world.drops, world.tick)) {
+      const [x, y, z] = at(p.drop.x, p.drop.y);
+      const d = p.drop as World["drops"][number];
+      const name = p.kind === "unique" && d.item ? itemName(d.item) : "";
+      drops.push({
+        id: d.id,
+        x,
+        y,
+        z,
+        kind: p.kind,
+        lean: p.lean,
+        plate: p.kind === "unique" ? plateOf(name, px) : [0, 0],
+      });
+      if (p.dust !== null) dust.push({ x, y, z, age: p.dust });
+    }
+    for (const t of this.taken) {
+      const [x, y, z] = at(t.x, t.y);
+      dust.push({ x, y, z, age: world.tick - t.at });
+    }
+    return { drops, dust };
+  }
+
+  /**
+   * The unique's name, lettered over the plate the 3D frame drew it on: centred on the plate's
+   * middle where the 3D camera put it.
+   */
+  private drawUniqueNames(world: World, three: Renderer3): void {
+    const plates = three.plates?.();
+    if (!plates?.size || !this.view3) return;
+    const { view: v, px } = this.view3;
+    for (const d of world.drops) {
+      if (d.kind !== "unique" || d.bundle || !d.item) continue;
+      const at = plates.get(d.id);
+      if (!at) continue;
+      const [sx, sy] = toScreen(v, at[0], at[1], at[2]);
+      if (sx < -200 || sx > W + 200 || sy < -40 || sy > H + 40) continue;
+      const s = this.frames.drawing(nameDrawing(itemName(d.item), px));
+      this.painter.sprite(s.r, Math.round(sx) - s.ax, Math.round(sy) - s.ay);
+    }
   }
 
   /** The called citizens' rings, over the ground at their feet. */
