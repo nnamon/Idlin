@@ -59,6 +59,39 @@ function checkCadence() {
     assert.equal(r.stepMillis(trip), 100);
   }
   const deck = require("./deck.ts");
+  const quay = r.valley(names, true);
+  quay.voyage = true;
+  while (quay.tick < 6087) r.stepVoyage(quay);
+  assert.equal(r.stepMillis(quay), 100);
+  r.stepVoyage(quay);
+  assert.equal(quay.open, 94);
+  assert.equal(r.stepMillis(quay), 32);
+  for (const change of [
+    { open: 360 },
+    { drive: 0 },
+    { ferry: {} },
+    { expedition: {} },
+    { earlyIce: 1 },
+    { boar: { group: [{ work: { engaged: true } }] } },
+  ])
+    assert.equal(r.stepMillis({ ...quay, ...change }), 100);
+  assert.equal(r.stepMillis({ ...quay, open: 359 }), 32);
+  const scout = quay.crew.find((m) => m.role >= 5);
+  for (const key of ["load", "returnRoad", "work", "rescue", "progress", "fighting", "winding"]) {
+    const crew = quay.crew.map((m) => (m === scout ? { ...m, [key]: 1 } : m));
+    assert.equal(r.stepMillis({ ...quay, crew }), 100, key);
+  }
+  const restored = localClock(names, r.packWorld(quay), null, undefined, true);
+  const before = restored.playedMillis();
+  for (let i = 0; i < 94; i++) {
+    assert.equal(r.floodRisk(quay).crew.length, 0);
+    assert.equal(r.stepMillis(quay), 32);
+    restored.step();
+    r.stepVoyage(quay);
+  }
+  assert.equal(quay.phase, "boarding");
+  assert.equal(restored.playedMillis() - before, 94 * 32);
+  assert.equal(restored.snapshot() === r.packWorld(quay), true);
   const lift = { phase: "landing", journeys: 2, raises: 3, open: 470, duration: 470 };
   for (const winchDrum of ["stored", "installed"]) {
     const steps = winchDrum === "installed" ? 20 : 30;

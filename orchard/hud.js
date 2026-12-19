@@ -91,6 +91,10 @@ function roadCounters(world, risk) {
       clockSlip(regionNames[regionIndex(world)], "Ashore");
       break;
     default:
+      if (orchardRules.deck.safeAtQuay(world)) {
+        clockSlip(regionNames[regionIndex(world)], "Scouts home");
+        break;
+      }
       clockSlip(
         regionNames[regionIndex(world)],
         world.open ? "Flood" : "Lift",

@@ -1969,7 +1969,7 @@ function waitingOnQuay(town, member) {
     !member.returnRoad
   );
 }
-const dispatchCutoff = 360;
+const { dispatchCutoff } = orchardRules.deck;
 function openDen(town) {
   // The western sled track stays on dry ground. If nobody opens the
   // shelf early, the lift operator starts both files.

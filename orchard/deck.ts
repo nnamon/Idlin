@@ -13,8 +13,18 @@ type Clock = {
   journeys?: number;
   raises?: number;
   duration?: number;
+  drive?: number;
   phase?: string;
-  crew?: readonly { role: number; progress: number; fighting?: boolean; winding?: boolean }[];
+  crew?: readonly {
+    role: number;
+    progress: number;
+    fighting?: boolean;
+    winding?: boolean;
+    returnRoad?: unknown;
+    rescue?: unknown;
+    load?: number;
+    work?: unknown;
+  }[];
   expedition?: unknown;
   ferry?: unknown;
   open?: number;
@@ -45,6 +55,31 @@ function crossingSteps(world: Clock) {
   return Math.max(0, steps - (world.duration - world.open));
 }
 
+export const dispatchCutoff = 360;
+
+// After dispatch closes, scouts who have unloaded cannot go out again.
+// Keep the flood clock while anyone can still fight or lose cargo.
+export function safeAtQuay(world: Clock) {
+  return !!(
+    world.phase === "landing" &&
+    !world.expedition &&
+    !world.ferry &&
+    !world.earlyIce &&
+    world.drive &&
+    world.open &&
+    world.open < dispatchCutoff &&
+    world.crew &&
+    world.crew.length >= 6 &&
+    world.crew.some((m) => m.role >= 5) &&
+    !world.crew.some(
+      (m) =>
+        m.role >= 5 &&
+        (m.progress || m.fighting || m.winding || m.returnRoad || m.rescue || m.load || m.work),
+    ) &&
+    !world.boar?.group.some((m) => m.work?.engaged)
+  );
+}
+
 export function floodMillis(world: Clock) {
   return (world.open ?? 0) * 100 - crossingSteps(world) * (100 - crossingMillis);
 }
@@ -60,6 +95,7 @@ export function stepMillis(world: Clock) {
   }
   if (world.phase === "unloading") return 24;
   if (crossingSteps(world)) return crossingMillis;
+  if (safeAtQuay(world)) return 32;
   // The first file is still approaching the ice while the lift crew works.
   if (
     world.phase === "landing" &&
