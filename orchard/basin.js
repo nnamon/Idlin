@@ -1538,6 +1538,167 @@ function breachPillar(x, y, kind, age) {
   pen.restore();
 }
 
+let breachLandscape;
+function paintBreachLandscape() {
+  const layer = document.createElement("canvas");
+  layer.width = 3840;
+  layer.height = 2160;
+  const p = layer.getContext("2d");
+  p.scale(2, 2);
+  let seed = 71267;
+  function roll(n = 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed / 4294967296) * n;
+  }
+  const pick = (tones) => tones[Math.floor(roll(tones.length))];
+  function dab(x, y, w, h, tone, lean = 0) {
+    p.fillStyle = tone;
+    p.beginPath();
+    p.moveTo(x - w, y - lean);
+    p.lineTo(x - w * 0.52, y - h - lean * 0.52);
+    p.lineTo(x + w * 0.77, y - h * 0.59 + lean * 0.77);
+    p.lineTo(x + w, y + lean);
+    p.lineTo(x + w * 0.08, y + h);
+    p.lineTo(x - w * 0.7, y + h * 0.43 - lean * 0.7);
+    p.fill();
+  }
+  function haze(x, y, w, h, tone) {
+    p.save();
+    p.translate(x, y);
+    p.scale(w, h);
+    const g = p.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, tone);
+    g.addColorStop(1, tone.slice(0, 7) + "00");
+    p.fillStyle = g;
+    p.fillRect(-1, -1, 2, 2);
+    p.restore();
+  }
+  function shard(x, y, w, h, palette) {
+    const tilt = roll(w) - w * 0.7;
+    haze(x + 3, y, w * 2, w * 0.6, "#0f0c19c0");
+    for (let i = 0; i < h; i += 1.2) {
+      const r = i / h;
+      const edge = x + tilt * r;
+      const span = w * (1 - r * 0.83 + roll(0.15));
+      dab(edge, y - i, span, 2, pick(palette.slice(0, 2)), roll(2));
+      dab(edge - span * 0.6, y - i, span * 0.42, 1.4, pick(palette.slice(1, 4)), roll(2) - 2);
+      if (roll() < 0.4) dab(edge - span * 0.92, y - i, 1.4, 1, palette[4]);
+    }
+    dab(x + tilt, y - h, w * 0.24, 1.2, palette[4], -1);
+  }
+  function bough(x, y, height, lean, depth) {
+    for (let i = 0; i < height; i++) {
+      x += lean + roll(0.65) - 0.32;
+      y--;
+      const w = height * 0.055 * (1 - i / height) + 0.6;
+      dab(x, y, w, 1.6, "#141821");
+      if (roll() < 0.65) dab(x - w * 0.85, y, 0.76, 1, pick(["#6e7461", "#444752", "#39414a"]));
+      if (depth && i === Math.floor(height * 0.54))
+        bough(x, y, Math.floor(height * 0.53), lean + (roll() < 0.5 ? -0.62 : 0.62), depth - 1);
+    }
+  }
+  function turret(x, y, w, rows) {
+    haze(x, y, w * 2, w * 0.53, "#190f27fa");
+    const colours = ["#322934", "#443842", "#534451", "#685555", "#87716a"];
+    for (let j = 0; j < rows; j++) {
+      const rise = y - j * 5;
+      const span = w * (j < 3 ? 1.1 : 1);
+      for (let i = 0; i < 10; i++) {
+        const a = ((i + 0.5 + (j % 2) * 0.27) * Math.PI) / 10;
+        if (j > rows - 4 && i % 2) continue;
+        const u = x + Math.cos(a) * span,
+          v = rise + Math.sin(a) * span * 0.29;
+        const width = 2 + Math.sin(a) * span * 0.17;
+        dab(u, v, width, 3.6, "#1b1826");
+        dab(
+          u - 0.3,
+          v - 1,
+          width * 0.97,
+          2.7,
+          colours[Math.min(4, Math.floor(i * 0.3 + roll(1.8)))],
+          roll(0.9) - 0.42,
+        );
+        if (roll() < 0.6) dab(u, v - 3, width * 0.76, 0.6, "#98827198");
+      }
+    }
+    for (const dx of [-0.54, 0, 0.54]) {
+      const a = x + dx * w,
+        b = y - rows * 3.3;
+      haze(a, b, 11, 16, "#ff4d1bcd");
+      dab(a, b, 1.6, 6, "#ffb965");
+      dab(a, b + 1, 0.8, 4, "#fff1a0");
+    }
+  }
+  const basalt = ["#171521", "#27222a", "#432e32", "#67433b", "#d48757"];
+  const slate = ["#131921", "#232333", "#313044", "#554657", "#918173"];
+  for (const [zone, [x, y]] of breachCourts.entries()) {
+    const r = [258, 280, 385][zone],
+      ry = r * 0.56;
+    const ash = zone === 2;
+    const tones = ash
+      ? ["#291e25", "#453036", "#523535", "#68423b"]
+      : zone
+        ? ["#2b2331", "#453243", "#504051", "#5d4c54"]
+        : ["#182636", "#203641", "#304450", "#4e5960"];
+    haze(x, y, r * 1.6, ry * 1.7, tones[0]);
+    haze(x, y, r * 1.25, ry * 1.4, tones[1]);
+    for (let k = 0; k < 4800; k++) {
+      const angle = roll(6.283),
+        d = Math.sqrt(roll()) * (1 + roll(0.18));
+      p.globalAlpha = (1 - Math.max(0, d - 0.72) * 2.1) * 0.68;
+      dab(
+        x + Math.cos(angle) * r * d,
+        y + Math.sin(angle) * ry * d,
+        3 + roll(18),
+        1 + roll(4),
+        pick(tones),
+        roll(5) - 2,
+      );
+    }
+    p.globalAlpha = 1;
+    if (ash)
+      for (let i = 0; i < 17; i++) {
+        let a = roll(6.283);
+        for (let d = 0.4 + roll(0.4); d < 1.14; d += 0.009) {
+          a += roll(0.026) - 0.013;
+          const u = x + Math.cos(a) * d * r,
+            v = y + Math.sin(a) * d * ry;
+          haze(u, v, 18, 10, "#fb38122d");
+          dab(u, v, 4, 1.5, "#fc5719", Math.sin(a) * 1.6);
+          if (roll() < 0.54) dab(u, v, 2, 0.7, "#ffcb68");
+        }
+      }
+    for (let i = 0; i < 160; i++) {
+      const a = roll(6.283),
+        d = 0.84 + roll(0.3);
+      const u = x + Math.cos(a) * d * r,
+        v = y + Math.sin(a) * d * ry;
+      if (v > y && Math.abs(u - x) < r * 0.6) continue;
+      const h = 7 + roll(v < y ? 56 : 17);
+      if (!zone && v < y) bough(u, v, Math.floor(h * 1.8), roll(0.48) - 0.24, 3);
+      else shard(u, v, h * 0.22, h, ash ? basalt : slate);
+    }
+    if (zone === 1) {
+      for (let i = -22; i <= 22; i++) {
+        const u = x + i * 10,
+          v = y - 156 + Math.abs(i) * 2.7;
+        for (let j = 0; j < 5 + Math.floor(roll(4)); j++) {
+          dab(u + (j % 2) * 4, v - j * 5, 6, 3, pick(slate));
+        }
+      }
+      for (const dx of [-208, -123, 118, 206])
+        turret(x + dx, y - 132 + Math.abs(dx) * 0.22, 27, 14 + Math.floor(roll(8)));
+    }
+    if (ash)
+      for (const dx of [-303, 288]) {
+        const u = x + dx;
+        haze(u, y - 125, 92, 174, "#da351568");
+        for (let i = 0; i < 8; i++)
+          shard(u + roll(65) - 32, y - 80 + roll(38), 9 + roll(22), 56 + roll(127), basalt);
+      }
+  }
+  return layer;
+}
 function drawBreach(world, fraction) {
   const b = world.breach;
   const t = b.tick + fraction;
@@ -1547,6 +1708,8 @@ function drawBreach(world, fraction) {
   pen.scale(3, 3);
   pen.fillStyle = "#19132e76";
   pen.fillRect(0, 0, 1920, 1080);
+  breachLandscape ??= paintBreachLandscape();
+  pen.drawImage(breachLandscape, 0, 0, 1920, 1080);
   visible = [];
   const positions = [];
   for (const [zone, enemy] of b.bands.entries()) {
@@ -1589,9 +1752,11 @@ function drawBreach(world, fraction) {
     const targets = [];
     drawGuard(pen, body, x, y, t, aimed, targets, boss ? 3.48 + enemy.phase * 0.19 : 1.55);
     for (const [j, m] of enemy.flankers.entries()) {
-      const angle = (2 * Math.PI * j) / enemy.flankers.length + 0.25;
+      const angle = boss
+        ? ((j + 0.5) * Math.PI) / enemy.flankers.length
+        : (2 * Math.PI * j) / enemy.flankers.length + 0.25;
       const a = x + Math.cos(angle) * radius * 0.53,
-        c = y + Math.sin(angle) * radius * 0.32;
+        c = y + Math.sin(angle) * radius * (boss ? 0.24 : 0.32);
       targets[2 + j] = [a, c - 16];
       if (!m.health && t - m.fall > 13) continue;
       const add = {
@@ -1614,13 +1779,19 @@ function drawBreach(world, fraction) {
       pen.fillStyle = zone ? "#d57ce9" : "#ec995e";
       pen.fillRect(x - 59, y - 206, (118 * enemy.hp) / enemy.max, 5);
     }
+    // Keep the dragon's back clear. Spread even a partial last row across the apron.
+    const rows = Math.ceil(team.length / 15);
     for (const [rank, { h, i }] of team.entries()) {
       const m = world.crew[i];
-      const angle = (((rank % 18) + 0.5) * Math.PI * 2) / Math.min(18, team.length);
-      const r = radius * (0.71 + 0.14 * Math.floor(rank / 18));
+      const row = rank % rows;
+      const seats = Math.ceil((team.length - row) / rows);
+      const angle = boss
+        ? ((Math.floor(rank / rows) + (row % 2 ? 0.68 : 0.4)) * Math.PI) / seats
+        : (((rank % 18) + 0.5) * Math.PI * 2) / Math.min(18, team.length);
+      const r = boss ? 236 + row * 35 : radius * (0.71 + 0.14 * Math.floor(rank / 18));
       const progress = smoothUnit(t / (30 + (i % 12)));
       const px = x + Math.cos(angle) * r,
-        py = y + Math.sin(angle) * r * 0.55 + 10;
+        py = y + Math.sin(angle) * r * 0.55 + (boss ? 24 + row * 12 : 10);
       const a = 956 + (px - 956) * progress,
         c = 523 + (py - 523) * progress;
       positions[i] = [a, c];
@@ -1669,7 +1840,14 @@ function drawBreach(world, fraction) {
       const age = t - e.at;
       const [a, c] = positions[e.index];
       if (e.serial) {
-        breachPillar(a + ((e.serial % 3) - 1) * 14, c, e.rarity, age);
+        const angle = e.serial * 2.39996;
+        const reach = (boss ? 125 : 70) * (0.38 + (0.62 * ((e.serial * 17) % 31)) / 31);
+        breachPillar(
+          x + Math.cos(angle) * reach,
+          y + Math.sin(angle) * reach * 0.57,
+          e.rarity,
+          age,
+        );
         continue;
       }
       const [u, v] = e.slot < 0 ? [x, y - rise] : targets[2 + e.slot];
