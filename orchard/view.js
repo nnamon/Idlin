@@ -4519,13 +4519,16 @@ function restingDrake(pose, right) {
 // Build a broken edge from overlapping dabs. The centre of the outer
 // brush band marks the last dangerous step. Leave the Basin eye bare.
 const groundPaint = new Map();
-function groundBrush(cold, eye) {
-  const key = Number(cold) + 2 * Number(eye);
+function groundBrush(cold, eye, lane = 0) {
+  const key = lane || Number(cold) + 2 * Number(eye);
   if (groundPaint.has(key)) return groundPaint.get(key);
   const tile = document.createElement("canvas");
-  tile.width = tile.height = 256;
+  // Work in ground units. Only the final blit foreshortens the paint.
+  const [rx, ry] = lane ? reaperAxes(lane) : [100, 50];
+  tile.width = Math.ceil(rx * 2.56);
+  tile.height = Math.ceil(ry * 5.12);
   const ctx = tile.getContext("2d");
-  ctx.translate(128, 128);
+  ctx.translate(tile.width / 2, tile.height / 2);
   const shade = cold ? "#233342" : "#592c24";
   const light = cold ? "#f0f5dc" : "#f5b36c";
   const stipple = (x, y, w, h, ink, opacity) => {
@@ -4540,18 +4543,22 @@ function groundBrush(cold, eye) {
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
-  for (let k = 0; k < 320; k++) {
+  const edge = lane ? 335 : 156;
+  const body = lane ? Math.ceil((rx * ry) / 32) : 164;
+  for (let k = 0; k < edge + body; k++) {
     const a = k * 2.39996;
-    const r = k < 156 ? 98 + 7 * Math.sin(k * 32) : 94 * Math.sqrt((k - 156) / 164);
-    const x = Math.cos(a) * r,
-      y = Math.sin(a) * r;
-    stipple(x, y, 17, 13, shade, 0.23 + 0.13 * Math.cos(a * 5));
-    if (k < 156) stipple(x, y, 12, 9, light, 0.56 + 0.36 * Math.sin(k));
+    const r = k < edge ? 0.975 : 0.96 * Math.sqrt((k - edge) / body);
+    const x = Math.cos(a) * r * rx + 6 * Math.sin(k * 32),
+      y = Math.sin(a) * r * 2 * ry + 6 * Math.cos(k * 13);
+    stipple(x, y, 17, 16, shade, 0.23 + 0.13 * Math.cos(a * 5));
+    if (k < edge) stipple(x, y, 12, 11, light, 0.53 + 0.36 * Math.sin(k));
   }
-  for (let k = 0; k < 24; k++) {
+  for (let k = 0; k < (lane ? 86 : 24); k++) {
+    const a = k * 2.4;
     ctx.save();
-    ctx.rotate(k * 2.4);
-    const end = 94 + 6 * Math.cos(k * 73);
+    ctx.translate(Math.cos(a) * rx * 0.96, Math.sin(a) * 2 * ry * 0.96);
+    ctx.rotate(a);
+    const end = 5 * Math.cos(k * 73);
     ctx.beginPath();
     ctx.moveTo(end, 0);
     ctx.lineTo(end - 10, 4);
@@ -4625,7 +4632,7 @@ function strikeDust(x, y, rx, ry, age, cold, count, eye = false) {
 }
 function groundWarning(e, clock, fill, age, overlap) {
   const cold = (e.blast >= 10 && e.blast <= 15) || (!e.blast && [1, 3].includes(regionIndex(town)));
-  const brush = groundBrush(cold, e.blast === 2);
+  const brush = groundBrush(cold, e.blast === 2, e.blast >= 4 && e.blast <= 6 ? e.blast : 0);
   const r = huntRadius(e);
   const patches = hazards[e.blast] ?? [e.blast >= 4 ? [0, 0, ...reaperAxes(e.blast)] : [0, 0, r]];
   pen.save();
