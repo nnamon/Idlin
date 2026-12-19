@@ -1759,6 +1759,34 @@ function titanSweep([headX, headY], targets, t, prep, age) {
   }
   pen.restore();
 }
+function fallenBlade(x, y, age, index) {
+  const settle = smoothUnit((age - 3) / 8);
+  pen.save();
+  pen.translate(x, y);
+  pen.globalAlpha *= settle;
+  ellipse(0, 0, 12, 4, "#1c1014bf");
+  pen.translate(0, -10 * (1 - settle));
+  pen.rotate((index % 2 ? 1 : -1) * (0.12 + (index % 3) * 0.07));
+  // The red tie hangs from the guard, clear of the bright edge.
+  pen.fillStyle = "#7b1e20";
+  pen.fill(new Path2D("M-6 -17L-14 -10L-11 -10L-13 -6L-3 -14Z"));
+  pen.strokeStyle = "#ed7140";
+  pen.lineWidth = 2;
+  pen.stroke(new Path2D("M-12 -10L-6 -16"));
+  const sword = new Path2D("M0 1L-3 -14H-8V-17H-1V-24H1V-17H8V-14H3Z");
+  pen.strokeStyle = "#25171b";
+  pen.lineWidth = 3;
+  pen.stroke(sword);
+  pen.fillStyle = "#ab7847";
+  pen.fill(sword);
+  pen.fillStyle = "#78909d";
+  pen.fill(new Path2D("M0 1L-3 -14H3Z"));
+  pen.fillStyle = "#eee8d1";
+  pen.fill(new Path2D("M0 1L-3 -14H0Z"));
+  pen.fillRect(-8, -17, 16, 1);
+  ellipse(0, -24, 2.5, 2.5, "#deb273");
+  pen.restore();
+}
 function drawBreach(world, fraction) {
   const b = world.breach;
   const t = b.tick + fraction;
@@ -1868,20 +1896,23 @@ function drawBreach(world, fraction) {
       const mode = dead ? 10 : progress < 1 ? 0 : t - h.strike < 12 ? 1 : 3;
       const frames = atlas.frames[m.look.face][mode + atlas.modes];
       const beat = dead
-        ? Math.min(0.999, (t - h.fall) / 10)
+        ? Math.min(0.51, (t - h.fall) / 12)
         : mode === 1
           ? (t - h.strike) / 12
           : (t / 9 + i) % 1;
       const pose = frames[Math.floor(beat * frames.length)];
-      pen.save();
-      pen.translate(a, c);
-      if (a > x) pen.scale(-1, 1);
-      if (dead) pen.globalAlpha = 1 - 0.58 * smoothUnit((t - h.fall) / 20);
-      const size = team.length > 24 ? 0.65 : 0.88;
-      contactShade(pen, pose, size);
-      pen.scale(size, size);
-      dressedPose(m, pose, mode, frames, "", m.style === "Sword" || dead ? "" : m.style);
-      pen.restore();
+      if (!dead || t - h.fall < 10) {
+        pen.save();
+        pen.translate(a, c);
+        if (a > x) pen.scale(-1, 1);
+        if (dead) pen.globalAlpha *= 1 - smoothUnit((t - h.fall) / 10);
+        const size = team.length > 24 ? 0.65 : 0.88;
+        contactShade(pen, pose, size);
+        pen.scale(size, size);
+        dressedPose(m, pose, mode, frames, "", m.style === "Sword" || dead ? "" : m.style);
+        pen.restore();
+      }
+      if (dead) fallenBlade(a, c, t - h.fall, i);
       if (selected === m) breachRing(a, c, 16, 2, t, 0.75);
       if (dead && t - h.fall < 16) {
         breachLight(a, c - 15 - (t - h.fall) * 3, 46, "#ff3419e3");
