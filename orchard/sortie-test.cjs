@@ -323,20 +323,25 @@ for (const count of [15, 100]) {
       const probe = r.unpackWorld(r.packWorld(t), names);
       const machine = probe.hunt.foes.find((e) => e.boss);
       for (const e of probe.hunt.foes) e.rootUntil = probe.tick + 8;
-      Object.assign(machine, { windup: 1, rootUntil: 0, tx: 1380, ty: 685, blast });
+      Object.assign(machine, { windup: 1, rootUntil: 0, tx: 1180, ty: 640, blast });
       for (const h of probe.hunt.party) h.next = probe.tick + 10;
       const hero = probe.crew[0];
       hero.life = 40;
       Object.assign(probe.hunt.party[0], {
-        x: 1380 + dx,
-        y: 685 + dy,
-        hit: probe.tick,
+        x: 1180 + dx,
+        y: 640 + dy,
+        hit: probe.tick - 6,
         home: true,
         rest: 0,
       });
       r.stepVoyage(probe);
       assert.equal(machine.swing, probe.tick);
       assert.equal(hero.life < 40, hit, JSON.stringify({ dx, dy, blast }));
+      if (hit) {
+        const knocked = probe.hunt.party[0];
+        assert(knocked.next >= probe.tick + 4);
+        assert(Math.hypot(knocked.x - 1180, knocked.y - 640) > Math.hypot(dx, dy));
+      }
     }
   }
   for (let i = 0; i < 48; i++) {

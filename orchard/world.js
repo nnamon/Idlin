@@ -3532,6 +3532,10 @@ function runHunt(town, arrivals) {
   for (const [i, h] of party.entries()) {
     const m = town.crew[i];
     if (!m.life) continue;
+    if (now - h.hit <= 2 && h.next >= now) {
+      m.action = "Staggered";
+      continue;
+    }
     const id = m.identity >>> 0;
     const distance = gap(h, gate);
     const max = orchardRules.breach.vitality(m);
@@ -3634,7 +3638,8 @@ function runHunt(town, arrivals) {
       const rare = loot.drop(roll, m, drop.elite, "hunt");
       if (rare !== undefined) {
         const item = m.loot.at(-1);
-        town.notice = [m.name, "Found " + item.item.rarity + " " + item.item.base];
+        if (item.item.rarity === "rare" || item.item.rarity === "unique")
+          town.notice = [m.name, "Found " + item.item.rarity + " " + item.item.base];
       } else {
         h.scraps = (h.scraps ?? 0) + (drop.kind === "unique" ? 6 : drop.kind === "rare" ? 3 : 1);
       }
@@ -3751,7 +3756,6 @@ function runHunt(town, arrivals) {
       h.primed = false;
       for (const enemy of group)
         if (gap(foe, enemy) <= 125) enemy.health = Math.max(0, enemy.health - 6);
-      town.notice = [m.name, "Forge burst"];
     }
     const hit = loot.resolveHit(m, now, 5 + Math.min(9, progression.damage(m)));
     foe.health = Math.max(0, foe.health - hit.damage - (cast?.bonus ?? 0));
@@ -3853,6 +3857,26 @@ function runHunt(town, arrivals) {
           if (!m.life || (!e.elite && now - h.hit < 6) || gap(h, gate) < 50 || !inStrike(h, e))
             continue;
           h.hit = now;
+          // Resolve the impulse against the actual ground before the next
+          // attacker tests for a hit. A bridge edge arrests the shove.
+          const dx = h.x - e.tx || h.x - e.px || h.face;
+          const dy = h.y - e.ty || h.y - e.py;
+          const reach = Math.max(1, Math.round(Math.sqrt(groundDistance2(dx, dy))));
+          const force = e.boss ? 55 : e.elite ? 34 : 12;
+          const origin = { x: h.x, y: h.y };
+          for (let k = 1; k <= 4; k++) {
+            const p = {
+              x: origin.x + Math.round((force * dx * k) / (4 * reach)),
+              y: origin.y + Math.round((force * dy * k) / (4 * reach)),
+              px: h.x,
+              py: h.y,
+            };
+            clearGround(regionIndex(town), p);
+            if (gap(h, p) > 16) break;
+            h.x = p.x;
+            h.y = p.y;
+          }
+          if (e.elite) h.next = Math.max(h.next, now + 4);
           const damage = loot.stagger(
             m,
             (e.blast >= 4
@@ -3869,7 +3893,10 @@ function runHunt(town, arrivals) {
             town.journeys % 2 && !f.basin ? "cold" : "fire",
           );
           m.life = Math.max(0, m.life - damage);
-          if (!m.life && loot.tearHoist(m)) m.life = 1;
+          if (!m.life && loot.tearHoist(m)) {
+            m.life = 1;
+            town.notice = [m.name, "Survived on 1 HP"];
+          }
           if (!m.life) fieldLoss(town, m, false);
         }
       }

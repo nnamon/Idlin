@@ -2713,7 +2713,15 @@ function draw() {
   const camera = valley ? valleyView(fraction) : roadView(fraction);
   if (town.hunt) {
     if (!valley && town.phase !== "travel") bankWeather(regionIndex(town), clock);
-    return paintHunt(camera, fraction);
+    pen.save();
+    const slam = town.hunt.foes.find((e) => e.boss && clock - e.swing < 3);
+    if (slam && town.phase !== "travel") {
+      const t = clock - slam.swing;
+      pen.translate(2 * Math.sin(10 * t) * (1 - t / 3), 5 * Math.sin(7 * t) * (1 - t / 3));
+    }
+    paintHunt(camera, fraction);
+    pen.restore();
+    return;
   }
   if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
   for (const member of town.crew) {
@@ -4567,6 +4575,54 @@ function groundBrush(cold, eye) {
   groundPaint.set(key, tile);
   return tile;
 }
+// Dust follows the ground, while chips and sparks leave it on short arcs.
+function strikeDust(x, y, rx, ry, age, cold, count, eye = false) {
+  if (age < 0 || age >= 9) return;
+  const p = age / 9;
+  pen.save();
+  pen.translate(x, y);
+  const alpha = pen.globalAlpha;
+  if (!eye && p < 0.5) {
+    pen.save();
+    pen.scale(1, 0.46);
+    pen.globalAlpha *= 1 - 2 * p;
+    pen.globalCompositeOperation = "screen";
+    breachLight(0, 0, Math.min(200, rx), cold ? "#e2f4eeed" : "#ffe6afef");
+    pen.restore();
+  }
+  for (let k = 0; k < count; k++) {
+    const a = k * 2.39996 + x;
+    const t = Math.min(1, p * (1.05 + (k % 6) * 0.11));
+    const reach =
+      (eye ? 0.41 : 0.07) +
+      (eye ? 0.59 : 1) * (1 - (1 - t) ** 3) * (0.86 + 0.18 * Math.cos(k * 86));
+    const u = Math.cos(a) * rx * reach,
+      v = Math.sin(a) * ry * reach;
+    const lift = t * (1 - t) * Math.min(364, rx * 2.35) * (0.32 + (0.68 * ((k * 17) % 31)) / 31);
+    pen.globalAlpha = alpha * (1 - t);
+    if (k % 3 === 0) {
+      pen.save();
+      pen.translate(u, v - 5 * t);
+      pen.scale(1, 0.45);
+      breachLight(0, 0, Math.min(74, rx * 0.62) * (0.55 + t), cold ? "#cee4e8be" : "#d9b78cbf");
+      pen.restore();
+    } else {
+      pen.fillStyle = k % 4 === 1 ? (cold ? "#637e91" : "#754736") : cold ? "#e3f7f0" : "#ffe497";
+      const chip = rx > 100 ? 1.5 : 0.85;
+      pen.beginPath();
+      pen.moveTo(u, v - lift);
+      pen.quadraticCurveTo(
+        u - 2 * chip,
+        v - lift + 2 * chip,
+        u - 7 * chip * Math.cos(a),
+        v - lift + 7 * chip - 4 * Math.sin(a),
+      );
+      pen.quadraticCurveTo(u, v - lift + 3 * chip, u, v - lift);
+      pen.fill();
+    }
+  }
+  pen.restore();
+}
 function groundWarning(e, clock, fill, age, overlap) {
   const cold = (e.blast >= 10 && e.blast <= 15) || (!e.blast && [1, 3].includes(regionIndex(town)));
   const brush = groundBrush(cold, e.blast === 2);
@@ -4575,10 +4631,16 @@ function groundWarning(e, clock, fill, age, overlap) {
   pen.save();
   pen.translate(e.tx, e.ty);
   const alpha =
-    (e.windup ? 0.62 + 0.38 * fill : 1 - age / 6) * (e.boss ? 1 : 0.86 / (1 + overlap * 0.46));
+    (e.windup ? 0.62 + 0.38 * fill : (1 - age / 20) ** 2) *
+    (e.boss ? 1 : 0.86 / (1 + overlap * 0.46));
   for (const [x, y, rx, ry = rx / 2] of patches) {
     pen.globalAlpha = alpha;
     pen.drawImage(brush, x - 1.28 * rx, y - 1.28 * ry, 2.56 * rx, 2.56 * ry);
+    if (!e.windup) {
+      pen.globalAlpha = e.boss ? 1 : 0.95 / (1 + overlap * 0.5);
+      strikeDust(x, y, rx, ry, age, cold, e.boss ? 108 : e.elite ? 46 : 23, e.blast === 2);
+      continue;
+    }
     const count = e.boss ? 36 : 15;
     for (let k = 0; k < count; k++) {
       const a = k * 2.39996 + e.tx;
@@ -4586,7 +4648,7 @@ function groundWarning(e, clock, fill, age, overlap) {
       const d = (e.blast === 2 && k % 3 === 0 ? 0.41 : 0.94) + 0.04 * Math.cos(k * 9);
       const u = x + Math.cos(a) * rx * d,
         v = y + Math.sin(a) * ry * d;
-      const rise = (e.windup ? 4 + 12 * fill : 32) * p;
+      const rise = (4 + 19 * fill ** 3) * p;
       pen.globalAlpha = alpha * (1 - p);
       pen.fillStyle = cold ? "#d1e4e3" : k % 3 ? "#ffc47a" : "#dc7141";
       pen.fillRect(u + Math.sin(k + p * 4) * 3, v - rise, 2 + fill, 2 + rise * 0.24);
@@ -4606,6 +4668,7 @@ function contactShadow(x, y, width) {
   pen.fillRect(-1, -1, 2, 2);
   pen.restore();
 }
+let lastReport, huntReportTick;
 function paintHunt(camera, fraction) {
   const region = regionIndex(town);
   const works = regionIndex(town) === 2;
@@ -4625,7 +4688,7 @@ function paintHunt(camera, fraction) {
       const x = px(e),
         y = py(e);
       const age = clock - e.swing;
-      if (e.health && (e.windup || age < 6)) {
+      if (e.windup || age < 20) {
         const fill = e.windup
           ? Math.max(0, 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)))
           : 1;
@@ -4633,14 +4696,33 @@ function paintHunt(camera, fraction) {
           (w) => groundDistance2(w.tx - e.tx, w.ty - e.ty) < huntRadius(e) ** 2,
         ).length;
         groundWarning(e, clock, fill, age, overlap);
-        warnings.push(e);
+        if (e.windup || age < 4) warnings.push(e);
       }
+      if (!e.health)
+        strikeDust(
+          x,
+          y,
+          e.boss ? 185 : 43,
+          e.boss ? 82 : 21,
+          fall,
+          region === 1 || region === 3,
+          e.boss ? 145 : 17,
+        );
       figures.push({ x, y, e, j });
     }
     for (const d of drops)
       if (!d.taken) {
         contactShadow(d.x, d.y, 19);
-        breachPillar(d.x, d.y, d.kind, Math.min(23, clock - d.at), (d.serial % 5) * 0.64);
+        const age = clock - d.at;
+        const arc = Math.min(1, age / 5);
+        const hop = 4 * arc * (1 - arc);
+        if (hop > 0) {
+          const u = d.x + Math.sin(d.serial * 71) * 40 * hop,
+            v = d.y - 65 * hop;
+          breachLight(u, v, 17, "#ffe5bba8");
+          ellipse(u, v, 5, 3, "#ffeab9");
+        }
+        if (age > 3) breachPillar(d.x, d.y, d.kind, Math.min(23, age - 3), (d.serial % 5) * 0.64);
       }
   }
   for (const [i, h] of party.entries()) {
@@ -4790,6 +4872,9 @@ function paintHunt(camera, fraction) {
       if (!e.health) pen.globalAlpha = 1 - smoothUnit(fall / 11);
       contactShadow(0, 0, 46 * scale);
       pen.save();
+      const flinch = Math.max(0, 1 - (clock - e.hit) / 3);
+      pen.translate(-e.face * flinch * (e.elite ? 6 : 10), 0);
+      pen.rotate(-e.face * flinch * 0.09);
       pen.scale(-e.face * scale, scale);
       const winter = region === 1 || (region === 5 && !basin);
       if (
@@ -4968,6 +5053,7 @@ function paintHunt(camera, fraction) {
         pen.scale(size, size);
         ellipse(0, 0, 15, 4, "#24162970");
         // A dropped blade marks the spot until lift-off.
+        strikeDust(0, 0, 67, 32, elapsed - 4, false, 36);
         pen.globalAlpha = fade * (m === selected ? 1 : 0.78);
         pen.rotate(0.24 * h.face);
         const { rod } = ironwork(pen);
@@ -5045,6 +5131,8 @@ function paintHunt(camera, fraction) {
       const pose = cycle[Math.round(beat * (cycle.length - 1))];
       contactShadow(0, 0, 23 * size);
       pen.save();
+      const recoil = aboard ? 0 : Math.max(0, 1 - (clock - h.hit) / 4);
+      pen.rotate((Math.sign(h.x - h.px) || -face) * recoil * 0.36);
       pen.scale(scale * face, scale);
       dressedPose(m, pose, mode, cycle, "", style);
       pen.restore();
@@ -5096,8 +5184,9 @@ function paintHunt(camera, fraction) {
       }
     }
     if (!transit && clock - (e ?? h).hit < 4) {
+      strikeDust(0, -25, 34, 16, clock - (e ?? h).hit, region === 1, party.length > 50 ? 8 : 17);
       pen.globalCompositeOperation = "screen";
-      pen.globalAlpha *= 0.65 * (1 - (clock - (e ?? h).hit) / 4);
+      pen.globalAlpha *= 0.79 * (1 - (clock - (e ?? h).hit) / 4);
       breachLight(0, -31, 49, e ? "#ffc452" : "#ff342d");
     }
     pen.restore();
@@ -5108,6 +5197,17 @@ function paintHunt(camera, fraction) {
     transit ? "Arrival" : wiped ? "Withdrawal" : town.open <= 300 ? "Horde" : "Lift-off",
     100 * (transit ? 200 - town.travel : wiped ? Math.min(town.open, 40) : town.open),
   );
+  const report = town.notice.join("\n");
+  if (report !== lastReport) {
+    lastReport = report;
+    huntReportTick = town.tick;
+  }
+  const noteworthy = /^(Found (rare|unique) |Defeated |Survived |Fallen$|Stranded$)/.test(
+    town.notice[1],
+  );
+  get("log").style.opacity = noteworthy
+    ? String(Math.min(1, Math.max(0, (huntReportTick + 54 - clock) / 9)))
+    : "0";
   counter("subject", [null, town.notice[0]]);
   counter("job", [null, town.notice[1]]);
   const titan = foes.find((e) => e.boss);
