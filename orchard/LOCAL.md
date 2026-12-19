@@ -426,11 +426,13 @@ plan runs.
   Use `!help packs` for trail hazards. On the trail, `nova` (Frost Nova harts),
   `carts` (powder carts), `drones` (shock drones), `ward` (frost spirits),
   `brood` (fire-spitting drakes), `leech` (healing lynx), `haste` (charging herd or diving herons) and `thorns` (Pale Mere ice spines) read 1 if that group
-  is alive on your trail. In the Basin, `brood` and `ward` apply. Drakes at sites with
+  is alive on your trail. In the Basin, `brood`, `ward` and `drones` apply. Drakes at sites with
   four or more assigned scouts have two hatchlings. Each spits fire at the first
   scout to shoot it. Use `!rule style sword if brood==1` to avoid the wound.
   At the same party size, keepers have two moths. Each bolt wounds one scout.
   Use `!rule style briar if ward==1` to delay their casts.
+  Reapers with four or more assigned scouts have two shock drones. Try
+  `!rule style musket if drones==1` to shoot them before they fire.
   For trail fights, put
   `!rule style musket if nova==1` above `!rule style bow if carts==1`
   and use `!else style match` to follow your weapon elsewhere.

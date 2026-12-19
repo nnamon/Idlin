@@ -210,14 +210,14 @@ function basinHit(
   world,
 ) {
   if (slot !== undefined) {
-    const young = site.spirits[slot];
+    const young = (site.spirits ?? site.flankers)[slot];
     if (!young.health) return;
     const dealt = Math.min(damage, young.health);
     young.health -= dealt;
     young.hit = tick;
     if (!young.health) young.fall = tick;
     orchardRules.combat.impact(site, tick, name, crit, dealt, young.health).spirit = slot;
-    if (site.guard === "keeper") {
+    if (site.guard === "keeper" || site.flankers) {
       if (style === "Briar" && young.windup)
         young.windup = Math.min(60, young.windup + (hold ?? 5));
     } else if (style !== "Sword" && young.cast === undefined) {
@@ -512,14 +512,15 @@ function stepBasin(world, town) {
       basinHit(site, style, tick, name, crit, damage, hold, slot, world),
   );
   for (const site of world.sites) {
-    if (site.guard !== "keeper" || !site.spirits?.some((s) => s.health)) continue;
+    const escorts = site.flankers ?? (site.guard === "keeper" ? site.spirits : undefined);
+    if (!escorts?.some((s) => s.health)) continue;
     const fighters = world.crew.filter((m) => m.site === site && m.state === "fight");
     orchardRules.frost.advance(site, fighters, world.tick, (target) => {
       // A Basin wound handles recovery and retreat instead of trail stun.
       if (target.state === "fight") orchardRules.basinCombat.wound(world, target, loseFieldKit);
       return 0;
     });
-    for (const spirit of site.spirits) {
+    for (const spirit of escorts) {
       // A wound breaks the lock next tick. Keep the flash on the scout it hit.
       if (spirit.cast === world.tick) spirit.castAim = spirit.aim;
     }
@@ -618,7 +619,7 @@ function stepBasin(world, town) {
       const phase = member.beat % (style.cycle - loot.recoveryGain(member));
       if (site.hp && phase === style.release) {
         const { damage, crit } = loot.resolveHit(member, world.tick, style.damage);
-        const slot = site.spirits ? orchardRules.frost.choose(site, member.index) : undefined;
+        const slot = orchardRules.frost.choose(site, member.index);
         if (!style.flight)
           basinHit(
             site,
@@ -1185,6 +1186,7 @@ function drawBasin(world, fraction, preparing = false) {
       if (site.engine) {
         if (site.west) pen.scale(-1, 1);
         drawEngine(pen, site, -12, 0, clock, 0);
+        if (site.flankers) engineEscorts(site, -12, 0, clock, 0, null, site.west ? -1 : 1, world);
       } else if (site.guard) {
         const aim = site.target ? basinAim(site.target) : null;
         const offset = site.guard === "keeper" ? 45 : site.west ? -62 : 62;
@@ -1373,13 +1375,14 @@ function drawBasin(world, fraction, preparing = false) {
     const engaged = world.crew.some((m) => m.site === site && m.state === "fight");
     // Use the painted pose through a leap, including the turn towards a fleeing scout.
     const target = drakeTargets.get(site);
+    const escorts = site.spirits ?? site.flankers;
     const y = target ? base + 0.55 * target[1] : base - 20;
     combatMark(
       site,
       clock,
       left + (target ? 0.55 * target[0] : offset),
       y,
-      site.spirits && (site.spirits[1].health || clock - site.spirits[1].fall < 13)
+      escorts && (escorts[1].health || clock - escorts[1].fall < 13)
         ? Math.max(base + 0.55 * 52, y + 0.55 * 21 * commonDrakeSize)
         : target
           ? y + 0.55 * 21 * commonDrakeSize
@@ -1388,9 +1391,7 @@ function drawBasin(world, fraction, preparing = false) {
       zoom,
       engaged,
       false,
-      site.spirits
-        ? [null, null, ...site.spirits.map((_, i) => basinTarget(site, clock, i))]
-        : undefined,
+      escorts ? [null, null, ...escorts.map((_, i) => basinTarget(site, clock, i))] : undefined,
     );
   }
   drawWarnings(world, true, zoom);

@@ -548,21 +548,23 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   if (field)
     for (const site of field.sites) {
       orchardRules.combat.validate(site, field.tick, field.crew);
-      if (site.spirits !== undefined) {
+      const escorts = site.spirits ?? site.flankers;
+      if (site.spirits !== undefined || site.flankers !== undefined) {
         if (
-          (site.guard !== "drake" && site.guard !== "keeper") ||
-          site.danger !== site.guard ||
-          !Array.isArray(site.spirits) ||
-          site.spirits.length !== 2 ||
-          (!site.hp && site.spirits.some((s) => s?.health))
+          (site.flankers !== undefined
+            ? site.engine !== "reaper" || site.danger !== site.engine || site.spirits !== undefined
+            : (site.guard !== "drake" && site.guard !== "keeper") || site.danger !== site.guard) ||
+          !Array.isArray(escorts) ||
+          escorts.length !== 2 ||
+          (!site.hp && escorts.some((s) => s?.health))
         )
           throw Error("Invalid Basin escorts");
-        orchardRules.frost.validate(site, field.tick, field.crew.length, site.guard);
-        for (const spirit of site.spirits) {
-          if (site.guard === "keeper" && spirit.cast !== undefined) {
+        orchardRules.frost.validate(site, field.tick, field.crew.length, site.engine ?? site.guard);
+        for (const spirit of escorts) {
+          if (site.guard !== "drake" && spirit.cast !== undefined) {
             if (!Number.isSafeInteger(spirit.castAim) || !field.crew[spirit.castAim])
-              throw Error("Invalid moth target");
-          } else if (spirit.castAim !== undefined) throw Error("Unexpected moth target");
+              throw Error("Invalid escort target");
+          } else if (spirit.castAim !== undefined) throw Error("Unexpected escort target");
         }
       }
     }

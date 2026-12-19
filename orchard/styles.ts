@@ -12,6 +12,7 @@ type Scout = Kit & {
   site: Parameters<typeof canGuard>[1] & {
     guard?: string | null;
     spirits?: { health: number }[];
+    flankers?: { health: number }[];
     springDrake?: boolean;
   };
   style: string;
@@ -76,7 +77,7 @@ function select(
       thorns: Number(foe === "thorns"),
       nova: Number(foe === "nova"),
       carts: Number(foe === "carts"),
-      drones: Number(foe === "drones"),
+      drones: Number(escort === "reaper" || foe === "drones"),
       ward: Number(escort === "keeper" || foe === "ward"),
       leech: Number(foe === "leech"),
       haste: Number(foe === "haste"),
@@ -160,7 +161,9 @@ export function basin(
       drill,
       reaper,
       sweep,
-      escort: scout.site.spirits?.some((s) => s.health > 0) ? scout.site.guard : null,
+      escort: (scout.site.spirits ?? scout.site.flankers)?.some((s) => s.health > 0)
+        ? (scout.site.engine ?? scout.site.guard)
+        : null,
     });
     if (style) scout.style = style;
   }

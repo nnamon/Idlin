@@ -19,6 +19,9 @@ for (const rules of [require("./rules.ts"), bundle]) {
       assert(r.programs.edit(member, "rule style sword if brood==1"));
     for (const member of swords.crew)
       assert(r.programs.edit(member, "rule style briar if ward==1"));
+    for (const member of swords.crew)
+      assert(r.programs.edit(member, "rule style musket if drones==1"));
+    const copper = (city) => city.expedition.sites.find((s) => s.id === "copper");
     const silver = (city) => city.expedition.sites.find((site) => site.id === "silver");
     const amber = (city) => city.expedition.sites.find((site) => site.id === "amber");
     for (const city of [town, swords]) {
@@ -34,6 +37,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
         .every((m) => m.style === "Sword"),
     );
     const prior = r.unpackWorld(r.packWorld(town), roster);
+    delete copper(prior).flankers;
+    assert.equal(copper(r.unpackWorld(r.packWorld(prior), roster)).flankers, undefined);
     delete silver(prior).spirits;
     assert.equal(silver(r.unpackWorld(r.packWorld(prior), roster)).spirits, undefined);
     delete amber(prior).spirits;
@@ -84,8 +89,64 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const invalid = JSON.parse(r.packWorld(town));
     invalid.town.expedition.sites.find((s) => s.id === "silver").spirits[0].castAim = 100;
     assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster));
-    for (const city of [town, restart, burning, swords, warned, flash])
+    const mine = copper(town);
+    while (!field.shots.some((s) => s.site === mine && s.spirit === 0)) {
+      assert(field.tick < 340);
+      r.stepVoyage(town);
+    }
+    const shotSave = r.packWorld(town);
+    const flying = r.unpackWorld(shotSave, roster);
+    // Exercise the viewer's target lookup on a real resumed drone shot.
+    // Stop at the flight painter so this also runs without a canvas.
+    const aim = Function(
+      "town",
+      "smoothUnit",
+      fs.readFileSync("orchard/art/engines.js", "utf8") +
+        "\n" +
+        fs.readFileSync("orchard/art/sortie.js", "utf8") +
+        "\ndrawFlight=(report,shot,clock,end,facing,hit)=>report(end,hit);return drawBasinShot;",
+    )(flying.expedition, (x) => Math.max(0, Math.min(1, x)));
+    const bolt = flying.expedition.shots.find((s) => s.site === copper(flying) && s.spirit === 0);
+    let contact;
+    aim(
+      (point, hit) => {
+        assert(hit);
+        contact = point;
+      },
+      bolt,
+      field.tick,
+    );
+    const [edge, ground] = mine.road.points.at(-1);
+    assert.deepEqual(contact, [edge + 0.55 * 19, ground + 0.55 * 18]);
+    for (const change of [
+      (s) => s.flankers.pop(),
+      (s) => (s.flankers[0].max = 10),
+      (s) => (s.spirits = s.flankers),
+    ]) {
+      const bad = JSON.parse(shotSave);
+      change(bad.town.expedition.sites.find((s) => s.id === "copper"));
+      assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster));
+    }
+    const drone = mine.flankers[0];
+    const target = field.crew[drone.aim],
+      before = target.wounds;
+    while (!drone.cast) {
+      assert(field.tick < 350);
+      r.stepVoyage(town);
+    }
+    assert.equal(target.wounds, before + 1);
+    assert.equal(drone.castAim, target.index);
+    const shocked = r.unpackWorld(r.packWorld(town), roster);
+    for (const city of [town, restart, burning, swords, warned, flash, flying, shocked])
       while (city.expedition.tick < 400) r.stepVoyage(city);
+    assert.equal(r.packWorld(flying), r.packWorld(town));
+    assert.equal(r.packWorld(shocked), r.packWorld(town));
+    assert(
+      swords.expedition.crew
+        .filter((m) => m.site === copper(swords))
+        .every((m) => m.style === "Musket"),
+    );
+    assert(copper(swords).flankers.every((s) => !s.health && s.cast === undefined));
     assert.equal(r.packWorld(warned), r.packWorld(town));
     assert.equal(r.packWorld(flash), r.packWorld(town));
     assert(

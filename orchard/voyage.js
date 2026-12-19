@@ -226,7 +226,7 @@ function validateExpedition(town, frame = false) {
         loot.validShot(shot) &&
         (shot.spirit === undefined ||
           (Number.isSafeInteger(shot.spirit) &&
-            !!shot.site.spirits?.[shot.spirit] &&
+            !!(shot.site.spirits ?? shot.site.flankers)?.[shot.spirit] &&
             shot.shooter !== undefined)) &&
         (shot.damage === undefined ||
           (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),
@@ -382,10 +382,9 @@ function stepVoyage(town, arrivals) {
     else member.basinOriginal = member.look;
   }
   for (const site of field.sites) {
-    if (
-      (site.guard === "drake" || site.guard === "keeper") &&
-      field.crew.filter((m) => m.site === site).length >= 4
-    )
+    if (field.crew.filter((m) => m.site === site).length < 4) continue;
+    if (site.engine === "reaper") site.flankers = orchardRules.frost.drones(4);
+    else if (site.guard === "drake" || site.guard === "keeper")
       site.spirits = orchardRules.frost.brood(0);
   }
   orchardRules.styles.basin(town, field.crew, field.crew);

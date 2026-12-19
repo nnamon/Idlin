@@ -519,6 +519,9 @@ guard the drake. Each wounds the first scout to shoot it. Use
 At Silver, Tin and Quartz, parties of four or more face two moths beside
 the keeper. Amber sparks gather on the scout about to take a wound. Use
 `!rule style briar if ward==1` to give the party longer to kill the moths.
+At Copper, Slate and Lead, parties of four or more face two shock drones.
+Blue sparks point to the scout each one will wound. Briar delays the discharge.
+Use `!rule style musket if drones==1` to try to destroy them first.
 At Opal the spring drake can still reach you on the way out. With a sword,
 recall early with H or `!recall`, or bring another citizen to cover the retreat.
 Bring a load aboard with four wounds to bank 1200 Hunting XP. The city

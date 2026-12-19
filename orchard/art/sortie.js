@@ -191,6 +191,11 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
 
 function basinTarget(site, clock, slot) {
   const [left, base] = site.road.points.at(-1);
+  if (slot !== undefined && site.flankers) {
+    const [x, y] = dronePositions[slot];
+    const fall = smoothUnit((clock - (site.flankers[slot].fall ?? Infinity)) / 9);
+    return [left + (site.west ? -0.55 : 0.55) * (x - 12), base + 0.55 * (y - 21 + fall * 15)];
+  }
   if (slot !== undefined && site.guard === "keeper") {
     const { x, y } = spiritPose(site, site.spirits[slot], slot, 45, 0, clock, 1);
     return [left + x * 0.55, base + y * 0.55];
@@ -239,7 +244,7 @@ function smokeBrush(tone) {
 function drawBasinShot(ink, shot, clock) {
   const { site, left, arrival } = shot;
   const facing = left > basinTarget(site)[0] ? -1 : 1;
-  const target = shot.spirit === undefined ? site : site.spirits[shot.spirit];
+  const target = shot.spirit === undefined ? site : (site.spirits ?? site.flankers)[shot.spirit];
   drawFlight(
     ink,
     shot,

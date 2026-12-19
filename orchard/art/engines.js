@@ -388,7 +388,7 @@ const dronePositions = [
   [19, 104],
   [162, 112],
 ];
-function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
+function engineEscorts(pack, left, base, clock, remaining, targets, facing, field) {
   const powder = pack.engine === "sower";
   const ice = pack.engine === "dredger";
   const body = casting(
@@ -513,7 +513,9 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
       pen.restore();
       continue;
     }
-    const charge = drone.windup ? smoothUnit(1 - (drone.windup - (clock - town.tick)) / 16) : 0;
+    const charge = drone.windup
+      ? smoothUnit(1 - (drone.windup - (clock - (field ?? town).tick)) / 16)
+      : 0;
     const flash = since < 5 ? 1 - since / 5 : charge;
     if (flash > 0 && age < 0) {
       const lamp = pen.createRadialGradient(x, height - 17, 1, x, height - 17, 11 + flash * 24);
@@ -521,9 +523,10 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
       lamp.addColorStop(0.24, "#62e3ffb5");
       lamp.addColorStop(1, "#167ce700");
       ellipse(x, height - 17, 36, 36, lamp);
-      const victim = town.crew[drone.aim];
-      if ((ice || pack.flankers.length > 2) && charge && victim?.fighting) {
-        const [tx, ty] = shorePoint(victim, victim.progress);
+      const victim = (field ?? town).crew[field && since < 4 ? drone.castAim : drone.aim];
+      const inReach = field ? victim?.site === pack && victim.state === "fight" : victim?.fighting;
+      if ((field || ice || pack.flankers.length > 2) && charge && inReach) {
+        const [tx, ty] = field ? basinAim(victim) : shorePoint(victim, victim.progress);
         pen.save();
         pen.globalAlpha *= charge;
         const spark = pen.createRadialGradient(0, 0, 0, 0, 0, 6);
@@ -558,8 +561,12 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
             n % 2 ? "#85dcff" : "#ecffff",
           );
         }
-      } else if (!ice && since < 4 && victim?.fighting && victim.knock === drone.cast) {
-        const [tx, ty] = shorePoint(victim, victim.progress);
+      } else if (
+        !ice &&
+        since < 4 &&
+        (field ? victim?.site === pack : victim?.fighting && victim.knock === drone.cast)
+      ) {
+        const [tx, ty] = field ? basinAim(victim) : shorePoint(victim, victim.progress);
         let px = x,
           py = height - 17;
         for (let j = 1; j <= 12; j++) {

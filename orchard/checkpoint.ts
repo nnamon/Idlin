@@ -191,6 +191,7 @@ const shapes: Record<string, Shape> = {
     rootUntil fall waiting charge hits furnaceYard rush firstDelivery finalCharge spent`,
     {
       road: "route",
+      flankers: "spirit[]",
       spirits: "spirit[]",
       contacts: "contact[]",
       target: "scoutId",
