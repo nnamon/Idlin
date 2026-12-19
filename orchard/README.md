@@ -318,6 +318,12 @@ key version if changing the fixed route table or incompatible world fields.
 
 ## Play
 
+A blue glow marks a magic leader as it takes the field. Packs with four or
+more escorts have a rare leader instead. Its gold warning closes over
+0.8 seconds before a shockwave interrupts nearby Sword users. Armour and
+fire resistance shorten the stagger. Ranged hunters stay clear. Snare or
+earning the pack's extra rare roll prevents the blast.
+
 Two harts flank the northern herd on every lift at Orchard Lock. With up to
 22 hunters each hart takes six health from the front rank. Larger parties
 face two extra 24-health harts. A lone hunter keeps swing progress through

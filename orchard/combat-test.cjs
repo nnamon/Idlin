@@ -201,6 +201,49 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const roster = Array.from({ length: 100 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    assert.equal(rules.frost.leaderGrade(city.packs[2]), "magic");
+    advance(city, 5433);
+    const den = city.packs[2];
+    assert.equal(rules.frost.leaderGrade(den), "rare");
+    assert.equal(city.tick + 1, den.entry + rules.frost.shockDelay);
+    const saved = r.packWorld(city);
+    const restart = () => r.unpackWorld(saved, roster);
+    const replay = restart();
+    const protectedRun = restart();
+    protectedRun.crew[3].loot = [
+      {
+        state: "worn",
+        item: { base: "charm", rarity: "magic", lines: [{ line: "fire_res", value: 20, tier: 1 }] },
+      },
+    ];
+    protectedRun.crew[17].basinStyle = "Bow";
+    const clean = restart();
+    // Bring the one late pair inside the ten-tick bonus window.
+    const cats = clean.packs[2].flankers;
+    cats[2].fall = cats[3].fall - 9;
+    assert(rules.frost.shattered(clean.packs[2]));
+    const snared = restart();
+    snared.packs[2].snare = 0;
+    snared.packs[2].rootUntil = den.entry + 31;
+    for (const run of [city, clean, snared, protectedRun]) r.stepVoyage(run);
+    assert.equal(city.crew.filter((m) => m.knock === city.tick).length, 12);
+    assert.equal(city.crew[3].stagger, 14);
+    assert.equal(protectedRun.crew[3].stagger, 12);
+    assert.notEqual(protectedRun.crew[17].knock, city.tick);
+    for (const run of [clean, snared]) assert(!run.crew.some((m) => m.knock === city.tick));
+    const hit = r.unpackWorld(r.packWorld(city), roster);
+    for (const run of [city, replay, hit]) advance(run, 5455);
+    assert(den.spent);
+    assert.equal(r.packWorld(replay), r.packWorld(city));
+    assert.equal(r.packWorld(hit), r.packWorld(city));
+    advance(clean, 5436);
+    assert(clean.packs[2].spent);
+    assert(clean.packs[2].contacts.some((c) => c.serial && c.rare));
+  }
+  {
     const roster = require("./crew.cjs").readCrew().names;
     const city = r.valley(roster, true);
     city.voyage = true;

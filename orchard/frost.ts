@@ -242,6 +242,21 @@ export function shattered(pack: Pack) {
   return !!pack.spirits?.every((s) => !s.health && s.cast === undefined);
 }
 
+// The leader steps in as the last front-rank enemy falls. Its opening
+// attack resolves before the first sword swings can land on tick ten.
+export const shockDelay = 8;
+export function leaderGrade(pack: Pack) {
+  const escorts = pack.flankers ?? pack.spirits;
+  if (!escorts?.length) return;
+  return escorts.length >= 4 ? "rare" : "magic";
+}
+
+export function shockwave(pack: Pack & { snare?: number }) {
+  return (
+    pack.rank === 1 && leaderGrade(pack) === "rare" && pack.snare === undefined && !shattered(pack)
+  );
+}
+
 export function rewardNotice(pack: Pack) {
   if (pack.engine) {
     const result = pack.engine === "sower" ? "Carts defused" : "Drones silenced";

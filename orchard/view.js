@@ -694,6 +694,62 @@ const denPositions = [
   [-16, 111],
   [-83, 95],
 ];
+function leaderWake(pack, x, y, clock) {
+  if (!pack.rank || pack.spent || pack.entry == null) return;
+  const grade = orchardRules.frost.leaderGrade(pack);
+  const age = clock - pack.entry;
+  if (!grade || age < 0 || age > 16) return;
+  const rare = grade === "rare";
+  const armed = orchardRules.frost.shockwave(pack);
+  const delay = orchardRules.frost.shockDelay;
+  const wave = age - delay;
+  const radius = armed ? (wave < 0 ? 158 - 10 * age : 78 + 40 * wave) : 68;
+  const corona = casting(rare ? "rare aura" : "magic aura", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 80; i++) {
+      ink.rotate(Math.PI / 40);
+      const edge = -49 + noise() * 4;
+      pull(-5, edge, 8, edge + 1, 10, rare ? "#a33e13bf" : "#214579b0");
+      pull(-4, edge, 5, edge, 3, rare ? "#ffdc78" : "#7edcff");
+      if (i % 3 === 0) pull(-2, edge, 1, edge - 6, 2, "#fff2cb");
+    }
+  });
+  pen.save();
+  pen.translate(x, y);
+  pen.scale(1, 0.38);
+  pen.globalAlpha *= armed
+    ? wave < 0
+      ? 0.55 + age * 0.05
+      : 1 - smoothUnit(wave / 6)
+    : 0.5 * (1 - smoothUnit(age / 16));
+  pen.rotate(clock * 0.07);
+  pen.drawImage(corona, -radius, -radius, 2 * radius, 2 * radius);
+  pen.restore();
+}
+function shockSparks(member, age) {
+  if (age < 0 || age >= 6 || huntStyle(member)) return;
+  const pack = town.packs[member.role - 5];
+  if (
+    !pack ||
+    member.knock !== pack.entry + orchardRules.frost.shockDelay ||
+    !orchardRules.frost.shockwave(pack)
+  )
+    return;
+  const tile = casting("shock embers", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    for (let i = 0; i < 6; i++) {
+      const end = noise() * 92 - 46;
+      const y = -noise() * 63;
+      pull(end * 0.45, 36, end, y, 9, "#e06a1adc");
+      pull(end * 0.65, 18, end, y, 4, "#fff5aa");
+    }
+  });
+  pen.save();
+  pen.globalAlpha *= 1 - smoothUnit(age / 6);
+  const spread = 22 + age * 6;
+  pen.drawImage(tile, -spread / 2, -spread - age * 2, spread, spread);
+  pen.restore();
+}
 function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
   if (index === 1) {
     if (winter) snowMill(pack, clock);
@@ -723,7 +779,9 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
         pack = { ...pack, lastShove: { ...pack.lastShove, target: [-x, y] } };
       }
     }
-    drawGuard(pen, pack, left + (west ? -69 : drake ? 69 : 58), base, clock, aim, targets, growth);
+    const guardX = left + (west ? -69 : drake ? 69 : 58);
+    leaderWake(pack, guardX, base, clock);
+    drawGuard(pen, pack, guardX, base, clock, aim, targets, growth);
     if (drake && pack.spirits) drakeBrood(pack, left, base, clock, targets, facing);
     else if (pack.spirits) frostHost(pack, left, base, clock, targets, facing);
     return;
@@ -733,6 +791,8 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       const { size, sway, height } = enginePose(pack, clock, distanceLeft);
       targets[0] = targets[1] = [left + (99 + sway) * size, base - 3 + height * size];
     }
+    if (pack.rank)
+      leaderWake(pack, left + 99 * enginePose(pack, clock, distanceLeft).size, base - 3, clock);
     drawEngine(pen, pack, left, base, clock, distanceLeft);
     if (pack.flankers) engineEscorts(pack, left, base, clock, distanceLeft, targets, facing);
     return;
@@ -947,6 +1007,7 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
         level += (aim[1] + 10 * near - level) * surge;
       }
     } else if (!lynx) across += surge * (index === 2 ? 9 : -23);
+    leaderWake(pack, across, level, clock);
     animal(rank, moving ? 5 : pose, moving ? track(rank) : part, across, level);
   }
   for (const [i, hart] of pack.flankers?.entries() ?? []) {
@@ -2837,6 +2898,7 @@ function draw() {
         0,
       );
       if (member.chilled === member.knock) rimeAtFeet(pen, age, member.stagger);
+      else shockSparks(member, age);
     }
     pen.save();
     pen.scale(scale * 1.08, scale * 1.08);

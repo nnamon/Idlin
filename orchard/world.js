@@ -799,6 +799,17 @@ function hunt(town, pack, place) {
     pack.target = null;
     return;
   }
+  if (
+    town.tick === pack.entry + orchardRules.frost.shockDelay &&
+    orchardRules.frost.shockwave(pack)
+  ) {
+    for (const hunter of hunters) {
+      if (huntStyle(hunter)) continue;
+      hunter.knock = town.tick;
+      hunter.stagger = hunter.stun = Math.max(hunter.stun || 0, roadStagger(hunter, 14, "fire"));
+      hunter.strike = 0;
+    }
+  }
   const lynx = place === 2 && !guard && town.journeys % 2;
   const mantle = place === 2 && pack.rank;
   const recovering = town.tick - pack.broken < 31;
