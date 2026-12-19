@@ -467,29 +467,16 @@ function lighter(clock, front) {
   }
   if (!front && town.ferry?.weighted) {
     const base = 664 + (64 * (1260 - center)) / 174;
-    line(959, 746, 959, 649, "#352b29", 8);
-    line(957, 746, 957, 649, "#a66a3b", 2);
-    line(944, 649, 972, 649, "#302626", 6);
-    line(946, 649, 946, base, "#26242b", 2);
-    line(970, 649, 990, 723, "#312530", 2);
-    ellipse(959, 649, 13, 13, "#332c2d");
-    ellipse(959, 649, 10, 10, "#ce9254");
-    for (let spoke = 0; spoke < 4; spoke++) {
-      const turn = base / 12 + (spoke * Math.PI) / 4;
-      line(
-        959 - Math.cos(turn) * 10,
-        649 - Math.sin(turn) * 10,
-        959 + Math.cos(turn) * 10,
-        649 + Math.sin(turn) * 10,
-        "#39282a",
-        2,
-      );
-    }
+    strut(pen, 959, 746, 959, 637, 12, "oak");
+    strut(pen, 939, 649, 979, 649, 9);
+    winchLine(pen, 946, 649, 946, (649 + base) / 2, 946, base);
+    winchLine(pen, 972, 649, 981, 686, 990, 723);
+    bearing(pen, 959, 649, 14, (664 - base) / 13, 5);
     for (let layer = 0; layer < 3; layer++) {
-      line(933, base + layer * 5, 959, base + layer * 5, "#182532", 5);
-      line(933, base + layer * 5 - 1, 959, base + layer * 5 - 1, "#98a7a0", 2);
+      const y = base + layer * 5;
+      strut(pen, 931, y, 961, y, 7);
     }
-    for (const across of [938, 954]) line(across, base - 2, across, base + 12, "#d38f52", 3);
+    for (const x of [938, 954]) strut(pen, x, base + 14, x, base - 4, 4, "oak");
   }
   pen.save();
   if (!front) {
@@ -497,11 +484,10 @@ function lighter(clock, front) {
     pen.translate(center, 755);
     for (const bank of [990, 1353]) {
       const post = bank - center;
-      line(post, -46, post, 18, "#38292a", 9);
-      line(post - 3, -46, post - 3, 14, "#bc8954", 2);
-      ellipse(post, -46, 6, 3, "#efc987");
-      line(post, -32, 0, water - 778, "#231d21", 3);
-      line(post, -33, 0, water - 779, "#bea581", 1);
+      strut(pen, post, 22, post, -51, 12, "oak");
+      bearing(pen, post, -32, 5);
+      // The longer run sags further as the ferry draws away from its post.
+      winchLine(pen, post, -32, post / 2, -28 + Math.abs(post) * 0.055, 0, water - 778);
     }
     pen.translate(0, water - 755);
     pen.drawImage(get("bridge"), 0, 256, 540, 180, -135, -60, 270, 90);
