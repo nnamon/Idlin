@@ -13,6 +13,31 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const roster = require("./crew.cjs").readCrew().names;
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    const pair = city.packs[2];
+    assert.equal(rules.frost.hazard(pair), "haste");
+    assert.equal(pair.health + pair.flankers.reduce((n, b) => n + b.health, 0), 18);
+    const ranged = r.valley(roster, true);
+    ranged.voyage = true;
+    const [archer, gunner] = ranged.crew.filter((m) => m.role === 7);
+    assert(r.issueOrder(ranged, archer.name, "bow"));
+    assert(r.issueOrder(ranged, gunner.name, "musket"));
+    advance(city, 775);
+    const copy = r.unpackWorld(r.packWorld(city), roster);
+    advance(city, 780);
+    assert.equal(pair.flankers[0].cast, city.tick);
+    assert.equal(city.crew[pair.flankers[0].aim].knock, city.tick);
+    for (const run of [city, copy, ranged]) advance(run, 996);
+    assert.equal(r.packWorld(copy), r.packWorld(city));
+    assert(!rules.frost.shattered(pair));
+    const fast = ranged.packs[2];
+    assert(fast.flankers.every((b) => b.cast === undefined));
+    assert(rules.frost.shattered(fast));
+    assert(fast.spent && fast.fall < pair.fall);
+  }
+  {
     const flight = (n) => r.newPacks(4, 4, 0, n)[2];
     for (const [n, count, hp] of [
       [6, 2, 6],
@@ -625,10 +650,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
   assert.ok(!full.packs[2].contacts.some((c) => c.serial && c.name === hunter.name));
   advance(t, fall);
   const events = t.packs[2].contacts;
+  assert(rules.frost.shattered(t.packs[2]));
   const awards = events.filter((c) => c.serial);
   assert.deepEqual(
     awards.map((c) => c.rare),
-    [false, false, false, false, false, false, false, false, true, false, true, true],
+    [true, true, true, false, false, false, false, false, true, true, true, true],
   );
   for (const c of awards) {
     const item = t.crew.find((m) => m.name === c.name).loot.find((p) => p.id === c.serial).item;

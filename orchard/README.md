@@ -321,6 +321,12 @@ stands. Fire resistance shortens their stagger. Briar delays a charge.
 Drop both flankers within one second of each other for an extra rare
 roll when the elder falls.
 
+In the southern reeds, two herons dive eight ticks apart. The first
+warning lasts 3.2 seconds. Haste brings each bird back every 1.6 seconds.
+Briar delays a dive. A bow and a musket can drop both birds before they strike. Drop both
+within a second for an extra rare roll on the mantled heron.
+The two-stop timing route keeps its original single-file encounter.
+
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
 the Sun Steps and Rimewater again. At Rimewater the city stops below a
 frozen ridge. The northern party climbs to the herd, the middle party

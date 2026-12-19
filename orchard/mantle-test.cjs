@@ -149,7 +149,8 @@ function check(r, loot) {
   t = r.unpackWorld(first, names);
   order(2, "store " + id);
   huntSilver();
-  advance(35239);
+  advance(35261);
+  assert.ok(t.expedition);
   const withSpare = r.packWorld(t);
   for (const source of [entry, withSpare])
     for (const missed of [false, true]) {

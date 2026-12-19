@@ -585,7 +585,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
             ? "mere"
             : slot === 0 && stop.id === "rimewater"
               ? "ridge"
-              : slot === 0 && !ahead && stop.id === "orchard"
+              : (slot === 0 || slot === 2) && !ahead && stop.id === "orchard"
                 ? "orchard"
                 : slot === 2 && (stop.guard === "drake" || stop.guard === "keeper")
                   ? stop.guard

@@ -391,6 +391,11 @@ function assignments(town) {
     const front = town.packs[0];
     front.flankers = orchardRules.frost.herd(parties[0].length);
     front.health = packCapacity(front, 0, town.journeys);
+    if (!town.lockCircuit) {
+      const reeds = town.packs[2];
+      reeds.flankers = orchardRules.frost.brood(0);
+      reeds.health = packCapacity(reeds, 2, town.journeys);
+    }
   }
   const front = town.packs[0];
   if (front.waiting && front.engine === "reaper" && front.flankers) {
@@ -501,7 +506,7 @@ function packCapacity(pack, place, age) {
   );
 }
 const beastCapacity = 112;
-function newPacks(journeys = 0, age = journeys, hunters, gardeners = 0) {
+function newPacks(journeys = 0, age = journeys, hunters, southHunters = 0, lockCircuit = false) {
   const packs = Array.from({ length: 3 }, () => ({
     rank: 0,
     lastHit: -100,
@@ -510,7 +515,10 @@ function newPacks(journeys = 0, age = journeys, hunters, gardeners = 0) {
     spent: false,
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
-  if (!journeys && hunters !== undefined) packs[0].flankers = orchardRules.frost.herd(hunters);
+  if (!journeys && hunters !== undefined) {
+    packs[0].flankers = orchardRules.frost.herd(hunters);
+    if (!lockCircuit) packs[2].flankers = orchardRules.frost.brood(0);
+  }
   if (circuit[journeys % circuit.length].id === "rimewater") {
     packs[0].nova = true;
     packs[0].flankers = orchardRules.frost.brood(0);
@@ -527,7 +535,7 @@ function newPacks(journeys = 0, age = journeys, hunters, gardeners = 0) {
   if (engine === "reaper") packs[0].flankers = orchardRules.frost.drones(hunters ?? 0);
   if (engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
-  if (guard === "keeper") packs[2].spirits = orchardRules.frost.gardenFlight(gardeners);
+  if (guard === "keeper") packs[2].spirits = orchardRules.frost.gardenFlight(southHunters);
   if (guard === "drake") packs[2].spirits = orchardRules.frost.brood(0);
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
   for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
@@ -752,22 +760,29 @@ function hunt(town, pack, place) {
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
   let hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
-  orchardRules.frost.advance(pack, hunters, town.tick, (target, ticks) => {
-    if (pack.nova) {
-      if (huntStyle(target)) return 0;
-      target.chilled = town.tick;
-      return roadStagger(target, ticks, "cold");
-    }
-    return roadStagger(
-      target,
-      hunters.length === 1 && orchardRules.frost.haste(pack) ? 5 : ticks,
-      engine || pack.guard === "keeper"
-        ? "lightning"
-        : pack.flankers && !pack.leech
-          ? "fire"
-          : "cold",
-    );
-  });
+  const reeds = place === 2 && orchardRules.frost.haste(pack);
+  orchardRules.frost.advance(
+    pack,
+    hunters,
+    town.tick,
+    (target, ticks) => {
+      if (pack.nova) {
+        if (huntStyle(target)) return 0;
+        target.chilled = town.tick;
+        return roadStagger(target, ticks, "cold");
+      }
+      return roadStagger(
+        target,
+        reeds || (hunters.length === 1 && orchardRules.frost.haste(pack)) ? 5 : ticks,
+        engine || pack.guard === "keeper"
+          ? "lightning"
+          : pack.flankers && !pack.leech
+            ? "fire"
+            : "cold",
+      );
+    },
+    reeds,
+  );
   if (!hunters.length) {
     pack.charge = 0;
     pack.target = null;
@@ -789,7 +804,7 @@ function hunt(town, pack, place) {
           : undefined,
       );
     pack.charge = engine ? engine.windup + 7 - pack.rank * 3 : pack.rank ? 25 : 33;
-    if (orchardRules.frost.haste(pack)) pack.charge = 16;
+    if (place === 0 && orchardRules.frost.haste(pack)) pack.charge = 16;
     if (guard) pack.charge = guard.interval - pack.rank * 3;
   }
   if (
@@ -2671,6 +2686,7 @@ function advanceTown(town, arrivals) {
               town.journeys,
               town.crew.filter((m) => m.role === 5).length,
               town.crew.filter((m) => m.role === 7).length,
+              town.lockCircuit,
             );
           }
           town.packs[0].waiting = false;

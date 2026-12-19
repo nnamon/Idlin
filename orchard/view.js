@@ -732,9 +732,12 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
       growth;
     return (10 + rank * 0.36 - distanceLeft / (42.2 * scale)) % 1;
   }
-  function animal(rank, pose, part, across, level, fall = 0, slot = rank) {
+  function animal(rank, pose, part, across, level, fall = 0, slot = rank, flight = 0) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
-    const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86) * growth;
+    const size =
+      (0.7 + level * 0.00034) *
+      (rank ? 1.04 : index === 2 && !lynx && slot >= 2 ? 0.68 : 0.86) *
+      growth;
     const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
     if (targets)
       targets[slot] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
@@ -742,8 +745,8 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const opacity = pen.globalAlpha;
     if (fall) pen.globalAlpha *= 1 - smoothUnit((fall - 0.65) / 0.35);
     if (lift) pen.globalAlpha *= 1 - 0.62 * lift;
-    ellipse(across + 2, level, 32 * shadow, 5.4 * shadow, "#18182867");
-    ellipse(across, level, 19 * shadow, 3.5 * shadow, "#1916234a");
+    ellipse(across + 2, level + flight, 32 * shadow, 5.4 * shadow, "#18182867");
+    ellipse(across, level + flight, 19 * shadow, 3.5 * shadow, "#1916234a");
     if (lift || lynx) pen.globalAlpha = opacity;
     if (lynx) {
       const ratio = size * (rank ? 1.18 : 1.04);
@@ -938,12 +941,14 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const step =
       pack.nova || pack.thorns ? 0 : smoothUnit(push / 10) * (1 - smoothUnit((push - 10) / 8));
     const victim = town.crew[hart.aim];
-    const start = left + (lynx ? (i ? 132 : 30) : i ? 196 : 112);
-    const level = base + (lynx ? (i ? 37 : 61) : i ? 4 : 38);
+    const bird = index === 2 && !lynx;
+    const start = left + (bird ? (i ? 190 : 106) : lynx ? (i ? 132 : 30) : i ? 196 : 112);
+    const level = base + (bird ? (i ? -45 : 56) : lynx ? (i ? 37 : 61) : i ? 4 : 38);
     const aim = step && victim?.fighting ? shorePoint(victim, victim.progress) : null;
     const run = aim ? step * (start - facing * aim[0] - 36) : 0;
     const x = start - run;
-    const y = level + (aim ? step * (aim[1] + (i ? 6 : -6) - level) : 0);
+    const flight = bird ? 104 * step * (1 - step) : 0;
+    const y = level + (aim ? step * (aim[1] + (i ? 6 : -6) - level) : 0) - flight;
     if (age >= 12) {
       if (targets) targets[i + 2] = [x, y - 9];
       continue;
@@ -985,16 +990,17 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
             : ((clock + 13 * i) % 41) / 41;
     animal(
       0,
-      lynx ? pose : moving || (pose !== 3 && step > 0 && push < 8) ? 5 : pose,
+      lynx || bird ? pose : moving || (pose !== 3 && step > 0 && push < 8) ? 5 : pose,
       moving
         ? track(i)
-        : !lynx && pose !== 3 && step > 0 && push < 8
+        : !lynx && !bird && pose !== 3 && step > 0 && push < 8
           ? Math.abs(run / 36) % 1
           : Math.min(1, Math.max(0, part)),
       x,
       y,
       Math.max(0, age / 12),
       i + 2,
+      flight,
     );
   }
   if (fallAge < 19) {

@@ -349,6 +349,8 @@ for (const interrupt of [false, true]) {
   const [hunter, partner] = town.crew.filter((member) => member.role === 7);
   Object.assign(hunter, { fighting: true, strike: 2 });
   Object.assign(partner, { fighting: true, strike: interrupt ? 7 : 0 });
+  // This fixture starts after the escorts fall.
+  delete town.packs[2].flankers;
   const pack = Object.assign(town.packs[2], { guard: "veil", rank: 1, charge: 3, target: hunter });
   for (let step = 0; step < 3; step++) {
     hunt(town, pack, 2);
@@ -381,6 +383,7 @@ for (const [winter, grip, mantle, ticks] of [
     hunter = town.crew.find((member) => member.role === 7);
   town.journeys = Number(winter);
   Object.assign(hunter, { grip, mantle, fighting: true, strike: 3 });
+  delete town.packs[2].flankers;
   const pack = Object.assign(town.packs[2], { target: hunter, charge: 1, rank: 1 });
   hunt(town, pack, 2);
   assert.equal(hunter.stagger, ticks);

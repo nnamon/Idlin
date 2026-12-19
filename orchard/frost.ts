@@ -104,6 +104,7 @@ export function advance<T extends Hunter>(
   hunters: T[],
   tick: number,
   stagger: (hunter: T, ticks: number) => number,
+  reeds = false,
 ) {
   const pair = pack.spirits ?? pack.flankers;
   if (!pair || pack.rank || pack.guard === "drake" || pack.thorns || pack.engine === "sower")
@@ -138,7 +139,9 @@ export function advance<T extends Hunter>(
           : pack.engine
             ? 22 + i * (pair.length > 2 ? 5 : 11)
             : pack.flankers
-              ? 14 + i * 7
+              ? reeds
+                ? 32 + i * 8
+                : 14 + i * 7
               : moths
                 ? 18 + i * (pair.length > 2 ? 6 : 11)
                 : 23 + i * 11
@@ -153,7 +156,7 @@ export function advance<T extends Hunter>(
       continue;
     }
     spirit.cast = tick;
-    spirit.windup = moths ? 38 : pack.engine ? 36 : pack.flankers ? 24 : 34;
+    spirit.windup = reeds ? 16 : moths ? 38 : pack.engine ? 36 : pack.flankers ? 24 : 34;
     if (((pack.spirits && !moths) || pack.leech) && target.grip) continue;
     if (pack.leech && spirit.health < spirit.max) {
       spirit.health = Math.min(spirit.max, spirit.health + 2);
