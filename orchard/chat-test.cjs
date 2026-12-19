@@ -52,9 +52,9 @@ async function check(folder) {
   const ramp = orderInput(crew, viewer, { privateReply: (_, reply) => repliesAtRamp.push(reply) });
   const ask = (id) => ramp({ type: "message", account: one, id, text: "!help" });
   for (let i = 0; i < 4; i++) ask("ramp" + i);
-  // The ferry docks after six 32 ms steps. Ordinary boarding follows at 24 ms.
+  // The ferry docks after six 32 ms steps. The final haul follows at 18 ms.
   const askedAt = viewer.playedMillis();
-  for (let i = 0; i < 39; i++) viewer.step();
+  for (let i = 0; i < 50; i++) viewer.step();
   assert.equal(viewer.playedMillis() - askedAt, 984);
   ask("early");
   await flush();
@@ -63,7 +63,7 @@ async function check(folder) {
   ask("ready");
   await flush();
   assert.equal(repliesAtRamp.length, 5);
-  assert.equal(feed.read()[0].remaining, 80 - 1008 / 100);
+  assert.equal(feed.read()[0].remaining, 80 - 1002 / 100);
   feed.close();
   assert(!say("Room closed"));
   const open = () => openVoyage(crew.names, file, undefined, crew);

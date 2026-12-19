@@ -12,6 +12,7 @@ type Clock = {
   raises?: number;
   duration?: number;
   phase?: string;
+  crew?: readonly { role: number; progress: number }[];
   expedition?: unknown;
   ferry?: unknown;
   open?: number;
@@ -45,7 +46,11 @@ export function floodMillis(world: Clock) {
 export function stepMillis(world: Clock) {
   if (world.expedition) return 100;
   if (world.phase === "travel") return 24;
-  if (world.phase === "boarding") return world.ferry ? 32 : 24;
+  if (world.phase === "boarding") {
+    if (world.ferry) return 32;
+    // Keep pickup and delivery on the same simulation ticks as saved voyages.
+    return world.crew?.some((m) => m.role < 2 && m.progress > 0) ? 18 : 24;
+  }
   if (world.phase === "unloading") return 24;
   if (bridgeSteps(world)) return crossingMillis;
   if (

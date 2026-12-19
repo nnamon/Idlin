@@ -82,7 +82,16 @@ function checkCadence() {
               : town.raises === 1 && town.open && town.duration - town.open < 100
                 ? 40
                 : 100
-            : { boarding: town.ferry ? 32 : 24, field: 100, travel: 24, unloading: 24 }[stage];
+            : {
+                boarding: town.ferry
+                  ? 32
+                  : town.crew.some((m) => m.role < 2 && m.progress > 0)
+                    ? 18
+                    : 24,
+                field: 100,
+                travel: 24,
+                unloading: 24,
+              }[stage];
         if (stage === "landing" && town.open && town.raises === 1) {
           floodAt ??= total + 41000;
           assert.equal(total + require("./deck.ts").floodMillis(town), floodAt);
@@ -101,7 +110,11 @@ function checkCadence() {
         assert.equal(live.currentTick(), town.tick);
       }
       if (stage === "landing") assert.deepEqual([...periods], [20, 40, 100]);
-      if (stage === "boarding") assert.deepEqual([...periods], [32, 24]);
+      if (stage === "boarding") {
+        assert.deepEqual([...periods], [32, 18, 24]);
+        // 150 rescue steps, 162 finishing the haul and 166 on deck.
+        assert.equal(total - start, 11700);
+      }
       if (stage === "travel") {
         assert.equal(total - start, 10320);
         restart.stop();

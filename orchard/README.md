@@ -501,7 +501,8 @@ The last six scouts work at court while the front ranks cross. The workshops
 supply the next lift and the drive.
 At Orchard Lock the first lift and bridge approach take 100 steps at
 40 ms each. The flood clock includes those four seconds.
-Boarding and unloading take 24 ms per step. During a ferry rescue,
+Boarding and unloading take 24 ms per step. While the last oil and iron
+carriers finish their rounds, boarding takes 18 ms per step. During a ferry rescue,
 boarding stays at 32 ms per step. Travel takes 430 steps at 24 ms each
 (10.32 seconds). Combat, later open lifts and Alder Basin run at ten ticks
 per second. The owner reads one
