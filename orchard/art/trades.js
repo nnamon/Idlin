@@ -482,45 +482,24 @@ function deckTrades(camera, clock) {
   pen.save();
   pen.translate(left, base);
   pen.scale(camera.zoom, camera.zoom);
-  const brass = "#e8bc76",
-    iron = "#282530";
-  function spool(across, level, turn) {
-    pen.save();
-    pen.translate(across, level);
-    pen.rotate(turn);
-    disc(0, 0, 10, 10, iron);
-    disc(0, 0, 9, 9, brass);
-    disc(0, 0, 7.6, 7.6, "#493638");
-    for (let spoke = 0; spoke < 5; spoke++) {
-      pen.rotate(Math.PI * 0.4);
-      rod(0, 0, 8, 0, 1.45, "#bc8650");
-    }
-    disc(0, 0, 2.6, 2.6, brass);
-    pen.restore();
-  }
+  const brass = "#e8bc76";
   const worker = town.crew.find(
     (member) => member.work?.riveting || (member === town.freight?.smith && member.work?.setting),
   );
   const turn = worker ? (worker.work.beat ?? town.travel) * 0.4 + (clock % 1) * 0.4 : 0;
+  pen.save();
+  pen.imageSmoothingQuality = "high";
   disc(609, 390, 32, 4, "#18151f75");
-  path("M577 383L602 364L634 365L637 391H589Z", "#382b28");
-  path("M584 382L605 368H631L634 386H594Z", "#865032");
-  rod(578, 377, 605, 363, 3, iron);
-  rod(578, 376, 605, 362, 1, brass);
-  rod(593, 389, 637, 389, 3, iron);
-  for (const level of [359, 378]) rod(604, level, 628, level, 2, iron);
-  rod(603, 370, 603, 389, 5, iron);
-  rod(629, 370, 629, 389, 5, iron);
-  spool(604, 369, turn);
-  spool(628, 369, turn);
-  if (town.parts) {
-    for (let index = 0; index < Math.min(town.parts, 4); index++) {
-      const home = 603 + index * 8;
-      disc(home, 386, 5, 6, iron);
-      disc(home, 385, 4, 5, brass);
-      disc(home, 385, 2.5, 3.5, iron);
-    }
+  for (let i = 0; i < 5; i++)
+    strut(pen, 578 + i * 4, 380 + i * 2, 605 + i * 7, 363 + i * 5, 8, "oak");
+  strut(pen, 592, 389, 639, 389, 5);
+  for (const level of [359, 378]) strut(pen, 601, level, 632, level, 4);
+  for (const x of [604, 628]) {
+    strut(pen, x, 365, x, 391, 7);
+    bearing(pen, x, 369, 11, turn, 5);
   }
+  for (let i = 0; i < Math.min(town.parts ?? 0, 4); i++) bearing(pen, 603 + i * 8, 385, 5.5, 0, 5);
+  pen.restore();
   const brocade = town.reelBearing === "installed";
   if (brocade) courtReel(clock);
   for (const member of town.crew) {

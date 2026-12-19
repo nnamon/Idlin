@@ -1114,15 +1114,9 @@ function kilnView(camera, fraction) {
     pen.restore();
   }
   const turn = job ? Math.max(0, Math.min(54, age - job.turn)) : 0;
-  line(13, 14, 13, -13, "#352124", 4);
-  line(12, 14, 12, -13, "#d69b52", 1);
-  ellipse(13, -13, 10, 10, "#211d23");
-  ellipse(13, -13, 8, 8, "#b78044");
-  ellipse(13, -13, 6, 6, "#352323");
-  for (let spoke = 0; spoke < 6; spoke++) {
-    const angle = (spoke * Math.PI) / 3 - (turn * Math.PI) / 9;
-    line(13, -13, 13 + 8 * Math.cos(angle), -13 + 8 * Math.sin(angle), "#dbaa62", 1.4);
-  }
+  pen.imageSmoothingQuality = "high";
+  strut(pen, 13, 15, 13, -14, 5);
+  bearing(pen, 13, -13, 11, -(turn * Math.PI) / 9, 6);
   if (turn > 0 && turn < 54) {
     line(-12, 7, 5, 7, "#2f2028", 5);
     line(-10, 5, 4, 5, "#a07b57", 2);
@@ -1263,19 +1257,13 @@ function glassShops(camera, fraction) {
           pen.translate(-32 + 16 * reach, 13 - 50 * reach);
           line(12, -22, 31, -18, "#f6dfac", 1.2);
         }
-        ellipse(12, -13, 10, 10, "#24262d");
-        ellipse(12, -13, 8, 8, "#8d6740");
-        ellipse(12, -13, 6, 6, "#393034");
-        for (let spoke = 0; spoke < 6; spoke++) {
-          const angle =
-            (spoke * Math.PI) / 3 +
-            (maker?.work.spinning
-              ? ((maker.work.beat + fraction) * Math.PI * 2) / 13
-              : owner
-                ? (owner.work.beat + fraction) * 0.25
-                : 0);
-          line(12, -13, 12 + Math.cos(angle) * 7, -13 + Math.sin(angle) * 7, "#dfa869", 1.5);
-        }
+        const rotation = maker?.work.spinning
+          ? ((maker.work.beat + fraction) * Math.PI * 2) / 13
+          : owner
+            ? (owner.work.beat + fraction) * 0.25
+            : 0;
+        pen.imageSmoothingQuality = "high";
+        bearing(pen, 12, -13, 11, rotation, 6);
         pen.restore();
       } else if (!maker && !owner && !reserved)
         for (const offset of [5, 9]) {

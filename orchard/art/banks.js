@@ -2747,33 +2747,17 @@ function paintBanks(winter = false, reach = 0) {
           if (fire) mist(across, 44, 37, 39, "#ff843f6e");
         }
         for (const across of [-82, -48, 52, 83]) {
-          slab(
-            across - 4,
-            -3,
-            8,
-            84,
-            metal(across - 4, across + 4, "#ba7546", "#563734", "#241d25"),
-          );
-          for (const top of [3, 9, 57, 64]) slab(across - 6, top, 12, 3, "#99673f");
-          path(`M${across} 27q0 -22 19 -22`, iron, 4);
+          strut(brush, across, -5, across, 82, 10);
+          for (const top of [3, 9, 57, 64]) strut(brush, across - 6, top, across + 6, top - 0.5, 4);
+          pipe(`M${across} 27q0 -22 19 -22`, 4);
         }
-        for (const [left, level, radius] of [
-          [-18, 58, 16],
-          [18, 53, 13],
-          [40, 61, 8],
+        for (const [left, level, radius, teeth] of [
+          [-18, 58, 16, 7],
+          [18, 53, 13, 6],
+          [40, 61, 8, 5],
         ]) {
-          patch(left, level, radius, radius, "#191721");
-          patch(left, level, radius - 2, radius - 2, "#9a5937");
-          patch(left, level, radius - 4, radius - 4, "#281f27");
-          for (let spoke = 0; spoke < 8; spoke++)
-            stroke(
-              left,
-              level,
-              left + (radius - 3) * cos((spoke * PI) / 4),
-              level + (radius - 3) * sin((spoke * PI) / 4),
-              "#925937",
-              1.3,
-            );
+          patch(left + 1, level + 2, radius + 1, radius, "#201b22b8");
+          bearing(brush, left, level, radius, level / 9, teeth);
         }
         pipe("M-58 54V20Q-58 12 -49 12H-19Q-10 12 -10 22V48", 4);
         pipe("M18 51V21Q18 12 28 12H86V71", 5);
@@ -2826,14 +2810,8 @@ function paintBanks(winter = false, reach = 0) {
           patch(across, 1, 1.6, 1.6, "#f0c784");
         }
         for (const across of [-87, 86]) {
-          slab(
-            across - 6,
-            7,
-            12,
-            78,
-            metal(across - 6, across + 6, "#37222b", "#cf874a", "#694530", "#241923"),
-          );
-          for (const top of [8, 13, 63, 71]) slab(across - 8, top, 16, 3, "#b5824a");
+          strut(brush, across, 4, across, 87, 15);
+          for (const top of [8, 13, 63, 71]) strut(brush, across - 9, top, across + 9, top - 1, 5);
         }
         mist(9, 39, 49, 30, "#ff893b47");
         brush.save();
@@ -3052,6 +3030,65 @@ function paintBanks(winter = false, reach = 0) {
       "M61 338L144 291H568L697 354H791L756 445Q740 459 602 459H173Q82 438 61 338Z",
       wash(320, 458, "#322b27", "#171e28", "#222d32", "#101723"),
     );
+    // Light from the high windows catches the left shoulder of each copper plate.
+    function pressureVessel() {
+      const held = grain;
+      const pull = rake(brush, wear);
+      const tones = [
+        ["#55423a", "#754835", "#53615a"],
+        ["#ad714a", "#965939", "#907258"],
+        ["#cb8c57", "#e3ac70", "#ba7442"],
+        ["#a45f35", "#985936", "#b57544"],
+        ["#78442f", "#734235", "#795440"],
+        ["#513535", "#583731", "#3e3433"],
+      ];
+      // Overlap short courses around the belly. Narrow the top two into the neck.
+      const courses = [
+        [-5, 19],
+        [-10, 20],
+        [-15, 21],
+        [-20, 21],
+        [-25, 21],
+        [-30, 20],
+        [-35, 17],
+        [-39, 13],
+        [-42, 8],
+        [-47, 6],
+      ];
+      for (const [y, width] of courses) pull(-width - 2, y, width + 3, y - 1, 10, "#422e30");
+      for (const [y, width] of courses) {
+        for (let i = 0; i < 6; i++) {
+          const palette = tones[i];
+          const x = width * (i / 3 - 1),
+            height = y - Math.abs(i - 2.4) * 0.72;
+          pull(
+            x - 1,
+            height,
+            x + width * 0.45,
+            height + wear() * 3 - 1.5,
+            8,
+            palette[Math.floor(wear() * 3)],
+          );
+        }
+      }
+      pull(-15, -34, -7, -41, 2.8, "#ffcd87");
+      pull(-10, -28, -9, -15, 3, "#efae6494");
+      pull(14, -33, 17, -12, 5, "#3d57516b");
+      pull(-9, -44, 9, -45, 4, "#3e3530");
+      pull(-8, -46, 4, -46, 1.7, "#dfad74");
+      for (const y of [-30, -10]) {
+        for (let i = -3; i < 3; i++) {
+          const x = i * 7,
+            h = y + 3 - i * i * 0.38,
+            k = y + 3 - (i + 1) * (i + 1) * 0.38;
+          pull(x - 2, h, x + 9, k, 5.4, "#312a2b");
+          pull(x - 2, h - 1, x + 9, k - 1, 2.8, i < 0 ? "#86705a" : "#50615b");
+          pull(x - 1, h - 2, x + 6, k - 2, 1.1, i < 1 ? "#e1bb83" : "#9a7f61");
+          pull(x + 2, h, x + 4, h, 1.6, "#d4a569");
+        }
+      }
+      grain = held;
+    }
     function foundry() {
       const held = seed;
       slab(107, 312, 475, 78, wash(312, 392, "#101923", "#2c2627", "#714336"));
@@ -3088,24 +3125,7 @@ function paintBanks(winter = false, reach = 0) {
       ])
         local(left, base, ratio, () => {
           patch(0, 0, 26, 6, "#170f1bbe");
-          const body = metal(
-            -22,
-            22,
-            "#341e28",
-            "#884328",
-            "#d18243",
-            "#ffcd80",
-            "#9c4c29",
-            "#51272a",
-            "#301c22",
-          );
-          path("M-19 -2Q-28 -36 -7 -42L-6 -52H6L7 -42Q28 -36 19 -2Z", body);
-          for (const level of [-30, -10]) {
-            path(`M-20 ${level}q20 7 40 0`, iron, 4);
-            path(`M-20 ${level - 1}q20 7 40 0`, gold, 1.3);
-            for (let rivet = -16; rivet < 20; rivet += 8)
-              patch(rivet, level + 3 - rivet * rivet * 0.008, 1, 1, "#efc588");
-          }
+          pressureVessel();
           pipe("M-3 -47v-8q0 -6 7 -6h23", 4);
           pipe("M11 -16h16v11", 3);
         });
