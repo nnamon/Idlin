@@ -60,7 +60,7 @@ function check(rules) {
   for (const patch of [
     { stores: { Hemp: 3, Wool: 2 } },
     { stores: { Hemp: 4, Wool: 1 } },
-    { phase: "landing" },
+    { phase: "unloading" },
     { expedition: {} },
     { commission: { client: owner() } },
   ])
@@ -404,7 +404,7 @@ function salvage(rules) {
       ])
         assert(!rules.loot.order(t, { ...m, loot: [{ ...spare, ...patch }] }, cmd));
       assert(!rules.loot.order({ ...t, expedition: {} }, m, cmd));
-      assert(!rules.loot.order({ ...t, phase: "landing" }, m, cmd));
+      assert(!rules.loot.order({ ...t, phase: "unloading" }, m, cmd));
       assert(!t.stores?.Hemp && !t.stores?.Wool);
       const before = r.packWorld(t);
       const { localClock } = require("./clock.cjs");
@@ -434,6 +434,39 @@ function salvage(rules) {
           (p) => p.id === id && p.state === "worn" && p.item.unique === "hoist",
         ),
       );
+      t = r.unpackWorld(before, names);
+      const hero = () => t.crew[m.index];
+      const coat = () => hero().loot.find((p) => p.id === id);
+      const limit = t.tick + 4000;
+      while (!hero().fighting && t.tick < limit) r.stepVoyage(t);
+      assert(hero().fighting);
+      const hunt = r.packWorld(t);
+      for (const phase of ["landing", "boarding"]) {
+        t = r.unpackWorld(hunt, names);
+        while (t.phase !== phase && t.tick < limit) r.stepVoyage(t);
+        assert.equal(t.phase, phase);
+        assert(order("ready " + spare.id));
+        assert(!order(cmd));
+        assert(order("ready " + id));
+        assert(order(cmd));
+        assert(!order(recipe.command));
+        assert(order("ready cancel"));
+        const glass = hero().stash;
+        assert(order(recipe.command));
+        assert.equal(hero().stash, glass - 3);
+        assert(!order("wear " + id));
+        assert(order("ready " + id));
+        assert.equal(coat().state, "stored");
+        assert(!order("salvage " + id));
+        const restart = r.unpackWorld(r.packWorld(t), names);
+        while (hero().readyGear && t.tick < limit) {
+          r.stepVoyage(t);
+          r.stepVoyage(restart);
+        }
+        assert.equal(coat().state, "worn");
+        assert.equal(coat().item.unique, "hoist");
+        assert.equal(r.packWorld(t) === r.packWorld(restart), true);
+      }
       return r.packWorld(copy);
     }
   }

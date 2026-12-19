@@ -579,10 +579,10 @@ Numbers in parentheses show your glass and the city's stock. Send `!else site co
 to seek Copper in the Basin. Chat spends immediately. The local card
 asks you to confirm. The same locks apply as for Temper. Send `!help reforge` for the prices.
 
-During travel, rig a stored level 10 or higher magic padded coat with
+During regional hunts, boarding or travel, rig a stored level 10 or higher magic padded coat with
 `!hoist 43 keep 1`. Replace 43 with its number and choose the line to keep.
 The other line is lost. Hoist costs 3 personal glass, 4 city Hemp and 2 city
-Wool. The same locks apply as for Temper. Loot shows both choices before
+Wool. Finish any booking or commission first. Loot shows both choices before
 you pay. Send `!help hoist` for the recipe.
 
 During travel, use `!reel 45 keep 1` on a stored level 10+ magic charm
@@ -603,10 +603,13 @@ Wear Hoist into the Basin. On a lethal hit it tears back to a magic coat
 with the same number and the line you kept. In a breach you keep fighting
 at 1 HP. Finish the fight before the next hit.
 
-During travel, `!salvage 17` permanently dismantles your stored or stashed
+During a regional hunt, boarding or travel, `!salvage 17` permanently dismantles your stored or stashed
 drop #17. The city gets 4 Hemp and 2 Wool, enough cloth for one Hoist.
 Check the number with `!bag` first. Worn gear, offers and queued swaps are
-protected. Finish any booking before salvaging.
+protected. Finish any booking before salvaging. You can rig a stored Hoist
+in the same window. Rig it before you send `!ready` or cancel the queued
+swap first. The coat stays in storage until departure.
+
 On a gathering expedition the fifth wound sends you home at 1 HP even
 if you chose Push. You can rig the coat again during travel.
 
@@ -663,10 +666,12 @@ upgrade, taking off the tawny mantle before the clasp closes makes
 a separate silver mantle for one glass. Without glass, you keep the
 fur for a later crossing.
 
-During travel outside the Basin, `!stash 39` moves a stored hunt item
-to one of twelve places aboard. Use `!store 39` first if you wear it.
-An offered piece must stay in the bag. A stashed piece keeps its number
-and rolls through a fall or missed departure. It gives no bonuses.
+Regional drops need bag space. When the bag fills, check `!bag` for a
+spare you can move. During hunts, boarding or travel, `!stash 39` moves
+a stored hunt item to one of twelve places aboard. Offered and queued
+pieces stay put. Use `!store 39` during travel first if you wear it.
+A stashed piece keeps its number and rolls through a fall or missed
+departure. It gives no bonuses.
 Use `!take 39` to put it back in a free bag place before wearing,
 giving or discarding it. The Loot card shows both counts.
 

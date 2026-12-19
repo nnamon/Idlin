@@ -1787,6 +1787,95 @@ function fallenBlade(x, y, age, index) {
   ellipse(0, -24, 2.5, 2.5, "#deb273");
   pen.restore();
 }
+// The long facets face the same light as the antlers. The fan folds on impact.
+function iceSpire(length, width) {
+  const path = (color, ...points) => {
+    pen.fillStyle = color;
+    pen.beginPath();
+    for (let i = 0; i < points.length; i += 2) pen.lineTo(points[i], points[i + 1]);
+    pen.closePath();
+    pen.fill();
+  };
+  const h = -length,
+    w = width;
+  path("#153459", 0, 0, -w, h * 0.65, 0, h, w, h * 0.73);
+  const sheen = pen.createLinearGradient(0, 0, 0, h);
+  sheen.addColorStop(0, "#171e40");
+  sheen.addColorStop(0.4, "#294466");
+  sheen.addColorStop(0.53, "#7295ac");
+  sheen.addColorStop(0.57, "#457397");
+  sheen.addColorStop(0.76, "#a8dbdf");
+  sheen.addColorStop(1, "#efffff");
+  path(sheen, 0, 0, -w, h * 0.65, 0, h, w * 0.16, h * 0.55);
+  path("#c2f5ff80", -w, h * 0.65, 0, h, w * 0.16, h * 0.55);
+  path("#87dcecaa", 0, h, w, h * 0.73, w * 0.16, h * 0.55);
+  path("#142d5f8a", 0, 0, w * 0.16, h * 0.55, w, h * 0.73);
+  path("#f6ffff", 0, h, -w, h * 0.65, -w * 0.64, h * 0.69);
+}
+function rimeWings(x, y, enemy, t, prep) {
+  const fade = enemy.hp ? 1 : 1 - smoothUnit((t - enemy.fall) / 11);
+  if (!fade) return;
+  pen.save();
+  pen.globalAlpha *= fade;
+  pen.translate(x, y - 95 * fade);
+  pen.globalAlpha *= 0.75 + 0.25 * prep;
+  breachLight(0, -50, 320, "#5bbcff91");
+  const fold = smoothUnit((t - enemy.slam) / 6) * (1 - smoothUnit((t - enemy.slam - 6) / 12));
+  for (const side of [-1, 1]) {
+    pen.save();
+    pen.scale(side, 1);
+    for (let i = 7; i >= 0; i--) {
+      pen.save();
+      pen.rotate(0.44 + i * 0.195 + 0.14 * Math.sin(0.09 * t + i * 0.4) + 0.2 * fold - 0.14 * prep);
+      const len =
+        (191 + 87 * Math.sin(i * 0.56) + enemy.phase * 12 + prep * 19 - (i % 2) * 35) *
+        (1 - 0.29 * fold) *
+        fade;
+      pen.translate(0, -14);
+      iceSpire(len, 15 + 3 * enemy.phase);
+      pen.save();
+      pen.rotate(0.092);
+      iceSpire(len * 0.71, 12);
+      pen.restore();
+      if (prep) breachLight(0, -len, 36 * prep, "#96ffffee");
+      pen.restore();
+    }
+    pen.restore();
+  }
+  pen.restore();
+}
+function rimeVolley(targets, prep, age, second) {
+  const hit = age >= 0;
+  pen.save();
+  for (const {
+    point: [x, y],
+    shield,
+  } of targets) {
+    pen.save();
+    pen.translate(x, y - 14);
+    if (targets.length > 24) pen.scale(0.6, 0.6);
+    if (hit) {
+      pen.globalAlpha *= 1 - age / 10;
+      breachLight(0, 0, 42, shield ? "#6dfff9" : "#989aff");
+      for (let i = 0; i < 5; i++) {
+        pen.save();
+        pen.rotate((i - 2) * 0.54);
+        pen.translate(0, -age * 3);
+        iceSpire(9 + age * 2, 4);
+        pen.restore();
+      }
+    } else {
+      const height = second ? 125 - 75 * prep ** 3 : -135 + 85 * prep ** 3;
+      pen.translate(0, height);
+      if (!second) pen.rotate(Math.PI);
+      pen.globalAlpha *= 0.45 + 0.55 * prep;
+      breachLight(0, -24, 45, "#a4deffbb");
+      iceSpire(19 + 40 * prep, 5 + 6 * prep);
+    }
+    pen.restore();
+  }
+  pen.restore();
+}
 function drawBreach(world, fraction) {
   const b = world.breach;
   const t = b.tick + fraction;
@@ -1803,6 +1892,7 @@ function drawBreach(world, fraction) {
   for (const [zone, enemy] of b.bands.entries()) {
     const [x, y] = breachCourts[zone];
     const boss = zone === 2;
+    const ice = boss && b.rime;
     const team = b.party.map((h, i) => ({ h, i })).filter(({ h }) => h.zone === zone);
     if (!team.length) continue;
     const radius = boss ? 291 : 179;
@@ -1811,14 +1901,20 @@ function drawBreach(world, fraction) {
     const wind = enemy.charge <= warning && enemy.hp > 0 && !b.end;
     const time = t - enemy.slam;
     const aimed = [x - (boss ? 240 : 68), y + 34];
-    const shade = zone === 0 ? "#242531c7" : zone === 1 ? "#321c3ad9" : "#420f14e8";
+    const shade = ice
+      ? "#173473ee"
+      : zone === 0
+        ? "#242531c7"
+        : zone === 1
+          ? "#321c3ad9"
+          : "#420f14e8";
     pen.save();
     pen.translate(x, y);
     pen.scale(1, 0.65);
     breachLight(0, 0, radius * 1.65, shade);
     pen.restore();
-    const sweep = boss && wind && enemy.attack % 2 === 1;
-    const swept = boss && enemy.attack % 2 === 0 && time >= 0 && time < 10;
+    const sweep = boss && wind && (ice || enemy.attack % 2 === 1);
+    const swept = boss && (ice || enemy.attack % 2 === 0) && time >= 0 && time < 10;
     if (wind && !sweep) {
       const prep = 1 - (enemy.charge - fraction) / warning;
       breachRing(x, y, radius * (1 - 0.65 * prep), enemy.phase, t, 0.36 + 0.58 * prep);
@@ -1827,7 +1923,7 @@ function drawBreach(world, fraction) {
     if (!swept && time >= 0 && time < 10)
       breachRing(x, y, 24 + (radius * time) / 9, enemy.phase, t, 1 - time / 10);
     const body = {
-      guard: boss ? "drake" : zone === 0 ? "widow" : "keeper",
+      guard: (b.rime ? ["drake", "keeper", "widow"] : ["widow", "keeper", "drake"])[zone],
       rank: 1,
       entry: -30,
       fallenRank: 1,
@@ -1841,7 +1937,18 @@ function drawBreach(world, fraction) {
     };
     const targets = [];
     const mouth = sweep || swept ? [] : undefined;
-    drawGuard(pen, body, x, y, t, aimed, targets, boss ? 3.48 + enemy.phase * 0.19 : 1.55, mouth);
+    if (ice) rimeWings(x, y, enemy, t, wind ? 1 - (enemy.charge - fraction) / warning : 0);
+    drawGuard(
+      pen,
+      body,
+      x,
+      y,
+      t,
+      aimed,
+      targets,
+      ice ? 3.12 + enemy.phase * 0.1 : boss ? 3.48 + enemy.phase * 0.19 : 1.55,
+      mouth,
+    );
     for (const [j, m] of enemy.flankers.entries()) {
       const angle = boss
         ? ((j + 0.5) * Math.PI) / enemy.flankers.length
@@ -1852,7 +1959,7 @@ function drawBreach(world, fraction) {
       if (!m.health && t - m.fall > 13) continue;
       const add = {
         ...body,
-        guard: zone === 1 ? "keeper" : "drake",
+        guard: zone === 1 || ice ? "keeper" : "drake",
         rank: 0,
         fallenRank: 0,
         spent: !m.health,
@@ -1952,7 +2059,9 @@ function drawBreach(world, fraction) {
           shield: swept ? h.guard === enemy.slam : h.blocking,
         }))
         .sort((a, b) => a.point[0] - b.point[0]);
-      titanSweep(mouth, struck, t, 1 - (enemy.charge - fraction) / warning, swept ? time : -1);
+      const prep = 1 - (enemy.charge - fraction) / warning;
+      if (ice) rimeVolley(struck, prep, swept ? time : -1, enemy.attack % 2 === 1);
+      else titanSweep(mouth, struck, t, prep, swept ? time : -1);
     }
     const shown = new Set();
     // A raid can bank 300 drops at once. Share beams within each rarity
@@ -2018,7 +2127,9 @@ function drawBreach(world, fraction) {
   if (b.party.some((h) => h.zone === 2)) {
     pen.fillStyle = "#140d19eb";
     pen.fillRect(725, 65, 470, 13);
-    pen.fillStyle = ["", "#da5843", "#eb7437", "#ffe088"][titan.phase];
+    pen.fillStyle = b.rime
+      ? ["", "#3887d3", "#74e8f4", "#fcf9ef"][titan.phase]
+      : ["", "#da5843", "#eb7437", "#ffe088"][titan.phase];
     pen.fillRect(728, 68, (464 * titan.hp) / titan.max, 7);
     for (const notch of [882, 1037]) {
       pen.fillStyle = "#160f1b";
@@ -2033,7 +2144,10 @@ function drawBreach(world, fraction) {
       : b.end
         ? "Returning"
         : b.party.some((h) => h.zone === 2)
-          ? "Ash King" + (b.tier ? " +" + b.tier : "") + " · " + ["", "I", "II", "III"][titan.phase]
+          ? (b.rime ? "Rime Queen" : "Ash King") +
+            (b.tier ? " +" + b.tier : "") +
+            " · " +
+            ["", "I", "II", "III"][titan.phase]
           : "Strongholds",
   );
   get("shield-status").hidden = true;
