@@ -11,6 +11,13 @@ detours. The page runs one local world with the 15 citizens from
 `content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
 server or its saves. Ordinary hunts run the shared Tactics VM.
 
+In chat, send `!hero storm` to equip Chain Lightning or `!hero frost` to equip
+Frost Nova. Send `!hero` for your rank and progress. Stormcaller bolts jump
+to two other foes at first and up to six at rank five. Frostbinders delay
+the pack's attacks for five to nine ticks. Overlapping freezes share one
+window. Both spells trigger on a trail or Basin hit, with 32 ticks between
+casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
+
 Follow a hunter and press 1 to stay for the leader if another hunter
 stays and the flood is more than 15 seconds away. Press 1 again to use
 the same time limit alone. G returns to the fixed choices. The local

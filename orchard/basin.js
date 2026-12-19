@@ -208,15 +208,23 @@ function basinHit(
   hold,
   slot,
   world,
+  town,
 ) {
+  const owner = town?.crew.find((m) => m.name === name);
+  function spell() {
+    return orchardRules.heroes.cast(owner, town?.tick, site, tick, slot);
+  }
   if (slot !== undefined) {
     const young = (site.spirits ?? site.flankers)[slot];
     if (!young.health) return;
-    const dealt = Math.min(damage, young.health);
+    const cast = spell();
+    const dealt = Math.min(damage + (cast?.bonus ?? 0), young.health);
     young.health -= dealt;
     young.hit = tick;
     if (!young.health) young.fall = tick;
-    orchardRules.combat.impact(site, tick, name, crit, dealt, young.health).spirit = slot;
+    const contact = orchardRules.combat.impact(site, tick, name, crit, dealt, young.health);
+    contact.spirit = slot;
+    if (cast) Object.assign(contact, cast.mark);
     if (site.engine === "sower") {
       if (!young.health && style === "Sword") {
         const attacker = world.crew.find((m) => m.name === name);
@@ -240,10 +248,14 @@ function basinHit(
   }
   if (!site.hp) return;
   const beforeHit = site.hp;
-  site.hp = Math.max(0, site.hp - damage);
+  const cast = spell();
+  site.hp = Math.max(0, site.hp - damage - (cast?.bonus ?? 0));
   site.lastHit = tick;
   if (name !== undefined)
-    orchardRules.combat.impact(site, tick, name, crit, beforeHit - site.hp, site.hp);
+    Object.assign(
+      orchardRules.combat.impact(site, tick, name, crit, beforeHit - site.hp, site.hp),
+      cast?.mark,
+    );
   holdCharge(site, style, tick, hold);
   if (!site.hp) {
     if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));
@@ -517,7 +529,7 @@ function stepBasin(world, town) {
     town?.journeys ?? 0,
     basinStyles,
     (site, style, tick, name, crit, damage, hold, slot) =>
-      basinHit(site, style, tick, name, crit, damage, hold, slot, world),
+      basinHit(site, style, tick, name, crit, damage, hold, slot, world, town),
   );
   for (const site of world.sites) {
     if (site.engine === "sower") continue;
@@ -640,6 +652,7 @@ function stepBasin(world, town) {
             undefined,
             slot,
             world,
+            town,
           );
         else {
           const [left, base] = position(site.road, member.run);

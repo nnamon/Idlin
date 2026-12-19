@@ -253,8 +253,9 @@ function orderInput(crew, owner, output = {}) {
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
     const inspection =
-      typeof message === "string" &&
-      /^!(?:rules|help|bag|item|stock|skills|status)(?: |$)/.test(message);
+      message === "!hero" ||
+      (typeof message === "string" &&
+        /^!(?:rules|help|bag|item|stock|skills|status)(?: |$)/.test(message));
     const waiting = {
       accepted: false,
       hint:
@@ -325,7 +326,7 @@ function orderInput(crew, owner, output = {}) {
           response = waiting;
           return false;
         }
-        if (/^!(?:bag|item|stock|skills|status)(?: |$)/.test(message)) {
+        if (message === "!hero" || /^!(?:bag|item|stock|skills|status)(?: |$)/.test(message)) {
           response = owner.inventory(sender, message);
           return !!response?.accepted;
         }
@@ -358,7 +359,10 @@ function orderInput(crew, owner, output = {}) {
         : owner.chat(sender, message);
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
-        if (city && streamer && owner.cityHelp) response.hint = owner.cityHelp(message, accepted);
+        if (typeof message === "string" && message.startsWith("!hero "))
+          response.hint = owner.inventory?.(sender, "!hero")?.hint;
+        else if (city && streamer && owner.cityHelp)
+          response.hint = owner.cityHelp(message, accepted);
         else if (!accepted && /^!reel(?: |$)/.test(message))
           response.hint =
             "Choose a resistance on a stored magic charm during travel. Try !help reel.";

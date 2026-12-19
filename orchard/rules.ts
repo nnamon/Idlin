@@ -13,6 +13,7 @@ export * as formations from "./formations.ts";
 export * as freight from "./freight.ts";
 export * as frost from "./frost.ts";
 export * as glass from "./glass.ts";
+export * as heroes from "./heroes.ts";
 export * as jewels from "./jewels.ts";
 export * as kiln from "./kiln.ts";
 export * as loot from "./loot.ts";

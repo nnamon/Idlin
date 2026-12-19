@@ -2296,6 +2296,89 @@ function reserveCombatMark(y, w, h) {
   const unit = 1920 / canvas.width;
   combatBounds.push({ x: transform.e * unit, y: (transform.f + transform.d * y) * unit, w, h });
 }
+// Contact positions are world coordinates. Keep the brush widths and
+// minimum spell radius in broadcast pixels even at the valley overview.
+function paintHeroCast(c, age, x, y, zoom, targets) {
+  const at = (i) => {
+    const p = targets?.[2 + i];
+    return p ? [(p[0] - x) * zoom, (p[1] - y) * zoom] : [0, 0];
+  };
+  const [cx, cy] = c.spirit === undefined ? [0, 0] : at(c.spirit);
+  const phase = age / 9;
+  const fade = 1 - phase * phase;
+  pen.save();
+  pen.globalAlpha *= fade;
+  pen.globalCompositeOperation = "lighter";
+  function flare(a, b, r, shade) {
+    const glow = pen.createRadialGradient(a, b, 0, a, b, r);
+    glow.addColorStop(0, shade);
+    glow.addColorStop(1, "#00112300");
+    pen.fillStyle = glow;
+    pen.fillRect(a - r, b - r, 2 * r, 2 * r);
+  }
+  function shard(a, b, d, e, width, colour) {
+    const dx = d - a,
+      dy = e - b,
+      k = width / (Math.hypot(dx, dy) || 1);
+    pen.fillStyle = colour;
+    pen.beginPath();
+    pen.moveTo(a, b);
+    pen.lineTo(a + dx * 0.32 - dy * k, b + dy * 0.32 + dx * k);
+    pen.lineTo(d, e);
+    pen.lineTo(a + dx * 0.5 + dy * k * 0.5, b + dy * 0.5 - dx * k * 0.5);
+    pen.fill();
+  }
+  if (c.spell === "frost") {
+    pen.translate(cx, cy + 10);
+    const r = (1 - (1 - phase) ** 3) * 66 + 20;
+    flare(0, 0, r, "#357ea582");
+    pen.scale(1, 0.54);
+    for (let i = 0; i < 48; i++) {
+      pen.rotate(Math.PI / 24);
+      const reach = r + Math.sin(i * 47 + c.at) * 4;
+      shard(reach, -9, reach - 1, 10, 5, "#2677c47a");
+      shard(reach, -8, reach, 10, 2, "#9bffff");
+      if (i % 3 === 0) {
+        const h = reach + 8 + Math.cos(i * 13) * 9 + phase * 15;
+        shard(reach - 13, -3, h, 5, 6, "#51acf0bd");
+        shard(reach - 6, -2, h, 5, 2, "#c3ffff");
+      }
+    }
+  } else {
+    function bolt(a, b, d, e, seed) {
+      const dx = d - a,
+        dy = e - b;
+      const length = Math.hypot(dx, dy);
+      if (length < 1) return;
+      let u = a,
+        v = b;
+      for (let i = 1; i <= 9; i++) {
+        const offset =
+          i === 9 ? 0 : Math.sin(seed + i * 59 + Math.floor(age) * 7) * Math.min(13, length * 0.15);
+        const j = a + (dx * i) / 9 - (dy * offset) / length,
+          k = b + (dy * i) / 9 + (dx * offset) / length;
+        shard(u, v, j, k, 7, "#643bea89");
+        shard(u, v, j, k, 2.4, "#ecfaff");
+        if (i % 3 === 1) shard(j, k, j + offset * 2, k + 11, 1.3, "#a384ff");
+        u = j;
+        v = k;
+      }
+      flare(d, e, 36, "#805bf5c0");
+      shard(d - 23, e + 2, d + 28, e - 3, 3, "#fffacf");
+    }
+    bolt(cx + 33, cy - 135 + phase * 45, cx, cy, c.at);
+    let a = cx,
+      b = cy;
+    for (let i = 0; i < 6; i++)
+      if (c.arcs & (1 << i)) {
+        const [d, e] = at(i);
+        bolt(a, b, d, e, c.at + i);
+        a = d;
+        b = e;
+      }
+  }
+  pen.restore();
+}
 // Paint at screen scale even when the Basin camera follows a scout.
 function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = false, targets) {
   const contacts = enemy.contacts ?? [];
@@ -2310,6 +2393,15 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
   pen.save();
   pen.translate(x, y);
   pen.scale(1 / zoom, 1 / zoom);
+  const shown = new Set();
+  for (let i = contacts.length - 1; i >= 0; i--) {
+    const c = contacts[i],
+      age = clock - c.at;
+    if (age >= 9) break;
+    if (!c.spell || age < 0 || shown.has(c.spell)) continue;
+    shown.add(c.spell);
+    paintHeroCast(c, age, x, y, zoom, targets);
+  }
   const ink = "#182022";
   const width = Math.min(110, Math.round((enemy.engine ? 94 : 70) * zoom));
   const top = Math.round((ground - y) * zoom) + 8;

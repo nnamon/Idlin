@@ -922,7 +922,9 @@ function hunt(town, pack, place) {
       town.tick,
       huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
+    const cast = orchardRules.heroes.cast(member, town.tick, pack, town.tick, slot);
     victim.health -=
+      (cast?.bonus ?? 0) +
       strike.damage +
       progression.aimedShot(member, impact?.style, pack, town.tick) +
       progression.counterShot(member, impact?.style, pack, town.tick);
@@ -942,7 +944,8 @@ function hunt(town, pack, place) {
       removed,
       victim.health,
     );
-    progression.award(member, "hunting", removed * 4);
+    if (cast) Object.assign(contact, cast.mark);
+    progression.award(member, "hunting", (removed + (cast?.damage ?? 0)) * 4);
     if (escort) {
       contact.spirit = slot;
       escort.hit = town.tick;

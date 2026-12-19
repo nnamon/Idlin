@@ -49,7 +49,7 @@ const shapes: Record<string, Shape> = {
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
     makeRosin requestFit callHawk tow atLever dash cordial drinking jewelStored sealUsed skill destination
-    harvests castings deaths salvage`,
+    harvests castings deaths salvage school stormCasts frostCasts castAt`,
     {
       look: "look",
       plans: "plan[]",
@@ -81,7 +81,7 @@ const shapes: Record<string, Shape> = {
       bottling: "owner",
     },
   ),
-  contact: shape("at name crit serial rare damage finish burst spirit"),
+  contact: shape("at name crit serial rare damage finish burst spirit spell arcs"),
   spirit: shape("health max aim windup hit fall cast fed castAim"),
   pack: shape(
     `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
