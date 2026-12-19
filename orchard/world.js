@@ -3450,6 +3450,11 @@ function runHunt(town, arrivals) {
   const gate = { x: baseX, y: baseY };
   f.fx = f.fx.filter((e) => now - e.at < 10);
   f.drops = f.drops.filter((d) => !d.taken && now - d.at < 140);
+  // Give the last fall four seconds on the field, then walk on.
+  if (party.length && !town.crew.some((m) => m.life)) {
+    const last = Math.max(...town.crew.map((m) => m.fallenAt ?? 0));
+    town.open = Math.min(town.open, Math.max(1, last + 41 - now));
+  }
   if (!--town.open) {
     for (const [i, h] of party.entries()) {
       const m = town.crew[i];

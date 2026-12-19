@@ -42,6 +42,9 @@ obstacles. At two thirds and one third health the boss calls back its pack.
 Watch for the gold bars. These escorts hit harder and can reach the
 back line. A dead boss stays down until the city returns.
 
+If the whole party falls, the city leaves within four seconds. The walk
+to the next stop still takes 20 seconds.
+
 In the last 30 seconds the counter shows how many survivors are still
 outside. Packs return faster and chase farther. Even ordinary kills
 get the elite chance of a rare drop during this rush.

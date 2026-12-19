@@ -5110,10 +5110,11 @@ function paintHunt(camera, fraction) {
     }
     pen.restore();
   }
+  const wiped = !transit && party.length && !town.crew.some((m) => m.life);
   clockSlip(
     transit ? "The High Road" : basin ? "Alder Basin" : regionNames[regionIndex(town)],
-    transit ? "Arrival" : town.open <= 300 ? "Horde" : "Lift-off",
-    100 * (transit ? 200 - town.travel : town.open),
+    transit ? "Arrival" : wiped ? "Withdrawal" : town.open <= 300 ? "Horde" : "Lift-off",
+    100 * (transit ? 200 - town.travel : wiped ? Math.min(town.open, 40) : town.open),
   );
   counter("subject", [null, town.notice[0]]);
   counter("job", [null, town.notice[1]]);
@@ -5154,9 +5155,11 @@ function paintHunt(camera, fraction) {
     ]);
   counter("shield-status", [
     "fight",
-    !transit && town.open <= 300
-      ? "Horde · " + party.filter((h, i) => town.crew[i].life && !h.rest).length + " out"
-      : slain + " slain",
+    wiped
+      ? "Party lost"
+      : !transit && town.open <= 300
+        ? "Horde · " + party.filter((h, i) => town.crew[i].life && !h.rest).length + " out"
+        : slain + " slain",
   ]);
   get("shield-status").hidden = false;
   get("follow").hidden = get("pin").hidden = !selected;

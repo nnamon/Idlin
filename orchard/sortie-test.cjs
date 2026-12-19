@@ -327,3 +327,33 @@ for (const count of [15, 100]) {
   }
   assert.equal(r.packWorld(t) === r.packWorld(copy), true);
 }
+
+{
+  const t = r.valley(names, true, false, true);
+  t.voyage = t.enterHunt = true;
+  r.stepTown(t);
+  for (const m of t.crew) {
+    m.guarding = false;
+    m.zone = "titan";
+  }
+  r.stepVoyage(t);
+  while (t.tick < 800 && t.crew.some((m) => m.life)) r.stepVoyage(t);
+  assert(t.crew.every((m) => !m.life));
+  const deaths = t.crew.map((m) => m.deaths);
+  const restored = r.unpackWorld(r.packWorld(t), names);
+  for (let tick = 1; tick <= 240; tick++) {
+    r.stepVoyage(t);
+    r.stepVoyage(restored);
+    assert.equal(r.stepMillis(t), 100);
+    if (tick < 40) assert.equal(t.open, 40 - tick);
+    else if (tick < 240) assert.equal(t.travel, tick - 40);
+  }
+  assert.equal(t.journeys, 1);
+  assert.equal(t.open, 1500);
+  assert(t.crew.every((m) => m.life));
+  assert.deepEqual(
+    t.crew.map((m) => m.deaths),
+    deaths,
+  );
+  assert.equal(r.packWorld(t) === r.packWorld(restored), true);
+}
