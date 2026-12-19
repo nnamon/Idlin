@@ -328,7 +328,7 @@ function stepVoyage(town, arrivals) {
       orchardRules.ward.fitWheel(town);
       stepBasin(field, town);
       if (field.tick === orchardRules.breach.opening && town.crew.some((m) => m.school || m.zone)) {
-        field.breach = orchardRules.breach.start(town.crew);
+        field.breach = orchardRules.breach.start(town.crew, town.journeys);
       }
     }
     updateSpotlight(town);

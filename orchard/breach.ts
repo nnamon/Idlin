@@ -59,7 +59,14 @@ type Effect = {
   serial?: number;
   crit?: boolean;
 };
-type Battle = { tick: number; end: number; party: Fighter[]; bands: Band[]; effects: Effect[] };
+type Battle = {
+  tier?: number;
+  tick: number;
+  end: number;
+  party: Fighter[];
+  bands: Band[];
+  effects: Effect[];
+};
 
 export function prepare(crew: Citizen[]) {
   for (const m of crew) m.school ??= m.identity % 2 ? "storm" : "frost";
@@ -94,7 +101,8 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
   if (h) {
     const health = h.hp ? h.hp + "/" + h.max + " HP" : "fallen";
     const stake = h.wager ? (h.hp ? "gear at stake" : "worn gear lost") : "gear protected";
-    current = "Now · " + zones[h.zone] + " · " + health + " · " + stake + ". ";
+    const tier = h.zone === 2 && battle?.tier ? " +" + battle.tier : "";
+    current = "Now · " + zones[h.zone] + tier + " · " + health + " · " + stake + ". ";
   } else if (onTrail && m.life !== undefined) {
     current = m.life ? "Trail · " + m.life + " HP. " : "Fallen until next landing. ";
   }
@@ -133,8 +141,9 @@ function minions(zone: number, count: number, wave: number) {
     fall: -100,
   }));
 }
-function band(zone: number, count: number, wave: number): Band {
-  const max = (zone === 2 ? 180 : zone === 1 ? 48 : 24) * Math.max(1, count) + wave * count * 3;
+function band(zone: number, count: number, wave: number, tier = 0): Band {
+  const max =
+    (zone === 2 ? 180 : zone === 1 ? 48 : 24) * Math.max(1, count) + (wave + tier) * count * 3;
   return {
     hp: max,
     max,
@@ -146,7 +155,7 @@ function band(zone: number, count: number, wave: number): Band {
     fall: -100,
     slam: -100,
     attack: 0,
-    flankers: minions(zone, count, wave),
+    flankers: minions(zone, count, wave + tier),
   };
 }
 export function brace(
@@ -192,7 +201,10 @@ export function onTrail(
   }
   return m.blockAt && m.blockAt >= now ? "guard" : "press";
 }
-export function start(crew: Citizen[]): Battle {
+// The first two visits use the base encounter. Freeze the tier on entry
+// so a checkpoint from an earlier voyage never gains damage mid-fight.
+export function start(crew: Citizen[], journeys = 0): Battle {
+  const tier = Math.max(0, Math.min(4, Math.floor(journeys / 6) - 1));
   prepare(crew);
   const party = crew.map((m) => {
     const max = vitality(m);
@@ -209,10 +221,13 @@ export function start(crew: Citizen[]): Battle {
     };
   });
   return {
+    ...(tier ? { tier } : {}),
     tick: 0,
     end: 0,
     party,
-    bands: zones.map((_, zone) => band(zone, party.filter((h) => h.zone === zone).length, 0)),
+    bands: zones.map((_, zone) =>
+      band(zone, party.filter((h) => h.zone === zone).length, 0, zone === 2 ? tier : 0),
+    ),
     effects: [],
   };
 }
@@ -273,7 +288,12 @@ function strike(town: Town, b: Battle, zone: number, enemy: Band, m: Citizen) {
 function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
   enemy.slam = b.tick;
   const adds = enemy.flankers.filter((s) => s.health > 0).length;
-  const power = zone === 2 ? 9 + enemy.phase * 3 + adds : zone === 1 ? 7 + adds + enemy.wave : 3;
+  const power =
+    zone === 2
+      ? 9 + (enemy.phase + (b.tier ?? 0)) * 3 + adds
+      : zone === 1
+        ? 7 + adds + enemy.wave
+        : 3;
   const lightning = enemy.attack % 2 === 1;
   const guards = group.filter((m) => {
     const h = b.party[m.index]!;
@@ -346,6 +366,7 @@ export function validate(b: Battle, count: number, fieldTick: number, now: numbe
   if (
     fieldTick !== opening ||
     !b ||
+    (b.tier !== undefined && !valid(b.tier, 1, 4)) ||
     !valid(b.tick, 0, Math.min(now, limit + 40)) ||
     !valid(b.end, 0, b.tick) ||
     (b.end ? b.tick - b.end > 36 : b.tick >= limit) ||

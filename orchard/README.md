@@ -40,6 +40,11 @@ arcs mark guards who shield attacking allies from lightning. When half
 the party guards, attackers take up to six less damage. A choice locks when the warning starts.
 Use `!rules defence` to see the last decision.
 
+The Ash King gains a tier on the third Basin visit and each visit after
+that up to +4. Each tier adds three damage per strike before armour and
+guard. The number beside his name shows the tier. The other two hunts
+stay at their original difficulty.
+
 Cleave hits the target and the enemies beside it. After 25 casts Twin
 Cleave hits up to two neighbours on each side. A worn rare adds 2 ember
 damage to any cast. A worn unique replaces that bonus with 4 damage to

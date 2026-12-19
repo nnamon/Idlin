@@ -56,6 +56,23 @@ const resetWorld = r.unpackWorld(reset.snapshot(), names);
 assert.equal(resetWorld.crew[0].guarding, undefined);
 assert.equal(resetWorld.crew[0].zone, undefined);
 assert.deepEqual(resetWorld.expedition.breach, b);
+const veteran = r.unpackWorld(saved, names);
+const field = veteran.expedition;
+field.breach = r.breach.start(veteran.crew, 12);
+assert.equal(field.breach.tier, 1);
+while (field.breach.bands[2].charge > 10 && field.breach.tick < 160) r.stepVoyage(veteran);
+const warning = r.unpackWorld(r.packWorld(veteran), names);
+assert.equal(warning.expedition.breach.tier, 1);
+assert.equal(r.unpackWorld(r.packWorld(veteran, true), names, [], true).expedition.breach.tier, 1);
+for (let i = 0; i < 40; i++) {
+  r.stepVoyage(veteran);
+  r.stepVoyage(warning);
+}
+assert.equal(r.packWorld(veteran) === r.packWorld(warning), true);
+assert.throws(
+  () => r.breach.validate({ ...b, tier: 5 }, names.length, t.expedition.tick, t.tick),
+  /Invalid breach/,
+);
 const copy = r.unpackWorld(saved, names);
 assert.deepEqual(r.unpackWorld(r.packWorld(t, true), names, [], true).expedition.breach, b);
 for (const change of [
@@ -97,7 +114,7 @@ assert.deepEqual(
   t.crew.filter((m) => !b.party[m.index].hp).map((m) => m.name),
 );
 r.unpackWorld(r.packWorld(t), names);
-function battle(n, guarding, kit, trained) {
+function battle(n, guarding, kit, trained, journeys = 6) {
   const town = r.valley(
     Array.from({ length: n }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")),
     true,
@@ -120,7 +137,7 @@ function battle(n, guarding, kit, trained) {
       m.castAt = 10000;
     }
   }
-  const fight = r.breach.start(town.crew);
+  const fight = r.breach.start(town.crew, journeys);
   while (!fight.end && fight.tick <= r.breach.limit) {
     town.tick++;
     r.breach.step(town, fight);
@@ -130,6 +147,13 @@ function battle(n, guarding, kit, trained) {
   return fight;
 }
 for (const n of [15, 100]) {
+  const deep = battle(n, false, false, true, 600);
+  assert.equal(deep.tier, 4);
+  if (n === 15) assert(deep.bands[2].hp > 0);
+  assert(deep.party.every((h) => h.hp < 20));
+  const defended = battle(n, true, false, true, 30);
+  assert.equal(defended.bands[2].hp, 0);
+  assert(defended.party.every((h, i) => h.hp > deep.party[i].hp));
   const bare = battle(n, false, false, false);
   assert(bare.party.every((h) => !h.hp));
   const guarded = battle(n, true, false, false);

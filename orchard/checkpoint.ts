@@ -153,7 +153,7 @@ const shapes: Record<string, Shape> = {
     missing: "values",
     fallen: "values",
   }),
-  breach: shape("tick end", { party: "fighter[]", bands: "band[]", effects: "spellEffect[]" }),
+  breach: shape("tick end tier", { party: "fighter[]", bands: "band[]", effects: "spellEffect[]" }),
   fighter: shape("zone hp max strike hit fall guard wins wager blocking"),
   band: shape("hp max phase wave charge rootUntil hit fall slam attack", { flankers: "spirit[]" }),
   spellEffect: shape("at zone index slot spell arcs twin ember rarity serial crit"),

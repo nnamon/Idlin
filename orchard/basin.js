@@ -1985,7 +1985,7 @@ function drawBreach(world, fraction) {
       : b.end
         ? "Returning"
         : b.party.some((h) => h.zone === 2)
-          ? "Ash King · " + ["", "I", "II", "III"][titan.phase]
+          ? "Ash King" + (b.tier ? " +" + b.tier : "") + " · " + ["", "I", "II", "III"][titan.phase]
           : "Strongholds",
   );
   get("shield-status").hidden = true;
