@@ -355,16 +355,16 @@ function check(rules) {
   while (!solo.t.expedition && solo.t.tick < 5000) r.stepVoyage(solo.t);
   assert.equal(solo.last(0).applied, "bow");
   const crowd = run(Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")));
-  crowd.advance(4935);
+  crowd.advance(4550);
   for (const m of crowd.t.crew) crowd.edit(m.index, "rule style bow if destination==3");
-  crowd.resume(5222);
+  crowd.resume(4838);
   for (const m of crowd.t.crew) {
     if (m.role === 7) assert.equal(crowd.last(m.index).applied, "bow");
     else if (m.role === 5) assert.equal(crowd.last(m.index).action, "default");
     else assert.equal(crowd.last(m.index), undefined);
   }
-  crowd.resume(5744);
-  crowd.advance(5780);
+  crowd.resume(5360);
+  crowd.advance(5396);
   assert.equal(crowd.t.crew[9].direction, -1);
   return r.packWorld(crowd.t);
 }

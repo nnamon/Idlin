@@ -371,7 +371,8 @@ function valley(names, standing = false, lockCircuit = false) {
   assignLikenesses(town.crew);
   town.standing = standing;
   assignments(town);
-  if (names.length && names.length < 6) {
+  // Six scouts work the post. Leave six free per trail on a balanced crew.
+  if (names.length && (names.length < 6 || town.crew.filter((m) => m.role >= 5).length >= 24)) {
     town.parts = town.fuel = 1;
     town.notice = ["Iron Quay", "First lift supplied"];
   }
@@ -1247,7 +1248,8 @@ function preparePost(town, scouts) {
   for (const member of town.crew) if (member.work?.post) member.work = null;
   town.post = town.hawk = null;
   if (town.journeys || scouts.length < 2) return;
-  const [keeper, receiver, ...makers] = scouts.slice(0, 6);
+  // The rear file is still working at court when a supplied lift opens.
+  const [keeper, receiver, ...makers] = scouts.length >= 24 ? scouts.slice(-6) : scouts.slice(0, 6);
   town.post = { keeper, receiver, makers, delivered: [], perch: false };
   const post = town.post;
   town.hawk = { keeper, ready: false };
@@ -1975,7 +1977,7 @@ function waitingForTrail(town, member, yard) {
   if (town.open < dispatchCutoff) return true;
   const delay = yard
     ? orchardRules.formations.yardWait(member, town.dispatchGap, town.crew)
-    : orchardRules.formations.wait(member, town.dispatchGap);
+    : orchardRules.formations.wait(member, town.dispatchGap, town.raises === 1);
   return town.duration - town.open < liftTicks(town) + delay;
 }
 function earlyBoarding(town, member) {

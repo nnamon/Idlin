@@ -109,7 +109,10 @@ function recovery(r) {
     ])
       assert.ok(r.programs.edit(m, order));
   }
-  while (town.tick < 2410) r.stepVoyage(town);
+  while (!r.programs.inspect(town.crew[0], "hurt").last) {
+    assert(town.tick < 2410);
+    r.stepVoyage(town);
+  }
   const scout = town.expedition.crew[0];
   assert.equal(scout.state, "back");
   assert.equal(scout.recall, true);

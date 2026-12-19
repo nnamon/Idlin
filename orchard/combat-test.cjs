@@ -617,7 +617,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert(rules.frost.shattered(fallen));
     fallen.flankers[5].fall += 6;
     assert(!rules.frost.shattered(fallen));
-    advance(hunt, 6900);
+    // Set the drone rule before Calder assigns the new trail parties.
+    while (hunt.phase !== "travel") {
+      assert(hunt.tick < 6900);
+      r.stepVoyage(hunt);
+    }
     for (const m of hunt.crew) r.programs.edit(m, "rule style briar if drones==1");
     while (hunt.journeys < 2 || hunt.phase !== "landing") {
       assert(hunt.tick < 7700);
@@ -807,7 +811,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const pack = city.packs[0];
     const [left, right] = pack.flankers;
     assert.equal(t.packs[0].flankers[0].max, 6);
-    advance(city, 742);
+    advance(city, 266);
     assert.equal(left.cast, city.tick);
     assert.equal(right.windup, 7);
     assert.notEqual(left.aim, right.aim);
@@ -819,17 +823,17 @@ for (const rules of [require("./rules.ts"), bundle]) {
     bad.town.packs[0].flankers[1].health = 25;
     assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster), /Invalid/);
     const restored = r.unpackWorld(save, roster);
-    advance(city, 749);
-    assert.equal(right.cast, 749);
+    advance(city, 273);
+    assert.equal(right.cast, 273);
     assert.equal(city.crew[right.aim].stun, 14);
-    advance(city, 780);
+    advance(city, 304);
     assert(!rules.frost.haste(pack));
     assert(rules.frost.shattered(pack));
     assert.equal(pack.rank, 0);
     const slow = r.unpackWorld(r.packWorld(city), roster);
     slow.packs[0].flankers[1].fall = left.fall - 11;
     assert(!rules.frost.shattered(slow.packs[0]));
-    for (const run of [city, restored, slow]) advance(run, 810);
+    for (const run of [city, restored, slow]) advance(run, 334);
     assert(pack.spent);
     assert.equal(r.packWorld(city), r.packWorld(restored));
     const rares = (run) => run.packs[0].contacts.filter((c) => c.serial && c.rare).length;
@@ -861,6 +865,9 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert(armed.packs[0].fall < herd.fall);
     assert.equal(armed.glass, city.glass + 2);
   }
+  // Reproduce the cold-start save with twelve heron drops and both
+  // simultaneous finishing blows on the later Calder visit.
+  t.parts = t.fuel = 0;
   const fall = 799;
   advance(t, fall - 1);
   const full = r.unpackWorld(r.packWorld(t), names);

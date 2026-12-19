@@ -352,6 +352,26 @@ function yardDispatch(r, names, last) {
   assert(r.packWorld(town) === r.packWorld(restored));
 }
 
+// At 78 citizens each trail has 22 scouts. The glass file and heron
+// hunters used to miss the quay by up to 68 pixels on the first flood.
+function firstFlood(r) {
+  const names = roster(78);
+  const town = r.valley(names, true);
+  town.voyage = true;
+  while (!town.open) {
+    assert(town.tick < 100);
+    r.stepVoyage(town);
+  }
+  const copy = r.unpackWorld(r.packWorld(town), names);
+  while (town.open) {
+    r.stepVoyage(town);
+    r.stepVoyage(copy);
+  }
+  assert.equal(town.lost, 0);
+  assert(town.glass > 0);
+  assert(!town.ferry);
+  assert.equal(r.packWorld(town), r.packWorld(copy));
+}
 function fullDispatch(r) {
   const names = roster(100);
   const town = r.valley(names, true);
@@ -362,9 +382,19 @@ function fullDispatch(r) {
     scouts.filter((m) => m.role === role).sort((a, b) => a.wave - b.wave),
   );
   const crossed = new Map();
+  assert.equal(town.fuel, 1);
+  assert.equal(town.parts, 1);
+  const post = scouts.filter((m) => m.work?.post);
+  assert.equal(post.length, 6);
   let resumed, returning;
   while (town.tick < 7000 && !(town.journeys === 1 && town.phase === "boarding")) {
     r.stepVoyage(town);
+    if (town.tick === 300) {
+      assert.equal(town.raises, 1);
+      assert.equal(town.drive, 0);
+      assert(scouts.some((m) => m.fighting));
+      for (const party of order) assert(party.slice(0, 23).every((m) => crossed.has(m)));
+    }
     if (returning) r.stepVoyage(returning);
     if (town.phase === "landing" && town.open) {
       checkGangway(town.crew);
@@ -475,6 +505,8 @@ function partyOrder(r) {
   const names = roster(64);
   const town = r.valley(names, true);
   town.voyage = true;
+  // A cold start still occurs in saved towns without opening supplies.
+  town.parts = town.fuel = 0;
   const times = town.crew.map(() => ({}));
   while (town.tick < 815) {
     let crossing = 0;
@@ -628,11 +660,13 @@ function wideQuay(initial) {
       checkGangway(town.crew, true);
       descent++;
     }
-    if (!first && tick % 1000 && tick !== 5600 && tick !== 5900) continue;
+    const ashore = descent && town.phase === "landing";
+    if (!ashore && !first && tick % 1000 && tick !== 5600 && tick !== 5900) continue;
     const bytes = native.packWorld(town);
     assert(browser.packWorld(other) === bytes, "Large quay diverged at " + tick);
     other = browser.unpackWorld(bytes, names, joined ? late : []);
     assert.equal(worldHash(other), worldHash(town));
+    if (ashore) break;
   }
   assert(joined && basin && !town.expedition);
   assert.equal(town.phase, "landing");
@@ -754,6 +788,7 @@ for (const r of [native, browser]) {
   yardDispatch(r, roster(100), 88);
   denDispatch(r, 64);
   denDispatch(r, 100);
+  firstFlood(r);
   partyOrder(r);
   loadedReturn(r);
   dispatch(r);

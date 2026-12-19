@@ -457,7 +457,7 @@ export function yardWait(m: Walker, gap: number, crew: readonly Assignment[]) {
   return Math.min(m.wave * gap, ahead * gap + m.role - 5);
 }
 
-export function wait(m: Walker, gap: number) {
+export function wait(m: Walker, gap: number, firstLift = false) {
   if (!m.partySize) return m.wave * gap;
   if (m.partySize > 22) {
     // Allow six ticks between arrivals at the fork. Rear ranks spend
@@ -473,7 +473,10 @@ export function wait(m: Walker, gap: number) {
   // slower glass file follows 16 ticks later, leaving 28 of the initial
   // 80 dispatch ticks for the back row to leave.
   const start = m.partySize < 10 || m.role === 5 ? 0 : m.role === 7 ? 36 : 52;
-  return start + Math.max(0, order - delay(m));
+  // Beyond five ranks, the front carriers otherwise meet the flood on
+  // their return. Overlap the opening files by one 16-tick interval.
+  const overlap = firstLift && m.partySize > 20 && start ? 16 : 0;
+  return start - overlap + Math.max(0, order - delay(m));
 }
 export function pace(m: Walker, step: number) {
   if (m.road.refuge || m.returnRoad) return step;

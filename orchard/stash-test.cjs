@@ -87,7 +87,8 @@ function check(rules) {
 
   const roster = Array.from({ length: 64 }, (_, i) => "Demo" + (i + 1));
   const big = voyage(roster);
-  big.advance(5000);
+  big.advance(4600);
+  assert.equal(big.t.phase, "travel");
   const town = big.t;
   const [donor, target] = town.crew;
   const fill = (m) => {

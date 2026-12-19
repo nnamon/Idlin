@@ -83,7 +83,7 @@ function check(rules) {
   }
   for (const [roster, at, who] of [
     [names, 6233, 9],
-    [demo(64), 7087, 9],
+    [demo(64), 6705, 9],
     [demo(1), 8217, 0],
   ]) {
     const { t, edit, advance, resume, last } = stocked(roster);

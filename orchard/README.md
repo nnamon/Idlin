@@ -496,6 +496,9 @@ Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json 
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
 runs while its input stays open. Quiet lift setup takes 20 ms per step.
+New cities with at least 24 scouts start with fuel and fittings for one lift.
+The last six scouts work at court while the front ranks cross. The workshops
+supply the next lift and the drive.
 At Orchard Lock the first lift and bridge approach take 100 steps at
 40 ms each. The flood clock includes those four seconds.
 Boarding and unloading take 24 ms per step. During a ferry rescue,
