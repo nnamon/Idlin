@@ -140,6 +140,7 @@ for (const count of [15, 100]) {
   t.voyage = t.enterHunt = true;
   r.stepTown(t);
   for (const m of t.crew) if (m.index % 3 === 0) m.school = "sun";
+  let counterattack = false;
   const phases = new Set(),
     bridges = new Set();
   let restored;
@@ -158,6 +159,12 @@ for (const count of [15, 100]) {
           assert(d.elite);
           bounty = true;
         }
+    if (!counterattack && t.hunt.foes.some((e) => !e.boss && e.phase > 1 && e.windup)) {
+      const wave = r.unpackWorld(r.packWorld(t), names);
+      const escort = wave.hunt.foes.find((e) => !e.boss && e.phase > 1 && e.windup);
+      assert(escort.elite && escort.camp === 3);
+      counterattack = true;
+    }
     if (!t.hunt.basin) {
       const boss = t.hunt.foes.find((e) => e.boss);
       if (boss.windup && !attacks.has(t.journeys)) {
@@ -211,6 +218,7 @@ for (const count of [15, 100]) {
   assert(!t.hunt.basin);
   assert.equal(bridges.size, 2);
   assert.equal(attacks.size, 5);
+  assert(counterattack);
   assert(bounty);
   assert.deepEqual([...phases], [1, 2, 3]);
   assert.equal(r.packWorld(t) === r.packWorld(restored), true);

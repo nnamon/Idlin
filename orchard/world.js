@@ -3127,9 +3127,9 @@ function beginHunt(town) {
       const elite = camp >= 2 && k === 0;
       const max =
         boss && !basin
-          ? 760 + party.length * 53
-          : (boss ? 425 : elite ? 196 : 34) +
-            Math.floor(party.length * (boss ? 21 : elite ? 5 : 0.41));
+          ? 760 + party.length * 67
+          : (boss ? 490 : elite ? 196 : 34) +
+            Math.floor(party.length * (boss ? 37 : elite ? 5 : 0.41));
       foes.push({
         camp,
         elite,
@@ -3732,6 +3732,7 @@ function runHunt(town, arrivals) {
         e.y = e.py = e.ay;
         e.health = e.max;
         e.phase = 1;
+        if (e.camp === 3) e.elite = false;
       }
       continue;
     }
@@ -3739,12 +3740,20 @@ function runHunt(town, arrivals) {
     const phase = e.health * 3 < e.max ? 3 : e.health * 3 < e.max * 2 ? 2 : 1;
     if (e.boss && phase > e.phase) {
       e.phase = phase;
-      for (const add of foes)
-        if (add.camp === e.camp && !add.health) {
+      let wave = 0;
+      for (const add of foes) {
+        if (add.camp !== e.camp || add.boss) continue;
+        if (!add.health) {
           add.health = add.max;
-          add.x = add.ax;
-          add.y = add.ay;
+          add.x = add.px = add.ax;
+          add.y = add.py = add.ay;
         }
+        if (add.windup || wave >= phase - 1 + Math.floor(party.length / 25)) continue;
+        add.elite = true;
+        add.phase = phase;
+        add.next = now + wave * 5;
+        wave++;
+      }
     }
     if (e.windup) {
       if (!--e.windup) {
@@ -3764,7 +3773,7 @@ function runHunt(town, arrivals) {
                 : e.boss
                   ? 17 + e.phase * 6
                   : e.elite
-                    ? 35
+                    ? 35 + (e.phase - 1) * 9
                     : 10) +
               Math.min(8, Math.floor(town.journeys / 3)) +
               (town.open < 250 ? 6 : 0),
@@ -3778,8 +3787,9 @@ function runHunt(town, arrivals) {
       continue;
     }
     const reaper = e.boss && regionIndex(town) === 2;
+    const escort = !e.boss && e.phase > 1;
     const surge = town.open <= 300 && !e.boss;
-    let nearest = surge ? 525 : reaper ? 410 : e.boss && !f.basin ? 365 : 265;
+    let nearest = surge ? 525 : escort ? 412 : reaper ? 410 : e.boss && !f.basin ? 365 : 265;
     let target;
     for (const [i, h] of party.entries()) {
       const d = gap(h, e);
@@ -3795,7 +3805,7 @@ function runHunt(town, arrivals) {
     }
     if (
       target &&
-      nearest < (e.boss && !f.basin ? 284 : e.elite ? 210 : surge ? 154 : 110) &&
+      nearest < (e.boss && !f.basin ? 284 : escort ? 248 : e.elite ? 210 : surge ? 154 : 110) &&
       now >= e.next
     ) {
       if (e.boss) {
@@ -3807,7 +3817,7 @@ function runHunt(town, arrivals) {
       e.windup = e.boss ? 18 : 10 + (j % 4);
       e.next =
         now +
-        (e.boss ? 48 - e.phase * 7 : surge ? 23 : e.elite ? 32 : 49) +
+        (e.boss ? 48 - e.phase * 7 : surge ? 23 : escort ? 33 : e.elite ? 32 : 49) +
         (j % (e.boss ? 4 : 13));
     } else if (e.rootUntil > now) continue;
     else if (reaper && !target) {

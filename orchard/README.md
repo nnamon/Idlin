@@ -38,7 +38,9 @@ freezes a cross in the snow. At the Works the Reaper turns its fire lane.
 The Mere Dredger breaks the ice on a diagonal and the Sun Drake scatters
 fire across the terraces. Frost stops a boss moving while its marked
 attack still lands. Guard looks for a clear route around the painted
-obstacles. A dead boss stays down until the city returns.
+obstacles. At two thirds and one third health the boss calls back its pack.
+Watch for the gold bars. These escorts hit harder and can reach the
+back line. A dead boss stays down until the city returns.
 
 In the last 30 seconds the counter shows how many survivors are still
 outside. Packs return faster and chase farther. Even ordinary kills
