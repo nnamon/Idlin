@@ -4499,6 +4499,7 @@ function valleyView(fraction) {
   };
 }
 function paintHunt(camera, fraction) {
+  const works = regionIndex(town) === 2;
   const { party, foes, fx, drops, slain, basin } = town.hunt;
   const clock = town.tick + fraction;
   const transit = town.phase === "travel";
@@ -4519,6 +4520,10 @@ function paintHunt(camera, fraction) {
         const fill = e.windup ? 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)) : 1;
         pen.save();
         pen.translate(e.tx, e.ty);
+        if (e.blast >= 4) {
+          const [rx, ry] = reaperAxes(e.blast);
+          pen.scale(rx / radius, ry / radius);
+        }
         pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
         if (e.blast === 2) {
           pen.beginPath();
@@ -4630,7 +4635,41 @@ function paintHunt(camera, fraction) {
       ellipse(0, 0, 37 * scale, 8 * scale, "#18122068");
       pen.save();
       pen.scale(-e.face * scale, scale);
-      if (basin && e.camp === 3) {
+      if (works && (e.camp === 3 || e.camp === 0 || e.camp === 1)) {
+        const ratio = (e.boss ? 0.94 : 1.15) / scale;
+        pen.scale(ratio, ratio);
+        const travel = run ? -clock * 5 : 0;
+        if (e.boss)
+          drawEngine(
+            pen,
+            {
+              engine: "reaper",
+              rank: e.phase > 1 ? 1 : 0,
+              entry: e.hit,
+              waiting: !run,
+              charge: e.windup,
+              rush: e.swing,
+              lastHit: e.hit,
+              spent: !e.health,
+              fall: e.fall,
+            },
+            -99,
+            0,
+            clock,
+            travel,
+          );
+        else
+          engineEscorts(
+            {
+              engine: e.camp === 1 ? "sower" : "reaper",
+              flankers: [{ windup: e.windup, cast: e.swing, fall: e.health ? null : e.fall }],
+            },
+            e.camp === 1 ? -24 : -dronePositions[0][0],
+            e.camp === 1 ? -47 : -dronePositions[0][1],
+            clock,
+            travel,
+          );
+      } else if (basin && e.camp === 3) {
         pen.scale(-e.face / scale, 1 / scale);
         const fallen = !e.health;
         const pose = drakeBeat(
@@ -4694,10 +4733,16 @@ function paintHunt(camera, fraction) {
         pen.strokeStyle = "#221422";
         pen.lineWidth = 4;
         const name =
-          (basin ? "Ashwing" : town.journeys % 2 ? "Rimefang" : "Cindermaw") +
+          (works
+            ? "Furnace Reaper"
+            : basin
+              ? "Ashwing"
+              : town.journeys % 2
+                ? "Rimefang"
+                : "Cindermaw") +
           "  " +
           ["", "I", "II", "III"][e.phase];
-        const labelY = basin ? -188 : -131;
+        const labelY = works ? -185 : basin ? -188 : -131;
         pen.strokeText(name, 0, labelY);
         pen.fillText(name, 0, labelY);
       }

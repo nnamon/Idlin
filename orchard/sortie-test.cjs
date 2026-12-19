@@ -222,3 +222,57 @@ for (const count of [15, 100]) {
   assert.equal(h.primed, false);
   assert(t.hunt.fx.some((hit) => hit.forged));
 }
+
+{
+  const t = r.valley(names, true, false, true);
+  t.voyage = t.enterHunt = true;
+  r.stepTown(t);
+  for (const m of t.crew) m.zone = "titan";
+  while (t.tick < 4900 && !(t.journeys === 2 && t.hunt.foes.some((e) => e.blast === 4 && e.windup)))
+    r.stepVoyage(t);
+  const boss = t.hunt.foes.find((e) => e.boss);
+  assert.equal(boss.blast, 4);
+  const copy = r.unpackWorld(r.packWorld(t), names);
+  for (const blast of [4, 5, 6]) {
+    const dodging = r.unpackWorld(r.packWorld(t), names);
+    for (const e of dodging.hunt.foes) e.windup = 0;
+    const engine = dodging.hunt.foes.find((e) => e.boss);
+    Object.assign(engine, { windup: 16, rootUntil: 0, blast, tx: 1500, ty: 850 });
+    const h = dodging.hunt.party[0];
+    Object.assign(h, { x: 1500, y: 850, home: false, rest: 0 });
+    Object.assign(dodging.crew[0], { guarding: true, life: 55 });
+    dodging.hunt.drops = [{ owner: 0, x: 1580, y: 950, at: dodging.tick - 10 }];
+    r.stepVoyage(dodging);
+    assert.equal(dodging.crew[0].action, "Dodging");
+    assert.equal(Math.abs(blast === 5 ? h.x - 1500 : h.y - 850), 15);
+    for (const [dx, dy, hit] of [
+      [182, 0, blast !== 5],
+      [0, 182, blast === 5],
+      [0, 93, blast !== 4],
+      [295, 0, false],
+    ]) {
+      const probe = r.unpackWorld(r.packWorld(t), names);
+      const machine = probe.hunt.foes.find((e) => e.boss);
+      for (const e of probe.hunt.foes) e.rootUntil = probe.tick + 8;
+      Object.assign(machine, { windup: 1, rootUntil: 0, tx: 1500, ty: 705, blast });
+      for (const h of probe.hunt.party) h.next = probe.tick + 10;
+      const hero = probe.crew[0];
+      hero.life = 40;
+      Object.assign(probe.hunt.party[0], {
+        x: 1500 + dx,
+        y: 705 + dy,
+        hit: probe.tick,
+        home: true,
+        rest: 0,
+      });
+      r.stepVoyage(probe);
+      assert.equal(machine.swing, probe.tick);
+      assert.equal(hero.life < 40, hit, JSON.stringify({ dx, dy, blast }));
+    }
+  }
+  for (let i = 0; i < 48; i++) {
+    r.stepVoyage(t);
+    r.stepVoyage(copy);
+  }
+  assert.equal(r.packWorld(t) === r.packWorld(copy), true);
+}

@@ -929,7 +929,9 @@ function validateHunt(world, frame) {
     if (
       !point(e) ||
       !valid(e.camp, 3) ||
-      (e.blast !== undefined && (!f.basin || !e.boss || !valid(e.blast, 3, 1))) ||
+      (e.blast !== undefined &&
+        (!e.boss ||
+          !(f.basin ? valid(e.blast, 3, 1) : regionIndex(world) === 2 && valid(e.blast, 6, 4)))) ||
       !valid(e.windup, e.boss ? 18 : 13) ||
       !valid(e.health, e.max) ||
       !valid(e.max, 10000, 1) ||

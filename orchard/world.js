@@ -3050,7 +3050,7 @@ const huntingGrounds = [
   [
     [1270, 568],
     [1350, 780],
-    [831, 691],
+    [664, 662],
     [573, 928],
     [1650, 354],
   ],
@@ -3241,7 +3241,20 @@ function bankHunt(town, m, h) {
     h.scraps = 0;
   }
 }
+// Blast 4–6 lock the direction and width at ignition, even across phase changes.
+function reaperAxes(blast) {
+  return blast === 5 ? [83, 272] : [272, blast === 6 ? 109 : 72];
+}
 function inStrike(h, e, margin = 0) {
+  if (e.blast >= 4) {
+    const [rx, ry] = reaperAxes(e.blast);
+    const dx = h.x - e.tx,
+      dy = h.y - e.ty;
+    return (
+      dx * dx * (ry + margin) ** 2 + dy * dy * (rx + margin) ** 2 <=
+      ((rx + margin) * (ry + margin)) ** 2
+    );
+  }
   const d = Math.hypot(h.x - e.tx, h.y - e.ty);
   return d <= huntRadius(e) + margin && (e.blast !== 2 || d >= 82 - margin);
 }
@@ -3314,6 +3327,7 @@ function runHunt(town, arrivals) {
     town.notice = ["High Road", f.slain + " slain"];
     return;
   }
+  const reaping = foes.find((e) => e.health && e.windup && e.blast >= 4);
   for (const a of [...party, ...foes]) {
     a.px = a.x;
     a.py = a.y;
@@ -3364,8 +3378,47 @@ function runHunt(town, arrivals) {
       continue;
     }
     if (m.zone === "titan" || m.zone === "keep") h.wager = true;
-    const drop = f.drops.find((d) => d.owner === i && !d.taken);
-    if (drop && now - drop.at > 5) {
+    const drop = f.drops.find((d) => d.owner === i && !d.taken && now - d.at > 5);
+    // Resolve the Reaper's wide sweep before a pickup or a smaller warning.
+    const danger =
+      reaping && inStrike(h, reaping, 9)
+        ? reaping
+        : !drop && foes.find((e) => e.health && e.windup && inStrike(h, e, 9));
+    if (danger) {
+      const guard = orchardRules.breach.brace(
+        m,
+        m.life,
+        party.length - 1,
+        danger.phase,
+        now,
+        m.life < max * 0.65 || id % 3 !== 0,
+        danger.elite,
+      );
+      if (guard) {
+        h.evade = now + 3;
+        const dx = h.x - danger.tx,
+          dy = h.y - danger.ty;
+        if (danger.blast >= 4) {
+          const vertical = danger.blast === 5;
+          const side = Math.sign((vertical ? dx : dy) || (id % 2 ? 1 : -1));
+          roam(town, h, h.x + (vertical ? side * 180 : 0), h.y + (vertical ? 0 : side * 180), 15);
+        } else if (danger.blast === 2 && gap(h, { x: danger.tx, y: danger.ty }) < 145)
+          roam(town, h, danger.tx, danger.ty, 14);
+        else if (regionIndex(town) === 0 && h.x > 966 && h.x < 1390)
+          roam(town, h, dx < 0 ? 945 : 1450, 607, 16);
+        else
+          roam(
+            town,
+            h,
+            h.x + (dx || (id % 2 ? 63 : -63)) * 12,
+            h.y + (dy || (id % 3 ? 47 : -47)) * 12,
+            14,
+          );
+        m.action = "Dodging";
+        continue;
+      }
+    }
+    if (drop) {
       if (gap(h, drop) > 24) {
         roam(town, h, drop.x, drop.y, 10);
         m.action = "Collecting loot";
@@ -3382,37 +3435,6 @@ function runHunt(town, arrivals) {
       }
       if (++h.haul >= 2 + (id % 3) || !tactics.stay(m, town.open, party.length - 1)) h.home = true;
       continue;
-    }
-    const danger = foes.find((e) => e.health && e.windup && inStrike(h, e, 9));
-    if (danger) {
-      const guard = orchardRules.breach.brace(
-        m,
-        m.life,
-        party.length - 1,
-        danger.phase,
-        now,
-        m.life < max * 0.65 || id % 3 !== 0,
-        danger.elite,
-      );
-      if (guard) {
-        h.evade = now + 3;
-        const dx = h.x - danger.tx,
-          dy = h.y - danger.ty;
-        if (danger.blast === 2 && gap(h, { x: danger.tx, y: danger.ty }) < 145)
-          roam(town, h, danger.tx, danger.ty, 14);
-        else if (regionIndex(town) === 0 && h.x > 966 && h.x < 1390)
-          roam(town, h, dx < 0 ? 945 : 1450, 607, 16);
-        else
-          roam(
-            town,
-            h,
-            h.x + (dx || (id % 2 ? 63 : -63)) * 12,
-            h.y + (dy || (id % 3 ? 47 : -47)) * 12,
-            14,
-          );
-        m.action = "Dodging";
-        continue;
-      }
     }
     const camp =
       m.zone === "edge"
@@ -3573,7 +3595,15 @@ function runHunt(town, arrivals) {
           h.hit = now;
           const damage = loot.stagger(
             m,
-            (e.blast ? 39 + 13 * e.blast : e.boss ? 17 + e.phase * 6 : e.elite ? 18 : 7) +
+            (e.blast >= 4
+              ? 46 + 10 * (e.blast - 4)
+              : e.blast
+                ? 39 + 13 * e.blast
+                : e.boss
+                  ? 17 + e.phase * 6
+                  : e.elite
+                    ? 18
+                    : 7) +
               Math.min(8, Math.floor(town.journeys / 3)) +
               (town.open < 250 ? 6 : 0),
             town.journeys % 2 && !e.blast ? "cold" : "fire",
@@ -3585,7 +3615,8 @@ function runHunt(town, arrivals) {
       }
       continue;
     }
-    let nearest = 265;
+    const reaper = e.boss && regionIndex(town) === 2;
+    let nearest = reaper ? 410 : 265;
     let target;
     for (const [i, h] of party.entries()) {
       const d = gap(h, e);
@@ -3599,13 +3630,21 @@ function runHunt(town, arrivals) {
         target = h;
       }
     }
-    if (target && nearest < (e.elite ? 210 : 110) && now >= e.next) {
+    if (target && nearest < (reaper ? 284 : e.elite ? 210 : 110) && now >= e.next) {
       if (f.basin && e.boss) e.blast = e.phase;
+      if (reaper) {
+        e.blast = 3 + e.phase;
+        e.face = target.x < e.x ? -1 : 1;
+      }
       e.tx = e.blast === 2 ? e.x : target.x;
       e.ty = e.blast === 2 ? e.y : target.y;
       e.windup = e.boss ? 18 : 10 + (j % 4);
-      e.next = now + (e.blast === 3 ? 30 : e.boss ? 43 : e.elite ? 41 : 53) + (j % 13);
-    } else if (target && gap(e, { x: e.ax, y: e.ay }) < 296 && nearest > 53)
+      e.next =
+        now + (e.blast === 3 || e.blast === 6 ? 30 : e.boss ? 43 : e.elite ? 41 : 53) + (j % 13);
+    } else if (reaper && !target) {
+      const deep = Math.floor(now / 93) % 2 === 0;
+      roam(town, e, deep ? 1490 : e.ax, deep ? 672 : e.ay, 4);
+    } else if (target && gap(e, { x: e.ax, y: e.ay }) < (reaper ? 475 : 296) && nearest > 53)
       roam(town, e, target.x, target.y, 5);
     else {
       const n = Math.floor((now + j * 17) / 42);

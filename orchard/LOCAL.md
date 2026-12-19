@@ -321,6 +321,11 @@ Send `!risk` to check your current hunt before you change orders.
 starts leaves that wager in place. To guard warnings at 35 HP or less,
 send `!rule defence guard if hp<=35`. Check it with `!rules defence`.
 
+At Calder Works the Furnace Reaper patrols down from the rail yard.
+Step across the narrow side of its fire warning. The second phase
+turns the strike lengthwise down the yard. The last phase widens it
+across the tracks and fires more often. Guard rules steer the dodge.
+
 With a private reply adapter, send `!help` for the decision names and
 `!help recipes` for crafting commands.
 Send `!help style` to see the available actions and sensors and get
