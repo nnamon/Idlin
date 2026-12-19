@@ -173,7 +173,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     city.voyage = true;
     // The lone garden hunter silences both moths. The second roll turns
     // the same elder drop rare only if neither moth fired.
-    advance(city, 13579);
+    advance(city, 13612);
     assert(rules.frost.shattered(city.packs[2]));
     for (const cast of [false, true]) {
       const fork = r.unpackWorld(r.packWorld(city), roster);
@@ -187,11 +187,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
     advance(city, 61000);
     const ranged = r.unpackWorld(r.packWorld(city), roster);
     for (const m of ranged.crew) assert(r.programs.edit(m, "rule style bow if carts==1"));
-    advance(city, 62143);
+    advance(city, 62198);
     const pack = city.packs[0];
     assert.equal(pack.engine, "sower");
     const first = pack.flankers[0].cast;
-    assert.equal(first, 62111);
+    assert.equal(first, 62166);
     const threshold = (age, tier = 2) => rules.frost.retreatThreshold(pack, 1, first + age, tier);
     assert.equal(threshold(12, 1), 0);
     assert.equal(threshold(18), 16);
@@ -221,7 +221,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(city.crew[0].fighting, false);
     assert.match(city.crew[0].action, /Driven back/);
     const retreat = r.unpackWorld(r.packWorld(city), roster);
-    for (const t of [city, resumed, retreat, ranged]) advance(t, 62210);
+    for (const t of [city, resumed, retreat, ranged]) advance(t, 62265);
     for (const t of [resumed, retreat]) assert.equal(r.packWorld(t), r.packWorld(city));
     assert.deepEqual(city.crew[0].scrap, []);
     assert.equal(ranged.crew[0].basinStyle, "Bow");
@@ -229,7 +229,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.deepEqual(ranged.crew[0].scrap, ["Seed wheel"]);
     assert(ranged.crew[0].xp.hunting > city.crew[0].xp.hunting);
     // The sword hunter can try again, but loses the window for the second part.
-    for (const t of [city, ranged]) advance(t, 62591);
+    for (const t of [city, ranged]) advance(t, 62646);
     assert.deepEqual(city.crew[0].scrap, ["Seed wheel"]);
     assert.deepEqual(ranged.crew[0].scrap, ["Metering gear"]);
     assert(!city.packs[0].spent && ranged.packs[0].spent);
@@ -523,7 +523,39 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const roster = require("./crew.cjs").readCrew().names;
     const equipped = r.valley(roster, true);
     equipped.voyage = true;
-    assert(!r.newPacks(1)[2].leech);
+    const den = r.newPacks(1, 1, 0, 5)[2];
+    assert.equal(rules.frost.hazard(den), "haste");
+    assert.equal(den.health + den.flankers.reduce((sum, cat) => sum + cat.health, 0), 18);
+    assert.deepEqual(
+      r.newPacks(1, 1, 0, 6)[2].flankers.map((cat) => cat.health),
+      [24, 24],
+    );
+    advance(equipped, 4935);
+    const guns = r.unpackWorld(r.packWorld(equipped), roster);
+    for (const m of guns.crew) assert(r.programs.edit(m, "rule style musket if haste==1"));
+    advance(equipped, 5866);
+    const restart = r.unpackWorld(r.packWorld(equipped), roster);
+    advance(equipped, 5867);
+    const cat = equipped.packs[2].flankers[0];
+    assert.equal(cat.cast, 5867);
+    assert.equal(equipped.crew[cat.aim].knock, 5867);
+    advance(equipped, 5890);
+    const protectedRun = r.unpackWorld(r.packWorld(equipped), roster);
+    protectedRun.crew[cat.aim].loot = [
+      {
+        state: "worn",
+        item: { base: "charm", rarity: "magic", lines: [{ line: "cold_res", value: 20, tier: 1 }] },
+      },
+    ];
+    advance(protectedRun, 5891);
+    advance(equipped, 5891);
+    assert.equal(protectedRun.crew[cat.aim].stun, 12);
+    assert.equal(equipped.crew[cat.aim].stun, 14);
+    for (const city of [equipped, restart, guns]) advance(city, 5913);
+    assert.equal(r.packWorld(restart), r.packWorld(equipped));
+    assert.equal(equipped.packs[2].fall, 5913);
+    assert.equal(guns.packs[2].fall, 5882);
+    assert.equal(guns.packs[2].flankers.filter((cat) => cat.cast).length, 1);
     advance(equipped, 12240);
     const bare = r.unpackWorld(r.packWorld(equipped), roster);
     for (const m of bare.crew)
@@ -713,6 +745,9 @@ for (const rules of [require("./rules.ts"), bundle]) {
   advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
+  // Replay the pre-den checkpoint that gives two simultaneous finishing hits at Calder.
+  while (!t.ahead && t.tick < 4000) r.stepVoyage(t);
+  require("./legacy-herd.cjs").soloDen(t.ahead);
   while (t.journeys < 2 || t.phase !== "landing") {
     assert(t.tick < 7200);
     r.stepVoyage(t);

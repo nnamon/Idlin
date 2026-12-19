@@ -364,7 +364,7 @@ function check(rules) {
     else assert.equal(crowd.last(m.index), undefined);
   }
   crowd.resume(5744);
-  crowd.advance(5764);
+  crowd.advance(5780);
   assert.equal(crowd.t.crew[9].direction, -1);
   return r.packWorld(crowd.t);
 }

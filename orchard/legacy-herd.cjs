@@ -17,6 +17,7 @@ module.exports = (runtime, names, tick, style, voyage = true) => {
     const guard = town.packs[2];
     if (guard.guard === "keeper" && guard.spirits) soloKeeper(town);
     const front = town.packs[0];
+    if (front.nova && guard.flankers && front.waiting) soloDen(town.packs);
     if (
       front.waiting &&
       front.flankers?.[0].max === 6 &&
@@ -45,3 +46,12 @@ function soloKeeper(town) {
   return town;
 }
 module.exports.soloKeeper = soloKeeper;
+
+function soloDen(packs) {
+  const den = packs[2];
+  if (!packs[0].nova || !den.flankers?.every((cat) => cat.health === cat.max && cat.aim === -1))
+    throw Error("Expected an untouched den");
+  if (den.flankers[0].max === 6) den.health += 12;
+  delete den.flankers;
+}
+module.exports.soloDen = soloDen;

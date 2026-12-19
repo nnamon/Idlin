@@ -2390,7 +2390,7 @@ function roadCombat(clock, targets) {
       pack.spent ? center : x,
       y,
       base +
-        ((pack.leech ||
+        (((index === 2 && pack.flankers && town.journeys % 2) ||
           (pack.guard !== "veil" && pack.spirits) ||
           (pack.engine && pack.flankers)) &&
         !pack.rank

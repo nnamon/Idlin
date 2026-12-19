@@ -589,9 +589,11 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
                 ? "orchard"
                 : slot === 2 && (stop.guard === "drake" || stop.guard === "keeper")
                   ? stop.guard
-                  : slot === 2 && stop.id === "rimewater-shelf"
-                    ? "shelf"
-                    : undefined;
+                  : slot === 2 && stop.id === "rimewater"
+                    ? "den"
+                    : slot === 2 && stop.id === "rimewater-shelf"
+                      ? "shelf"
+                      : undefined;
       orchardRules.frost.validate(pack, world.tick, world.crew.length, site);
     }
   }

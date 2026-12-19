@@ -146,7 +146,11 @@ while (winter.tick < 3000) stepTown(winter);
 assert.ok(issueOrder(winter, "Ravenclaw_Rae", "bow"));
 while (winter.tick < 3235) stepTown(winter);
 const pack = winter.packs[2];
-assert.equal(pack.health, 9);
+assert.equal(pack.health, 6);
+assert.deepEqual(
+  pack.flankers.map((cat) => cat.health),
+  [6, 0],
+);
 assert.equal(pack.target.name, "OatmilkOtis");
 const fighters = winter.crew.filter((m) => m.role === 7 && m.fighting);
 assert.equal(fighters.length, 2);

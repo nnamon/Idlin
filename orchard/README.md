@@ -330,8 +330,12 @@ The two-stop timing route keeps its original single-file encounter.
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
 the Sun Steps and Rimewater again. At Rimewater the city stops below a
 frozen ridge. The northern party climbs to the herd, the middle party
-hunts lynx and the southern trail loops past the mill. Two harts on the
-ridge each cast Frost Nova once. Watch for a shrinking blue ring. The
+hunts lynx and the southern trail loops past the mill.
+Two lynxes pounce seven ticks apart in the west den. Cold resistance reduces
+stagger. Briar delays a pounce. With six or more hunters the cats have 24
+health each. Drop them within a second of each other for an extra rare roll on the elder.
+
+Two harts on the ridge each cast Frost Nova once. Watch for a shrinking blue ring. The
 burst staggers sword users. Cold resistance shortens the stagger, ranged
 weapons avoid it and Briar delays the cast. Kill both harts before either
 casts for an extra rare roll on the elder. On the second

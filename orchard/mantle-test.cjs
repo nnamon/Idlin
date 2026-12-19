@@ -18,7 +18,7 @@ function check(r, loot) {
     assert.equal(r.packWorld(t), s);
   };
   const order = (i, cmd) => assert.ok(r.issueOrder(t, names[i], cmd), cmd);
-  advance(6245);
+  advance(6278);
   assert.equal(hunter().pelt, 1);
   const winter = r.packWorld(t);
   for (const bank of [false, true]) {
@@ -27,20 +27,20 @@ function check(r, loot) {
       assert.ok(r.programs.edit(hunter(), "rule bench " + row));
     if (bank) assert.ok(r.programs.edit(hunter(), "set bench 1 0"));
     reload();
-    advance(7007);
+    advance(7040);
     assert.equal(r.programs.inspect(hunter(), "bench").last.rule, bank ? 1 : 4);
     assert.equal(hunter().mantle ?? 0, bank ? 0 : 1);
     assert.equal(hunter().fur, bank ? 1 : 0);
     assert.equal(hunter().stash, bank ? 1 : 0);
   }
   t = r.unpackWorld(winter, names);
-  advance(7006);
+  advance(7039);
   assert.equal(hunter().fur, 1);
   assert.equal(hunter().stash, 1);
   assert.equal(loot.shoulder(hunter()), undefined);
   const interrupted = r.unpackWorld(r.packWorld(t), names);
   r.stepVoyage(interrupted);
-  advance(7007);
+  advance(7040);
   assert.equal(r.packWorld(t), r.packWorld(interrupted));
   assert.equal(hunter().stash, 0);
   const id = loot.shoulder(hunter()).id;
@@ -49,7 +49,7 @@ function check(r, loot) {
   order(2, "mantle");
   order(2, "store " + id);
   assert.equal(hunter().mantle, 0);
-  advance(7008);
+  advance(7041);
   assert.equal(hunter().action, "Finishing at the bench");
   assert.ok(!r.issueOrder(t, names[2], "mantle"));
   order(2, "wear " + id);
@@ -79,11 +79,11 @@ function check(r, loot) {
     for (const row of ["else job third", "else hunt stay"]) assert(r.programs.edit(hunter(), row));
   }
   huntSilver();
-  advance(24128);
+  advance(24183);
   assert.equal(hunter().fur, 2);
   const glass = hunter().stash;
   reload();
-  advance(24129);
+  advance(24184);
   assert.equal(loot.shoulder(hunter()).id, id);
   assert.equal(hunter().mantle, 2);
   assert.equal(hunter().stash, glass);
@@ -117,7 +117,12 @@ function check(r, loot) {
   assert.equal(loot.rank(loot.shoulder(hunter())), 2);
   reload();
   t = r.unpackWorld(upgraded, names);
-  advance(35659);
+  reachBasin();
+  function reachBasin() {
+    advance(35000);
+    while (!t.expedition && t.tick < 36500) r.stepVoyage(t);
+    assert.ok(t.expedition);
+  }
   // Convert a field reference, then convert the same save after loss.
   function legacyField(beforeReceipts = false) {
     // The pre-receipt save also predates jewel serials. Restore its shared
@@ -149,8 +154,7 @@ function check(r, loot) {
   t = r.unpackWorld(first, names);
   order(2, "store " + id);
   huntSilver();
-  advance(35261);
-  assert.ok(t.expedition);
+  reachBasin();
   const withSpare = r.packWorld(t);
   for (const source of [entry, withSpare])
     for (const missed of [false, true]) {

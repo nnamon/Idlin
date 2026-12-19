@@ -403,6 +403,10 @@ function assignments(town) {
     front.health = packCapacity(front, 0, town.journeys);
   }
   const garden = town.packs[2];
+  if (front.waiting && front.nova && garden.flankers) {
+    garden.flankers = orchardRules.frost.lynxes(parties[2].length);
+    garden.health = packCapacity(garden, 2, town.journeys);
+  }
   if (front.waiting && garden.guard === "keeper" && garden.spirits) {
     garden.spirits = orchardRules.frost.gardenFlight(parties[2].length);
     garden.health = packCapacity(garden, 2, town.journeys);
@@ -521,6 +525,7 @@ function newPacks(journeys = 0, age = journeys, hunters, southHunters = 0, lockC
   }
   if (circuit[journeys % circuit.length].id === "rimewater") {
     packs[0].nova = true;
+    packs[2].flankers = orchardRules.frost.lynxes(southHunters);
     packs[0].flankers = orchardRules.frost.brood(0);
   }
   if (circuit[journeys % circuit.length].id === "mere") {
@@ -760,7 +765,8 @@ function hunt(town, pack, place) {
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
   let hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
-  const reeds = place === 2 && orchardRules.frost.haste(pack);
+  const den = place === 2 && town.packs[0].nova;
+  const reeds = place === 2 && !den && orchardRules.frost.haste(pack);
   orchardRules.frost.advance(
     pack,
     hunters,
@@ -776,7 +782,7 @@ function hunt(town, pack, place) {
         reeds || (hunters.length === 1 && orchardRules.frost.haste(pack)) ? 5 : ticks,
         engine || pack.guard === "keeper"
           ? "lightning"
-          : pack.flankers && !pack.leech
+          : pack.flankers && !pack.leech && !den
             ? "fire"
             : "cold",
       );

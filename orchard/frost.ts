@@ -30,7 +30,15 @@ export function brood(tier: number): Spirit[] {
 }
 
 export function herd(hunters: number): Spirit[] {
-  const max = hunters > 22 ? 24 : 6;
+  return huntingPair(hunters > 22);
+}
+
+export function lynxes(hunters: number): Spirit[] {
+  return huntingPair(hunters >= 6);
+}
+
+function huntingPair(large: boolean): Spirit[] {
+  const max = large ? 24 : 6;
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
@@ -240,7 +248,7 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "keeper" | "drake" | "mere" | "ridge" | "orchard" | "shelf" | "reaper" | "sower",
+  site?: "keeper" | "drake" | "mere" | "ridge" | "den" | "orchard" | "shelf" | "reaper" | "sower",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -266,7 +274,12 @@ export function validate(
     if (
       (herd
         ? (!machine &&
-            (pack.engine || (site !== "orchard" && !pack.nova && !pack.leech && !pack.thorns))) ||
+            (pack.engine ||
+              (site !== "orchard" &&
+                site !== "den" &&
+                !pack.nova &&
+                !pack.leech &&
+                !pack.thorns))) ||
           pack.spirits !== undefined ||
           pack.guard
         : !brood && !moths && pack.guard !== "veil") ||
