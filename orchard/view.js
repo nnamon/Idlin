@@ -4498,7 +4498,55 @@ function valleyView(fraction) {
     project: (u, v) => [valleyCamps[0][0] + (u - 847) * 0.36, valleyCamps[0][1] + (v - 526) * 0.36],
   };
 }
+function guardianWarning(e, clock, fill, age) {
+  const cold = e.blast >= 10 && e.blast <= 15;
+  const leaves = e.blast < 10;
+  const rim = cold ? "#abf4ff" : leaves ? "#f7df80" : "#ffbf65";
+  const body = cold ? "#2750a9" : "#a21a29";
+  const alpha = e.windup ? 1 : 1 - age / 6;
+  for (const [x, y, r] of hazards[e.blast]) {
+    pen.save();
+    pen.translate(x, y);
+    const wash = pen.createRadialGradient(0, 0, 0, 0, 0, r);
+    wash.addColorStop(0, body + "28");
+    wash.addColorStop(0.8, body + "75");
+    wash.addColorStop(1, body + "b3");
+    ellipse(0, 0, r, r, wash);
+    pen.strokeStyle = "#361d32b0";
+    pen.lineWidth = 6;
+    pen.stroke();
+    pen.strokeStyle = rim;
+    pen.lineWidth = 2;
+    pen.stroke();
+    pen.beginPath();
+    pen.arc(0, 0, r - 4, -Math.PI / 2, (fill * 2 - 0.5) * Math.PI);
+    pen.lineWidth = 6;
+    pen.stroke();
+    for (let k = 0; k < 29; k++) {
+      const theta = 2.4 * k,
+        life = (clock * 0.08 + k * 0.387) % 1;
+      const radial = e.windup ? r - 8 - life * 9 : r * (((k * 17) % 29) / 29) ** 0.5;
+      const a = Math.cos(theta) * radial,
+        b = Math.sin(theta) * radial;
+      const height = (e.windup ? fill * 16 : 58) * (1 - life * 0.6);
+      pen.globalAlpha = alpha * (1 - life * 0.65);
+      pen.fillStyle = k % 3 ? rim : body;
+      pen.beginPath();
+      pen.moveTo(a - 4, b);
+      pen.quadraticCurveTo(
+        a - 3,
+        b - height * 0.6,
+        a + Math.sin(theta) * height * 0.45,
+        b - height,
+      );
+      pen.lineTo(a + 4, b);
+      pen.fill();
+    }
+    pen.restore();
+  }
+}
 function paintHunt(camera, fraction) {
+  const region = regionIndex(town);
   const works = regionIndex(town) === 2;
   const { party, foes, fx, drops, slain, basin } = town.hunt;
   const clock = town.tick + fraction;
@@ -4520,67 +4568,74 @@ function paintHunt(camera, fraction) {
         const fill = e.windup ? 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)) : 1;
         pen.save();
         pen.translate(e.tx, e.ty);
-        if (e.blast >= 4) {
-          const [rx, ry] = reaperAxes(e.blast);
-          pen.scale(rx / radius, ry / radius);
-        }
-        pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
-        if (e.blast === 2) {
-          pen.beginPath();
-          pen.arc(0, 0, radius, 0, Math.PI * 2);
-          pen.moveTo(82, 0);
-          pen.arc(0, 0, 82, 0, Math.PI * 2, true);
-          const fire = pen.createRadialGradient(0, 0, 82, 0, 0, radius);
-          fire.addColorStop(0, "#ffbc46a8");
-          fire.addColorStop(0.12, "#ed552683");
-          fire.addColorStop(0.68, "#82112a66");
-          fire.addColorStop(1, "#ff672691");
-          pen.fillStyle = fire;
-          pen.fill("evenodd");
-          pen.strokeStyle = "#ffe7a2";
-          pen.lineWidth = 4;
-          pen.stroke();
-        } else ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
-        pen.lineWidth = 3;
-        pen.strokeStyle = "#ff894f";
-        pen.stroke();
-        pen.globalCompositeOperation = "lighter";
-        pen.beginPath();
-        pen.arc(0, 0, radius, -Math.PI / 2, Math.PI * (2 * fill - 0.5));
-        pen.lineWidth = e.boss ? 8 : 4;
-        pen.strokeStyle = "#ff503cba";
-        pen.stroke();
-        if (e.blast) {
-          // Sparks rise from the edge that will burn. Keep the safe eye clear.
-          const count = e.blast === 3 ? 104 : 72;
-          for (let k = 0; k < count; k++) {
-            const a = k * 2.39996;
-            const life = (clock * 0.104 + k * 0.38197) % 1;
-            const distance =
-              (e.blast === 2 && k % 3 === 0 ? 90 : radius - 9) + 8 * Math.sin(k * 44 + life * 2);
-            const u = Math.cos(a) * distance,
-              v = Math.sin(a) * distance;
-            const height = (e.windup ? 11 + fill * 23 : 62) * (1 + 0.43 * Math.sin(k * 3));
-            pen.globalAlpha = (1 - life) * (e.windup ? 0.76 : 1 - age / 6);
-            pen.beginPath();
-            pen.moveTo(u, v - height * life);
-            pen.quadraticCurveTo(
-              u + 5,
-              v - height * life - 4,
-              u + Math.sin(k + life) * 7,
-              v - height * (life + 0.36),
-            );
-            pen.strokeStyle = k % 3 ? "#ff741c" : "#ffca64";
-            pen.lineWidth = 2 + 4 * (1 - life);
-            pen.stroke();
+        if (hazards[e.blast]) {
+          pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
+          guardianWarning(e, clock, fill, age);
+        } else {
+          if (e.blast >= 4) {
+            const [rx, ry] = reaperAxes(e.blast);
+            pen.scale(rx / radius, ry / radius);
           }
+          pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
+          if (e.blast === 2) {
+            pen.beginPath();
+            pen.arc(0, 0, radius, 0, Math.PI * 2);
+            pen.moveTo(82, 0);
+            pen.arc(0, 0, 82, 0, Math.PI * 2, true);
+            const fire = pen.createRadialGradient(0, 0, 82, 0, 0, radius);
+            fire.addColorStop(0, "#ffbc46a8");
+            fire.addColorStop(0.12, "#ed552683");
+            fire.addColorStop(0.68, "#82112a66");
+            fire.addColorStop(1, "#ff672691");
+            pen.fillStyle = fire;
+            pen.fill("evenodd");
+            pen.strokeStyle = "#ffe7a2";
+            pen.lineWidth = 4;
+            pen.stroke();
+          } else ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
+          pen.lineWidth = 3;
+          pen.strokeStyle = "#ff894f";
+          pen.stroke();
+          pen.globalCompositeOperation = "lighter";
+          pen.beginPath();
+          pen.arc(0, 0, radius, -Math.PI / 2, Math.PI * (2 * fill - 0.5));
+          pen.lineWidth = e.boss ? 8 : 4;
+          pen.strokeStyle = "#ff503cba";
+          pen.stroke();
+          if (e.blast) {
+            // Sparks rise from the edge that will burn. Keep the safe eye clear.
+            const count = e.blast === 3 ? 104 : 72;
+            for (let k = 0; k < count; k++) {
+              const a = k * 2.39996;
+              const life = (clock * 0.104 + k * 0.38197) % 1;
+              const distance =
+                (e.blast === 2 && k % 3 === 0 ? 90 : radius - 9) + 8 * Math.sin(k * 44 + life * 2);
+              const u = Math.cos(a) * distance,
+                v = Math.sin(a) * distance;
+              const height = (e.windup ? 11 + fill * 23 : 62) * (1 + 0.43 * Math.sin(k * 3));
+              pen.globalAlpha = (1 - life) * (e.windup ? 0.76 : 1 - age / 6);
+              pen.beginPath();
+              pen.moveTo(u, v - height * life);
+              pen.quadraticCurveTo(
+                u + 5,
+                v - height * life - 4,
+                u + Math.sin(k + life) * 7,
+                v - height * (life + 0.36),
+              );
+              pen.strokeStyle = k % 3 ? "#ff741c" : "#ffca64";
+              pen.lineWidth = 2 + 4 * (1 - life);
+              pen.stroke();
+            }
+          }
+          if (!e.windup && e.blast !== 2) breachLight(0, 0, radius * 1.4, "#ff693ac9");
         }
-        if (!e.windup && e.blast !== 2) breachLight(0, 0, radius * 1.4, "#ff693ac9");
         pen.restore();
       }
       figures.push({ x, y, e, j });
     }
-    for (const d of drops) if (!d.taken) breachPillar(d.x, d.y, d.kind, Math.min(23, clock - d.at));
+    for (const d of drops)
+      if (!d.taken)
+        breachPillar(d.x, d.y, d.kind, Math.min(23, clock - d.at), (d.serial % 5) * 0.64);
   }
   for (const [i, h] of party.entries()) {
     const m = town.crew[i];
@@ -4597,7 +4652,7 @@ function paintHunt(camera, fraction) {
       if (pulse >= 0 && pulse < 6) {
         pen.save();
         pen.globalCompositeOperation = "lighter";
-        pen.globalAlpha = 1 - pulse / 6;
+        pen.globalAlpha = (1 - pulse / 6) * (party.length > 50 ? 0.34 : 0.85);
         for (const [a, b] of [
           [x, y],
           [h.x, h.y],
@@ -4614,8 +4669,91 @@ function paintHunt(camera, fraction) {
     visible.push({ member: m, left: x, base: y, size, guard: 0 });
     figures.push({ x, y, m, h, size, aboard, visit });
   }
-  figures.sort((a, b) => a.y - b.y);
+  // Keep each caster visible above the flash, even when a pack takes
+  // several hits in the same tick. Let the selected hero read last.
+  function casts() {
+    if (!transit)
+      for (const c of fx) {
+        const target = foes[c.target];
+        const age = clock - c.at;
+        if (age >= 9) continue;
+        const x = px(target),
+          y = py(target) - 29;
+        const start = visible[c.owner];
+        const points = [null, null, ...c.links.map((i) => [px(foes[i]), py(foes[i]) - 29])];
+        pen.save();
+        pen.translate(x, y);
+        if (age < 5) {
+          pen.globalCompositeOperation = "screen";
+          pen.globalAlpha = (1 - age / 5) * (party.length > 50 ? 0.48 : 0.75);
+          const colour =
+            c.spell === "sun"
+              ? "#ff9229"
+              : c.spell === "storm"
+                ? "#b398ff"
+                : c.spell
+                  ? "#65e8ff"
+                  : "#ffdd9c";
+          const u = start.left - x,
+            v = start.base - y - 32;
+          pen.beginPath();
+          pen.moveTo(u, v);
+          pen.quadraticCurveTo(u / 2, v / 2 - 26, 0, 0);
+          pen.strokeStyle = colour;
+          pen.lineWidth = c.spell ? 3.5 : 1.3;
+          pen.stroke();
+          breachLight(u, v, c.spell ? 21 : 9, colour);
+          pen.globalAlpha = 1;
+          pen.globalCompositeOperation = "source-over";
+        }
+        if (c.forged) {
+          pen.save();
+          pen.translate(0, 29);
+          pen.globalCompositeOperation = "lighter";
+          const t = age / 9,
+            r = 125 * Math.sqrt(t);
+          const impacts = fx.filter((other) => other.forged && other.target === c.target).length;
+          pen.globalAlpha = ((1 - t) * 0.72) / Math.sqrt(impacts);
+          breachLight(0, 0, 70, "#fa490981");
+          pen.scale(1, 0.65);
+          for (let k = 0; k < 29; k++) {
+            const angle = k * 2.39996 + c.owner;
+            const reach = r * (0.65 + 0.35 * Math.sin(13 * k + c.owner));
+            const x = reach * Math.cos(angle),
+              y = reach * Math.sin(angle) - 47 * t * (1 - t);
+            pen.strokeStyle = k % 3 ? "#ff681b" : "#ffcb58";
+            pen.lineWidth = 1.5 + (k % 3);
+            pen.beginPath();
+            pen.moveTo(x * 0.7, y * 0.75);
+            pen.quadraticCurveTo(x * 0.91, y - 6, x, y);
+            pen.stroke();
+            pen.fillStyle = "#ffe090";
+            pen.fillRect(x, y, 2, 3);
+          }
+          pen.restore();
+        }
+        if (c.spell) {
+          const overlap = fx.filter(
+            (hit) => hit.spell && gap(foes[hit.target], target) < 92,
+          ).length;
+          pen.globalAlpha = (basin ? 0.69 : 0.81) / overlap ** 0.78;
+          paintHeroCast(c, age, x, y, 1, points, "screen");
+        }
+        pen.restore();
+      }
+  }
+  figures.sort(
+    (a, b) =>
+      Number(!a.e) - Number(!b.e) ||
+      Number(a.m === selected) - Number(b.m === selected) ||
+      a.y - b.y,
+  );
+  let painted = false;
   for (const { x, y, e, j, m, h, size, aboard, visit } of figures) {
+    if (!e && !painted) {
+      casts();
+      painted = true;
+    }
     pen.save();
     pen.translate(x, y);
     if (e) {
@@ -4635,7 +4773,46 @@ function paintHunt(camera, fraction) {
       ellipse(0, 0, 37 * scale, 8 * scale, "#18122068");
       pen.save();
       pen.scale(-e.face * scale, scale);
-      if (works && (e.camp === 3 || e.camp === 0 || e.camp === 1)) {
+      const winter = region === 1 || (region === 5 && !basin);
+      if (
+        !e.boss &&
+        ((winter && e.camp === 3) ||
+          (region === 0 && e.camp === 3) ||
+          (region === 4 && e.camp === 1))
+      ) {
+        frostHost(
+          {
+            guard: winter ? "veil" : "keeper",
+            spirits: [
+              { windup: e.windup, cast: e.swing, hit: e.hit, fall: e.health ? null : e.fall },
+            ],
+          },
+          -41,
+          65,
+          clock,
+        );
+      } else if (region === 3 && e.camp === 1) {
+        pen.translate(-812, -828);
+        mereOtter(
+          {
+            rush: e.swing,
+            hit: e.hit,
+            side: -1,
+            breakAt: -100,
+            target: !!e.windup,
+            impact: town.tick + e.windup,
+            fall: e.health ? null : e.fall,
+          },
+          clock,
+        );
+      } else if (
+        (works && e.camp !== 2) ||
+        (region === 3 && (e.camp === 0 || e.camp === 3)) ||
+        (winter && e.camp === 1) ||
+        (region === 4 && e.camp === 0)
+      ) {
+        const ice = region === 3 || winter;
+        const powder = !ice && (e.camp === 1 || region === 4);
         const ratio = (e.boss ? 0.94 : 1.15) / scale;
         pen.scale(ratio, ratio);
         const travel = run ? -clock * 5 : 0;
@@ -4643,7 +4820,7 @@ function paintHunt(camera, fraction) {
           drawEngine(
             pen,
             {
-              engine: "reaper",
+              engine: ice ? "dredger" : "reaper",
               rank: e.phase > 1 ? 1 : 0,
               entry: e.hit,
               waiting: !run,
@@ -4653,7 +4830,7 @@ function paintHunt(camera, fraction) {
               spent: !e.health,
               fall: e.fall,
             },
-            -99,
+            ice ? -99 * 1.08 : -99,
             0,
             clock,
             travel,
@@ -4661,15 +4838,45 @@ function paintHunt(camera, fraction) {
         else
           engineEscorts(
             {
-              engine: e.camp === 1 ? "sower" : "reaper",
+              engine: ice ? "dredger" : powder ? "sower" : "reaper",
               flankers: [{ windup: e.windup, cast: e.swing, fall: e.health ? null : e.fall }],
             },
-            e.camp === 1 ? -24 : -dronePositions[0][0],
-            e.camp === 1 ? -47 : -dronePositions[0][1],
+            powder ? -24 : -dronePositions[0][0],
+            powder ? -47 : -dronePositions[0][1],
             clock,
             travel,
           );
-      } else if (basin && e.camp === 3) {
+      } else if (
+        (winter && e.camp === 3) ||
+        (region === 0 && e.camp === 3) ||
+        (region === 3 && e.camp === 2) ||
+        (region === 4 && e.camp === 2)
+      ) {
+        const spirit = winter || region === 3;
+        const ratio = (e.boss ? 1.84 : e.elite ? 1.24 : 0.78) / scale;
+        pen.scale(ratio, ratio);
+        const state = {
+          rush: e.swing,
+          charge: e.windup,
+          lastHit: e.hit,
+          fall: e.fall,
+          spent: !e.health,
+          rootUntil: e.rootUntil,
+        };
+        const down = e.health ? 0 : smoothUnit(fall / 10);
+        if (spirit) paintWidow(pen, widowBeat(state, clock, null, 0, 0, 0, down), e.elite);
+        else {
+          const pose = keeperBeat(state, clock, null, 0, 0, 0, down, 1);
+          if (run && e.health) {
+            const step = Math.sin(clock * 0.88 + j);
+            pose.front += step * 6;
+            pose.rear -= step * 6;
+            pose.frontLift += Math.max(0, step * 5);
+            pose.rearLift += Math.max(0, -step * 5);
+          }
+          paintKeeper(pen, pose, e.elite);
+        }
+      } else if ((basin || region === 4) && e.camp === 3) {
         pen.scale(-e.face / scale, 1 / scale);
         const fallen = !e.health;
         const pose = drakeBeat(
@@ -4692,7 +4899,7 @@ function paintHunt(camera, fraction) {
         const size = e.boss ? 1.68 : 0.55;
         pen.scale(size, size);
         pen.translate(0, -pose.lift);
-        paintDrake(pen, pose, false, e.face > 0);
+        paintDrake(pen, pose, region === 4 && e.boss, e.face > 0);
       } else if (e.boss || e.camp === 2) {
         const cell = Math.round(beat * 31);
         pen.drawImage(
@@ -4733,20 +4940,56 @@ function paintHunt(camera, fraction) {
         pen.strokeStyle = "#221422";
         pen.lineWidth = 4;
         const name =
-          (works
-            ? "Furnace Reaper"
-            : basin
-              ? "Ashwing"
-              : town.journeys % 2
-                ? "Rimefang"
-                : "Cindermaw") +
+          (basin
+            ? "Ashwing"
+            : [
+                "Lock Warden",
+                "Rime Widow",
+                "Furnace Reaper",
+                "Mere Dredger",
+                "Sun Drake",
+                "Rime Widow",
+              ][region]) +
           "  " +
           ["", "I", "II", "III"][e.phase];
-        const labelY = works ? -185 : basin ? -188 : -131;
+        const labelY = basin ? -188 : [-171, -236, -185, -209, -188, -236][region];
         pen.strokeText(name, 0, labelY);
         pen.fillText(name, 0, labelY);
       }
     } else {
+      if (!m.life) {
+        const elapsed = clock - m.fallenAt;
+        const fade = smoothUnit((elapsed - 6) / 10);
+        const ember = 1 - smoothUnit(elapsed / 26);
+        pen.save();
+        pen.scale(size, size);
+        ellipse(0, 0, 15, 4, "#24162970");
+        // A dropped blade marks the spot until lift-off.
+        pen.globalAlpha = fade * (m === selected ? 1 : 0.78);
+        pen.rotate(0.24 * h.face);
+        const { rod } = ironwork(pen);
+        rod(0, -1, 0, -31, 5, "#39212c");
+        rod(0, -1, 0, -20, 2, "#e1d8bc");
+        rod(-7, -20, 7, -20, 3, "#d7a850");
+        rod(0, -31, 0, -28, 4, "#ef5938");
+        pen.restore();
+        if (ember > 0) {
+          pen.save();
+          pen.globalCompositeOperation = "screen";
+          pen.globalAlpha = ember;
+          for (let k = 0; k < 10; k++) {
+            const u = Math.sin(k * 13 + m.index) * elapsed * 1.5;
+            breachLight(u, -16 - elapsed * (1 + (k % 5)), 5 + (k % 4), "#ff7832");
+          }
+          breachLight(0, -20 - elapsed * 2, 33, "#ff3626");
+          pen.restore();
+        }
+        if (fade >= 1) {
+          pen.restore();
+          continue;
+        }
+        pen.globalAlpha = 1 - fade;
+      }
       const moving = aboard ? visit?.walk : h.x !== h.px || h.y !== h.py;
       const face = visit?.face ?? h.face;
       const age = clock - h.swing;
@@ -4776,7 +5019,7 @@ function paintHunt(camera, fraction) {
       const frames = atlas.frames[outfit][mode + atlas.modes];
       const cycle = mode === 1 && style ? sortieCycle(frames, style) : frames;
       const phase = !m.life
-        ? Math.min(1, (clock - m.fallenAt) / 10)
+        ? Math.min(0.56, (clock - m.fallenAt) / 14)
         : mode === 1
           ? 0.47 + age * 0.07
           : ((clock + m.index * 11) % (smith ? 10 : moving ? 8 : 25)) /
@@ -4830,76 +5073,9 @@ function paintHunt(camera, fraction) {
     }
     pen.restore();
   }
-  if (!transit)
-    for (const c of fx) {
-      const target = foes[c.target];
-      const age = clock - c.at;
-      if (age >= 9) continue;
-      const x = px(target),
-        y = py(target) - 29;
-      const start = visible[c.owner];
-      const points = [null, null, ...c.links.map((i) => [px(foes[i]), py(foes[i]) - 29])];
-      pen.save();
-      pen.translate(x, y);
-      if (age < 5) {
-        pen.globalCompositeOperation = "lighter";
-        pen.globalAlpha = 1 - age / 5;
-        const colour =
-          c.spell === "sun"
-            ? "#ff9229"
-            : c.spell === "storm"
-              ? "#b398ff"
-              : c.spell
-                ? "#65e8ff"
-                : "#ffdd9c";
-        const u = start.left - x,
-          v = start.base - y - 32;
-        pen.beginPath();
-        pen.moveTo(u, v);
-        pen.quadraticCurveTo(u / 2, v / 2 - 26, 0, 0);
-        pen.strokeStyle = colour;
-        pen.lineWidth = c.spell ? 5 : 1.5;
-        pen.stroke();
-        breachLight(u, v, c.spell ? 31 : 12, colour);
-        pen.globalAlpha = 1;
-        pen.globalCompositeOperation = "source-over";
-      }
-      if (c.forged) {
-        pen.save();
-        pen.translate(0, 29);
-        pen.globalCompositeOperation = "lighter";
-        const t = age / 9,
-          r = 125 * Math.sqrt(t);
-        const impacts = fx.filter((other) => other.forged && other.target === c.target).length;
-        pen.globalAlpha = ((1 - t) * 0.72) / Math.sqrt(impacts);
-        breachLight(0, 0, 70, "#fa490981");
-        pen.scale(1, 0.65);
-        for (let k = 0; k < 29; k++) {
-          const angle = k * 2.39996 + c.owner;
-          const reach = r * (0.65 + 0.35 * Math.sin(13 * k + c.owner));
-          const x = reach * Math.cos(angle),
-            y = reach * Math.sin(angle) - 47 * t * (1 - t);
-          pen.strokeStyle = k % 3 ? "#ff681b" : "#ffcb58";
-          pen.lineWidth = 1.5 + (k % 3);
-          pen.beginPath();
-          pen.moveTo(x * 0.7, y * 0.75);
-          pen.quadraticCurveTo(x * 0.91, y - 6, x, y);
-          pen.stroke();
-          pen.fillStyle = "#ffe090";
-          pen.fillRect(x, y, 2, 3);
-        }
-        pen.restore();
-      }
-      if (c.spell) {
-        const overlap = fx.filter((hit) => hit.spell && gap(foes[hit.target], target) < 92).length;
-        pen.globalAlpha = 0.78 / Math.sqrt(overlap);
-        paintHeroCast(c, age, x, y, 1, points, "screen");
-      }
-      pen.restore();
-    }
   clockSlip(
     transit ? "The High Road" : basin ? "Alder Basin" : regionNames[regionIndex(town)],
-    transit ? "Arrival" : "Lift-off",
+    transit ? "Arrival" : town.open <= 300 ? "Horde" : "Lift-off",
     100 * (transit ? 200 - town.travel : town.open),
   );
   counter("subject", [null, town.notice[0]]);
@@ -4912,7 +5088,12 @@ function paintHunt(camera, fraction) {
       null,
       titan.health ? "Titan " + Math.ceil((100 * titan.health) / titan.max) + "%" : "Titan down",
     ]);
-  counter("shield-status", ["fight", slain + " slain"]);
+  counter("shield-status", [
+    "fight",
+    !transit && town.open <= 300
+      ? "Horde · " + party.filter((h, i) => town.crew[i].life && !h.rest).length + " out"
+      : slain + " slain",
+  ]);
   get("shield-status").hidden = false;
   get("follow").hidden = get("pin").hidden = !selected;
   if (selected) {

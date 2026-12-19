@@ -925,13 +925,12 @@ function validateHunt(world, frame) {
     )
       bad();
   }
+  const firstBlast = f.basin ? 1 : guardianStart[regionIndex(world)];
   for (const e of f.foes)
     if (
       !point(e) ||
       !valid(e.camp, 3) ||
-      (e.blast !== undefined &&
-        (!e.boss ||
-          !(f.basin ? valid(e.blast, 3, 1) : regionIndex(world) === 2 && valid(e.blast, 6, 4)))) ||
+      (e.blast !== undefined && (!e.boss || !valid(e.blast, firstBlast + 2, firstBlast))) ||
       !valid(e.windup, e.boss ? 18 : 13) ||
       !valid(e.health, e.max) ||
       !valid(e.max, 10000, 1) ||

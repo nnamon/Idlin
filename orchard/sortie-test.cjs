@@ -143,10 +143,34 @@ for (const count of [15, 100]) {
   const phases = new Set(),
     bridges = new Set();
   let restored;
+  const attacks = new Set();
+  let bounty = false;
   while (t.journeys < 6 && t.tick < 10300) {
     r.stepVoyage(t);
     if (restored) r.stepVoyage(restored);
-    if (!t.hunt.basin) continue;
+    if (t.journeys === 2)
+      for (const a of [...t.hunt.party, ...t.hunt.foes]) {
+        assert(a.x <= 747 || a.x >= 1002 || a.y <= 658 || a.y >= 919, "inside the ore hoist");
+      }
+    if (t.open <= 300 && t.phase === "landing")
+      for (const d of t.hunt.drops)
+        if (d.at === t.tick) {
+          assert(d.elite);
+          bounty = true;
+        }
+    if (!t.hunt.basin) {
+      const boss = t.hunt.foes.find((e) => e.boss);
+      if (boss.windup && !attacks.has(t.journeys)) {
+        attacks.add(t.journeys);
+        assert.equal(boss.blast, [7, 10, 4, 13, 16][t.journeys]);
+        const probe = r.unpackWorld(r.packWorld(t), names);
+        const enemy = probe.hunt.foes.find((e) => e.boss);
+        enemy.rootUntil = probe.tick + 8;
+        r.stepVoyage(probe);
+        assert.equal(enemy.windup, boss.windup - 1);
+      }
+      continue;
+    }
     assert.equal(t.journeys, 5);
     for (const h of t.hunt.party) {
       if (h.x <= 980 || h.x >= 1165) continue;
@@ -186,6 +210,8 @@ for (const count of [15, 100]) {
   assert.equal(t.journeys, 6);
   assert(!t.hunt.basin);
   assert.equal(bridges.size, 2);
+  assert.equal(attacks.size, 5);
+  assert(bounty);
   assert.deepEqual([...phases], [1, 2, 3]);
   assert.equal(r.packWorld(t) === r.packWorld(restored), true);
 }
@@ -233,18 +259,35 @@ for (const count of [15, 100]) {
   const boss = t.hunt.foes.find((e) => e.boss);
   assert.equal(boss.blast, 4);
   const copy = r.unpackWorld(r.packWorld(t), names);
+  // A northward sidestep would pin these hunters against the hull.
+  for (const guarding of [true, false]) {
+    const trial = r.unpackWorld(r.packWorld(t), names);
+    const hunter = trial.crew[0],
+      h = trial.hunt.party[0];
+    const machine = trial.hunt.foes.find((e) => e.boss);
+    Object.assign(machine, { tx: 1384, ty: 559, windup: 14 });
+    Object.assign(hunter, { life: 55, guarding });
+    Object.assign(h, { x: 1340, y: 542, home: false, rest: 0 });
+    trial.hunt.drops = [];
+    for (const e of trial.hunt.foes) if (!e.boss) e.rootUntil = trial.tick + 20;
+    for (let i = 0; i < 14; i++) r.stepVoyage(trial);
+    if (guarding) {
+      assert(h.y > 625);
+      assert(hunter.life > 0);
+    } else assert.equal(hunter.life, 0);
+  }
   for (const blast of [4, 5, 6]) {
     const dodging = r.unpackWorld(r.packWorld(t), names);
     for (const e of dodging.hunt.foes) e.windup = 0;
     const engine = dodging.hunt.foes.find((e) => e.boss);
-    Object.assign(engine, { windup: 16, rootUntil: 0, blast, tx: 1500, ty: 850 });
+    Object.assign(engine, { windup: 16, rootUntil: 0, blast, tx: 1330, ty: 810 });
     const h = dodging.hunt.party[0];
-    Object.assign(h, { x: 1500, y: 850, home: false, rest: 0 });
+    Object.assign(h, { x: 1330, y: 810, home: false, rest: 0 });
     Object.assign(dodging.crew[0], { guarding: true, life: 55 });
     dodging.hunt.drops = [{ owner: 0, x: 1580, y: 950, at: dodging.tick - 10 }];
     r.stepVoyage(dodging);
     assert.equal(dodging.crew[0].action, "Dodging");
-    assert.equal(Math.abs(blast === 5 ? h.x - 1500 : h.y - 850), 15);
+    assert.equal(Math.abs(blast === 5 ? h.x - 1330 : h.y - 810), 15);
     for (const [dx, dy, hit] of [
       [182, 0, blast !== 5],
       [0, 182, blast === 5],
@@ -254,13 +297,13 @@ for (const count of [15, 100]) {
       const probe = r.unpackWorld(r.packWorld(t), names);
       const machine = probe.hunt.foes.find((e) => e.boss);
       for (const e of probe.hunt.foes) e.rootUntil = probe.tick + 8;
-      Object.assign(machine, { windup: 1, rootUntil: 0, tx: 1500, ty: 705, blast });
+      Object.assign(machine, { windup: 1, rootUntil: 0, tx: 1380, ty: 685, blast });
       for (const h of probe.hunt.party) h.next = probe.tick + 10;
       const hero = probe.crew[0];
       hero.life = 40;
       Object.assign(probe.hunt.party[0], {
-        x: 1500 + dx,
-        y: 705 + dy,
+        x: 1380 + dx,
+        y: 685 + dy,
         hit: probe.tick,
         home: true,
         rest: 0,

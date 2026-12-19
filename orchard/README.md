@@ -33,6 +33,17 @@ gear at stake until you bank. `!risk guard` moves out of marked attacks.
 `!risk press` keeps attacking and leaves less time to get home.
 `!rule defence guard if hp<=35` sets your own threshold.
 
+The Lock Warden splits a shield slam into three strikes. The Rime Widow
+freezes a cross in the snow. At the Works the Reaper turns its fire lane.
+The Mere Dredger breaks the ice on a diagonal and the Sun Drake scatters
+fire across the terraces. Frost stops a boss moving while its marked
+attack still lands. Guard looks for a clear route around the painted
+obstacles. A dead boss stays down until the city returns.
+
+In the last 30 seconds the counter shows how many survivors are still
+outside. Packs return faster and chase farther. Even ordinary kills
+get the elite chance of a rare drop during this rush.
+
 The sixth stop is Alder Basin. The northern span leads toward the keep
 and the southern crossing leads to Ashwing. During the second phase,
 step inside the clear center of the ring or get past its outer edge.
