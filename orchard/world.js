@@ -2989,6 +2989,7 @@ function advanceTown(town, arrivals) {
     town.notice = ["Iron Quay", "On the high road"];
     for (const member of town.crew) {
       loot.bank(member);
+      loot.dressForDeparture(member);
       const held = fitted(member);
       member.tailoring = !member.reserved && loot.canFit(member);
       member.settingTrip =

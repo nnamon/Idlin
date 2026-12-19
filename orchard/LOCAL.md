@@ -606,6 +606,14 @@ You can rig the coat again during travel.
 
 ### Hunt loot and crafted clothing
 
+Send `!bag` to find a piece and `!item 12` to inspect #12. During a regional
+hunt or boarding, `!ready 12` reserves a stored hunt item for departure.
+You can also choose a stashed item if you wear something in that slot.
+The two pieces swap places, even with a full bag. A new choice replaces
+the previous one. Send `!ready cancel` to keep your current equipment.
+The swap happens before the next Basin visit, so a wager can cost you
+the new piece. Check `!risk` for your orders and any shortage of reward space.
+
 Press I and open Loot to read a piece’s number and modifiers. The local
 broadcast shows equipment changes as the owner receives orders. Send
 these during travel between landings, outside the Basin.

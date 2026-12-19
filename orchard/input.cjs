@@ -368,6 +368,14 @@ function orderInput(crew, owner, output = {}) {
           response.hint = owner.inventory?.(sender, "!risk")?.hint;
         else if (typeof message === "string" && message.startsWith("!hero "))
           response.hint = owner.inventory?.(sender, "!hero")?.hint;
+        else if (typeof message === "string" && message.startsWith("!ready "))
+          response.hint = !accepted
+            ? "During a regional hunt pick stored gear from !bag. A stashed item needs a worn piece in the same slot."
+            : message === "!ready cancel"
+              ? "Gear change cancelled."
+              : "Equipping #" +
+                message.slice(7) +
+                " at departure. !ready cancel to keep your gear.";
         else if (city && streamer && owner.cityHelp)
           response.hint = owner.cityHelp(message, accepted);
         else if (!accepted && /^!reel(?: |$)/.test(message))

@@ -261,7 +261,11 @@ function packGraph(world, frame = false) {
         )
           continue;
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
-        if (frame && (key === "fitRule" || key === "plans" || key === "nextRoll")) continue;
+        if (
+          frame &&
+          (key === "readyGear" || key === "fitRule" || key === "plans" || key === "nextRoll")
+        )
+          continue;
         if (frame && key === "retreatRule") record[key] = true;
         else if (value === world && key === "kiln" && world.kiln)
           record[key] = kilnRecord(world.kiln);

@@ -49,7 +49,7 @@ const shapes: Record<string, Shape> = {
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
     makeRosin requestFit callHawk tow atLever dash cordial drinking jewelStored sealUsed skill destination
-    harvests castings deaths salvage school stormCasts frostCasts sunCasts castAt zone guarding life fallenAt woundedAt blockAt`,
+    harvests castings deaths salvage readyGear school stormCasts frostCasts sunCasts castAt zone guarding life fallenAt woundedAt blockAt`,
     {
       look: "look",
       plans: "plan[]",
@@ -248,7 +248,7 @@ function publicLayout(kind: string, hidden: string[]): Shape {
 }
 const broadcastShapes = {
   ...shapes,
-  citizen: publicLayout("citizen", ["plans", "huntCondition", "fitRule"]),
+  citizen: publicLayout("citizen", ["plans", "huntCondition", "fitRule", "readyGear"]),
   town: publicLayout("town", ["rotation", "nextRoll"]),
 };
 

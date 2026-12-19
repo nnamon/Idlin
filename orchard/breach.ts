@@ -106,6 +106,14 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
   } else if (onTrail && m.life !== undefined) {
     current = m.life ? "Trail · " + m.life + " HP. " : "Fallen until next landing. ";
   }
+  const pieces = m.loot ?? [];
+  const room = loot.capacity - loot.load(pieces) + loot.stashCapacity - loot.stashed(pieces);
+  const space =
+    room >= 3
+      ? ""
+      : room
+        ? " Room for " + room + "/3 Titan drops."
+        : " No room for Titan drops. Check !bag.";
   return (
     current +
     "Next breach · " +
@@ -113,7 +121,9 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
     (m.zone === undefined ? " (auto)" : "") +
     " · " +
     (m.guarding ? "guard" : "press") +
-    ". !risk edge skips trail leaders. !risk keep and !risk titan stake worn gear. !risk guard blocks during warnings. !risk press keeps attacking. !risk auto resets both. Trail guard at 35 HP or alone on the first landing. Defence rules still apply. !help defence."
+    "." +
+    space +
+    " !risk edge skips leaders. !risk keep or !risk titan stakes worn gear. !risk guard, !risk press or !risk auto. !help defence. !ready N equips at departure."
   );
 }
 export function validateChoice(m: Citizen, now: number) {

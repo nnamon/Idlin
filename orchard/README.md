@@ -63,6 +63,10 @@ the remaining rewards. Choosing the keep or Titan also stakes worn gear on
 survival. Automatic assignments and the outskirts protect gear. Survivors earn hunting experience and can bank
 one item every second outskirts kill, one per keep and three per Titan
 if they have room. Titan drops go straight to the stash when the bag is full.
+Check `!risk` before a Titan hunt. It warns if fewer than three drops fit.
+During a regional hunt, use `!ready N` to equip a stored hunt item at departure
+or swap a stashed item for the one you wear in its slot. Cancel before
+departure with `!ready cancel`. Wagers include the new item.
 Blue, gold and ember pillars mark magic, rare and
 unique drops. Expeditions already past the opening tick finish their
 original route.

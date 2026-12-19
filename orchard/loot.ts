@@ -41,6 +41,7 @@ export type Piece = {
 type Member = court.Client & {
   name: string;
   identity: number;
+  readyGear?: number;
   fighting?: unknown;
   booking?: unknown;
   settingTrip?: unknown;
@@ -289,6 +290,8 @@ export function validate(town: Town, frame = false) {
         ids.add(id);
       }
     }
+    if (member.readyGear !== undefined && (frame || !canReady(town, member, member.readyGear)))
+      throw Error("Invalid ready gear");
     if (member.loot === undefined) {
       if (kits && (member.inlay || member.grip)) throw Error("Missing glass kit");
       continue;
@@ -507,14 +510,14 @@ export function transfer(pieces: Piece[], piece: Piece) {
 
 // Old saves cannot distinguish natural rolls from crafted lines. Leave them in the bag.
 export function packSpare(
-  member: programs.Actor & { loot?: Piece[]; xp?: { hauling?: number } },
+  member: programs.Actor & { loot?: Piece[]; readyGear?: number; xp?: { hauling?: number } },
   tick: number,
 ) {
   if (!member.plans?.some((plan) => plan.context === "pack")) return;
   const pieces = member.loot ?? [];
   const level = haulingLevel(member);
   const spare = pieces
-    .filter((p) => p.plain && transfer(pieces, p) === "stash")
+    .filter((p) => p.plain && p.id !== member.readyGear && transfer(pieces, p) === "stash")
     .sort((a, b) => a.id - b.id)[0];
   const choice = programs.decide(
     member,
@@ -825,7 +828,40 @@ export function reforge(
   return true;
 }
 
+function canReady(town: Town, member: Member, id: number) {
+  if (town.expedition || (town.phase !== "landing" && town.phase !== "boarding")) return false;
+  const piece = member.loot?.find((p) => p.id === id);
+  if (!piece || piece.offer || !isRolled(piece.item)) return false;
+  return (
+    piece.state === "stored" ||
+    (piece.state === "stashed" && worn(member).some((p) => slotOf(p) === slotOf(piece)))
+  );
+}
+
+// Swap locations so even a full bag can take a replacement from the stash.
+export function dressForDeparture(member: Member) {
+  if (member.readyGear === undefined) return;
+  const piece = member.loot?.find((p) => p.id === member.readyGear);
+  delete member.readyGear;
+  if (!piece) return;
+  const old = worn(member).find((p) => slotOf(p) === slotOf(piece));
+  if (old) old.state = piece.state;
+  else if (piece.state === "stashed") return;
+  piece.state = "worn";
+}
+
 export function order(town: Town, member: Member, command: string) {
+  if (command === "ready cancel" && member.readyGear !== undefined) {
+    delete member.readyGear;
+    return true;
+  }
+  const ready = /^ready ([1-9][0-9]*)$/.exec(command);
+  if (ready) {
+    const id = Number(ready[1]);
+    if (!canReady(town, member, id)) return false;
+    member.readyGear = id;
+    return true;
+  }
   if (town.phase !== "travel" || town.expedition) return false;
   const accept = /^accept ([1-9][0-9]*)$/.exec(command);
   if (accept) {
@@ -1099,7 +1135,13 @@ export function inventory(
   const pieces = (member.loot ?? []).filter((p) => !lost || p.state !== "worn");
   const serial = /^!item ([1-9][0-9]*)$/.exec(message);
   const label = (p: Piece) =>
-    "#" + p.id + " " + title(p.item) + " (" + (p.offer ? "offered" : p.state) + ")";
+    "#" +
+    p.id +
+    " " +
+    title(p.item) +
+    " (" +
+    (p.id === member.readyGear ? "next hunt" : p.offer ? "offered" : p.state) +
+    ")";
   if (serial) {
     const piece = pieces.find((p) => p.id === Number(serial[1]));
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
