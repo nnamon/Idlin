@@ -3036,8 +3036,8 @@ const huntingGrounds = [
   [
     [822, 609],
     [650, 684],
-    [485, 769],
-    [1680, 415],
+    [645, 758],
+    [1550, 482],
     [1570, 663],
   ],
   [
@@ -3157,6 +3157,28 @@ function beginHunt(town) {
       });
       const enemy = foes.at(-1);
       clearGround(regionIndex(town), enemy);
+      // A clipped patrol origin would keep sending the pack back to the
+      // same edge. Try interior points first, keeping the least crowded.
+      if (!elite) {
+        let best = -1;
+        for (let attempt = 0; attempt < 24; attempt++) {
+          const bits = Math.imul(seed ^ (attempt * 0x85ebca6b), 0x27d4eb2d) >>> 0;
+          const x = a + (bits % 279) - 139,
+            y = b + ((bits >>> 11) % 169) - 84;
+          const candidate = { x, y, px: x, py: y };
+          clearGround(regionIndex(town), candidate);
+          if (candidate.x !== x || candidate.y !== y) continue;
+          let space = 82;
+          for (const other of foes)
+            if (other !== enemy) space = Math.min(space, gap(other, candidate));
+          if (space > best) {
+            best = space;
+            enemy.x = x;
+            enemy.y = y;
+          }
+          if (best >= 65) break;
+        }
+      }
       enemy.ax = enemy.px = enemy.x;
       enemy.ay = enemy.py = enemy.y;
     }
@@ -3180,10 +3202,11 @@ const hulls = [
 // the crossings. A step across a terrace edge can slide along it.
 const clearings = [
   [
-    [486, 710, 550, 897],
+    [486, 710, 550, 748],
+    [638, 710, 748, 897],
     [710, 966, 550, 711],
     [966, 1390, 563, 647],
-    [1390, 1660, 372, 660],
+    [1390, 1660, 408, 660],
   ],
   [
     [352, 687, 710, 804],

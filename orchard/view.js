@@ -5104,10 +5104,14 @@ function paintHunt(camera, fraction) {
         const ember = 1 - smoothUnit(elapsed / 26);
         pen.save();
         pen.scale(size, size);
-        ellipse(0, 0, 15, 4, "#24162970");
-        // A dropped blade marks the spot until lift-off.
+        const marker =
+          m === selected
+            ? 1
+            : 0.78 * (1 - smoothUnit((elapsed - (party.length > 50 ? 50 : 145)) / 36));
+        pen.globalAlpha = marker;
+        contactShadow(0, 0, 18);
         strikeDust(0, 0, 67, 32, elapsed - 4, false, 36);
-        pen.globalAlpha = fade * (m === selected ? 1 : 0.78);
+        pen.globalAlpha = fade * marker;
         pen.rotate(0.24 * h.face);
         const { rod } = ironwork(pen);
         rod(0, -1, 0, -31, 5, "#39212c");

@@ -86,6 +86,13 @@ for (const count of [15, 100]) {
   assert.doesNotMatch(clock.inventory(hero, "!risk").hint, /staked until bank/);
   assert(!clock.chat(hero, "!press"));
   let t = r.unpackWorld(clock.snapshot(), crew);
+  for (const camp of [1, 2]) {
+    const pack = t.hunt.foes.filter((e) => e.camp === camp);
+    for (const a of pack)
+      for (const b of pack)
+        if (a !== b)
+          assert(Math.hypot(a.ax - b.ax, a.ay - b.ay) > 20, "patrols stacked at the bank");
+  }
   const states = new Set();
   let simultaneous = false,
     dodge = false,
@@ -164,6 +171,7 @@ for (const count of [15, 100]) {
     }
     for (const a of [...t.hunt.party, ...t.hunt.foes, ...t.hunt.drops]) {
       const { x, y } = a;
+      if (t.journeys === 0 && x < 638) assert(y <= 748, "in the orchard canopy");
       if (t.journeys === 0 && x > 966 && x < 1390) assert(y >= 563 && y <= 647, "off the lock");
       if (t.journeys === 1) assert(x <= 1135 || x >= 1256 || y <= 657 || y >= 753, "in the firs");
       if (t.journeys === 2)
