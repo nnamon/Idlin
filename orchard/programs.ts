@@ -218,7 +218,7 @@ export function help(c: string) {
   if (c === "packs")
     return {
       accepted: true,
-      help: "Trail hazards include nova, carts, drones, ward, leech, haste and thorns. Shoot carts and thorn harts. Sword avoids brood fire on trails and in the Basin. Briar delays nova and ward. Stop both casts for an extra rare roll.",
+      help: "Briar delays nova and ward. Shoot carts and thorns. Sword avoids brood fire. Stop both casts on trails for an extra rare roll. Basin moths use ward too (!rule style briar if ward==1). Other hazards include drones, leech and haste.",
       example: "!rule style musket if nova==1",
     };
   if (c === "stock")

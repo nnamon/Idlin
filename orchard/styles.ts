@@ -9,7 +9,11 @@ type Owner = Actor & Kit & { basinStyle?: string };
 type Scout = Kit & {
   index: number;
   state: string;
-  site: Parameters<typeof canGuard>[1] & { spirits?: { health: number }[]; springDrake?: boolean };
+  site: Parameters<typeof canGuard>[1] & {
+    guard?: string | null;
+    spirits?: { health: number }[];
+    springDrake?: boolean;
+  };
   style: string;
 };
 const styles = { sword: "Sword", bow: "Bow", musket: "Musket", briar: "Briar" };
@@ -43,9 +47,9 @@ function select(
     reaper = 0,
     sweep = 0,
     pack,
-    brood = false,
+    escort,
   }: {
-    brood?: boolean;
+    escort?: string | null | undefined;
     drill?: number;
     reaper?: number;
     sweep?: number;
@@ -68,12 +72,12 @@ function select(
       drill,
       reaper,
       sweep,
-      brood: Number(brood || foe === "brood"),
+      brood: Number(escort === "drake" || foe === "brood"),
       thorns: Number(foe === "thorns"),
       nova: Number(foe === "nova"),
       carts: Number(foe === "carts"),
       drones: Number(foe === "drones"),
-      ward: Number(foe === "ward"),
+      ward: Number(escort === "keeper" || foe === "ward"),
       leech: Number(foe === "leech"),
       haste: Number(foe === "haste"),
     },
@@ -156,7 +160,7 @@ export function basin(
       drill,
       reaper,
       sweep,
-      brood: !!scout.site.spirits?.some((s) => s.health > 0),
+      escort: scout.site.spirits?.some((s) => s.health > 0) ? scout.site.guard : null,
     });
     if (style) scout.style = style;
   }

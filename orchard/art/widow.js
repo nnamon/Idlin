@@ -457,7 +457,33 @@ const gardenArc = [
   [249, 47],
   [199, 103],
 ];
-function frostHost(pack, left, base, clock, targets, facing = 1) {
+function spiritPose(pack, spirit, i, left, base, clock, facing) {
+  const moths = pack.guard === "keeper";
+  const sign = i % 2 ? 1 : -1;
+  const age = clock - (spirit.fall ?? Infinity);
+
+  const cast = clock - (spirit.cast ?? -100);
+  const rise = spirit.windup ? smoothUnit((16 - spirit.windup) / 15) : 0;
+  const fall = smoothUnit(age / 8);
+  // The garden backs onto the tracks. Keep the upper moth in the clearing.
+  const upper = moths && !i && facing < 0;
+  const arc = moths && pack.spirits.length > 2 ? gardenArc[i] : null;
+  const x =
+    left +
+    (arc ? arc[0] : (upper ? 96 : 36) - sign * 5) +
+    Math.sin(clock * 0.13 + i) * 4 +
+    fall * 12;
+  const y =
+    base +
+    (arc ? arc[1] : sign * (upper ? 22 : 65)) +
+    Math.sin(clock * 0.19 + i) * 3 -
+    24 -
+    rise * 10 +
+    fall * 20;
+
+  return { x, y, sign, age, cast, rise, fall, arc };
+}
+function frostHost(pack, left, base, clock, targets, facing = 1, field) {
   const moths = pack.guard === "keeper";
   const glow = (x, y, radius, alpha) => {
     const light = pen.createRadialGradient(x, y, 0, x, y, radius);
@@ -471,27 +497,16 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     pen.restore();
   };
   for (const [i, spirit] of pack.spirits.entries()) {
-    const sign = i % 2 ? 1 : -1;
-    const age = clock - (spirit.fall ?? Infinity);
+    const { x, y, sign, age, cast, rise, fall, arc } = spiritPose(
+      pack,
+      spirit,
+      i,
+      left,
+      base,
+      clock,
+      facing,
+    );
     if (age >= 16) continue;
-    const cast = clock - (spirit.cast ?? -100);
-    const rise = spirit.windup ? smoothUnit((16 - spirit.windup) / 15) : 0;
-    const fall = smoothUnit(age / 8);
-    // The garden backs onto the tracks. Keep the upper moth in the clearing.
-    const upper = moths && !i && facing < 0;
-    const arc = moths && pack.spirits.length > 2 ? gardenArc[i] : null;
-    const x =
-      left +
-      (arc ? arc[0] : (upper ? 96 : 36) - sign * 5) +
-      Math.sin(clock * 0.13 + i) * 4 +
-      fall * 12;
-    const y =
-      base +
-      (arc ? arc[1] : sign * (upper ? 22 : 65)) +
-      Math.sin(clock * 0.19 + i) * 3 -
-      24 -
-      rise * 10 +
-      fall * 20;
     if (targets) targets[2 + i] = [x, y];
     // Each surviving spirit feeds one side of the ward.
     if (spirit.health) {
@@ -506,9 +521,14 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
       }
       glow(left + 50, base - 30, 29, 0.22);
     }
-    const target = town.crew[spirit.aim];
-    if (target?.fighting && ((spirit.health && rise) || cast < 6)) {
-      const [px, ty] = shorePoint(target, target.progress);
+    const target = (field ?? town).crew[field && cast < 6 ? spirit.castAim : spirit.aim];
+    if (
+      (field
+        ? target?.site === pack && (target.state === "fight" || cast < 6)
+        : target?.fighting) &&
+      ((spirit.health && rise) || cast < 6)
+    ) {
+      const [px, ty] = field ? basinAim(target) : shorePoint(target, target.progress);
       const tx = facing * px;
       glow(tx, ty, 25, rise * 0.75);
       for (let n = 0; n < 8; n++) {

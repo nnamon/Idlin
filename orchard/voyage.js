@@ -382,7 +382,10 @@ function stepVoyage(town, arrivals) {
     else member.basinOriginal = member.look;
   }
   for (const site of field.sites) {
-    if (site.guard === "drake" && field.crew.filter((m) => m.site === site).length >= 4)
+    if (
+      (site.guard === "drake" || site.guard === "keeper") &&
+      field.crew.filter((m) => m.site === site).length >= 4
+    )
       site.spirits = orchardRules.frost.brood(0);
   }
   orchardRules.styles.basin(town, field.crew, field.crew);

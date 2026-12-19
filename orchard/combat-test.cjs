@@ -17,6 +17,9 @@ for (const rules of [require("./rules.ts"), bundle]) {
     for (const m of swords.crew) m.basinStyle = "Bow";
     for (const member of swords.crew)
       assert(r.programs.edit(member, "rule style sword if brood==1"));
+    for (const member of swords.crew)
+      assert(r.programs.edit(member, "rule style briar if ward==1"));
+    const silver = (city) => city.expedition.sites.find((site) => site.id === "silver");
     const amber = (city) => city.expedition.sites.find((site) => site.id === "amber");
     for (const city of [town, swords]) {
       while (!city.expedition) {
@@ -31,6 +34,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
         .every((m) => m.style === "Sword"),
     );
     const prior = r.unpackWorld(r.packWorld(town), roster);
+    delete silver(prior).spirits;
+    assert.equal(silver(r.unpackWorld(r.packWorld(prior), roster)).spirits, undefined);
     delete amber(prior).spirits;
     assert.equal(amber(r.unpackWorld(r.packWorld(prior), roster)).spirits, undefined);
     const field = town.expedition;
@@ -58,8 +63,38 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(field.crew[first.aim].wounds, 1);
     assert.equal(amber(town).hp, hp);
     const burning = r.unpackWorld(r.packWorld(town), roster);
-    for (const city of [town, restart, burning, swords])
+    const moth = silver(town).spirits[0];
+    while (!moth.windup) {
+      assert(field.tick < 300);
+      r.stepVoyage(town);
+    }
+    const lock = moth.aim;
+    const warned = r.unpackWorld(r.packWorld(town), roster);
+    while (!moth.cast) {
+      assert(field.tick < 310);
+      r.stepVoyage(town);
+    }
+    assert.equal(moth.castAim, lock);
+    assert.equal(field.crew[lock].wounds, 1);
+    r.stepVoyage(town);
+    assert.notEqual(moth.aim, lock);
+    assert.equal(moth.castAim, lock);
+    const flash = r.unpackWorld(r.packWorld(town), roster);
+    assert.equal(silver(flash).spirits[0].castAim, lock);
+    const invalid = JSON.parse(r.packWorld(town));
+    invalid.town.expedition.sites.find((s) => s.id === "silver").spirits[0].castAim = 100;
+    assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster));
+    for (const city of [town, restart, burning, swords, warned, flash])
       while (city.expedition.tick < 400) r.stepVoyage(city);
+    assert.equal(r.packWorld(warned), r.packWorld(town));
+    assert.equal(r.packWorld(flash), r.packWorld(town));
+    assert(
+      swords.expedition.crew
+        .filter((m) => m.site === silver(swords))
+        .every((m) => m.style === "Briar"),
+    );
+    assert(silver(swords).spirits.every((s) => !s.health && s.cast === undefined));
+    assert(silver(town).spirits.every((s) => !s.health && s.cast !== undefined));
     assert.equal(r.packWorld(restart), r.packWorld(town));
     assert.equal(r.packWorld(burning), r.packWorld(town));
     assert(amber(swords).spirits.every((s) => !s.health && s.cast === undefined));

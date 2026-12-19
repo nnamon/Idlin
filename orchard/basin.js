@@ -217,7 +217,10 @@ function basinHit(
     young.hit = tick;
     if (!young.health) young.fall = tick;
     orchardRules.combat.impact(site, tick, name, crit, dealt, young.health).spirit = slot;
-    if (style !== "Sword" && young.cast === undefined) {
+    if (site.guard === "keeper") {
+      if (style === "Briar" && young.windup)
+        young.windup = Math.min(60, young.windup + (hold ?? 5));
+    } else if (style !== "Sword" && young.cast === undefined) {
       const shooter = world.crew.find((m) => m.name === name);
       if (shooter?.site === site && shooter.state === "fight") {
         young.aim = shooter.index;
@@ -508,6 +511,19 @@ function stepBasin(world, town) {
     (site, style, tick, name, crit, damage, hold, slot) =>
       basinHit(site, style, tick, name, crit, damage, hold, slot, world),
   );
+  for (const site of world.sites) {
+    if (site.guard !== "keeper" || !site.spirits?.some((s) => s.health)) continue;
+    const fighters = world.crew.filter((m) => m.site === site && m.state === "fight");
+    orchardRules.frost.advance(site, fighters, world.tick, (target) => {
+      // A Basin wound handles recovery and retreat instead of trail stun.
+      if (target.state === "fight") orchardRules.basinCombat.wound(world, target, loseFieldKit);
+      return 0;
+    });
+    for (const spirit of site.spirits) {
+      // A wound breaks the lock next tick. Keep the flash on the scout it hit.
+      if (spirit.cast === world.tick) spirit.castAim = spirit.aim;
+    }
+  }
   orchardRules.basinCombat.strikes(world, town, basinAim, loseFieldKit);
   // Count before any scout recovers so simultaneous decisions see the same party.
   const party = world.crew.some(
@@ -1173,7 +1189,9 @@ function drawBasin(world, fraction, preparing = false) {
         const aim = site.target ? basinAim(site.target) : null;
         const offset = site.guard === "keeper" ? 45 : site.west ? -62 : 62;
         const targets = site.guard === "drake" ? [] : undefined;
-        if (site.spirits) drakeBrood(site, offset, 0, clock, targets, 1, world);
+        if (site.guard === "keeper" && site.spirits)
+          frostHost(site, offset, 0, clock, targets, 1, world);
+        else if (site.spirits) drakeBrood(site, offset, 0, clock, targets, 1, world);
         basinGuard(site, offset, clock, aim, world.zoom === 1, targets);
         if (targets?.[site.rank]) drakeTargets.set(site, targets[site.rank]);
       }

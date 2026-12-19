@@ -191,6 +191,10 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
 
 function basinTarget(site, clock, slot) {
   const [left, base] = site.road.points.at(-1);
+  if (slot !== undefined && site.guard === "keeper") {
+    const { x, y } = spiritPose(site, site.spirits[slot], slot, 45, 0, clock, 1);
+    return [left + x * 0.55, base + y * 0.55];
+  }
   if (slot !== undefined) {
     const [x, y] = hatchlingPosition(site, site.west ? -62 : 62, 0, slot);
     return [left + x * 0.55, base + (y - 9) * 0.55];

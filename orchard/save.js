@@ -550,13 +550,20 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       orchardRules.combat.validate(site, field.tick, field.crew);
       if (site.spirits !== undefined) {
         if (
-          site.guard !== "drake" ||
-          site.danger !== "drake" ||
+          (site.guard !== "drake" && site.guard !== "keeper") ||
+          site.danger !== site.guard ||
           !Array.isArray(site.spirits) ||
+          site.spirits.length !== 2 ||
           (!site.hp && site.spirits.some((s) => s?.health))
         )
-          throw Error("Invalid Basin brood");
-        orchardRules.frost.validate(site, field.tick, field.crew.length, "drake");
+          throw Error("Invalid Basin escorts");
+        orchardRules.frost.validate(site, field.tick, field.crew.length, site.guard);
+        for (const spirit of site.spirits) {
+          if (site.guard === "keeper" && spirit.cast !== undefined) {
+            if (!Number.isSafeInteger(spirit.castAim) || !field.crew[spirit.castAim])
+              throw Error("Invalid moth target");
+          } else if (spirit.castAim !== undefined) throw Error("Unexpected moth target");
+        }
       }
     }
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {

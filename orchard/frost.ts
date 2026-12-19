@@ -175,11 +175,13 @@ export function advance<T extends Hunter>(
       spirit.health = Math.min(spirit.max, spirit.health + 2);
       spirit.fed = tick;
     }
-    target.knock = tick;
-    target.stagger = target.stun = Math.max(
-      target.stun || 0,
-      stagger(target, moths || pack.engine ? 12 : pack.leech ? 11 : pack.flankers ? 15 : 9),
+    const stun = stagger(
+      target,
+      moths || pack.engine ? 12 : pack.leech ? 11 : pack.flankers ? 15 : 9,
     );
+    if (stun <= 0) continue;
+    target.knock = tick;
+    target.stagger = target.stun = Math.max(target.stun || 0, stun);
   }
 }
 
