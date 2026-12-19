@@ -176,7 +176,17 @@ function lane(path: Route, at: number, offset: number): Point {
 
 export function arrange(crew: Scout[]) {
   if (crew.length <= 20) return;
-  for (const m of crew) if (m.delay) join(crew, m);
+  const next = new Map<Road, number>();
+  for (const m of crew) {
+    if (!m.delay) continue;
+    join(crew, m);
+    if (!m.quay) continue;
+    // Let the first walkers cross the outer files before releasing the four
+    // independent approaches. Pears and Flax share the last bend.
+    const lane = channel(m.quay.road, 0)!;
+    m.delay = Math.min(m.delay, Math.max(60, next.get(lane) ?? 0));
+    next.set(lane, m.delay + 5);
+  }
 }
 
 // Distances are in sixths of a road unit. Allow four ticks to leave

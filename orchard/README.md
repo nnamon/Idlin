@@ -112,6 +112,11 @@ stores. The next ordinary stop after the first siege is Rimewater.
 
 ## Alder Basin
 
+With more than 20 citizens, the first walkers have six seconds to clear the quay.
+Then each approach releases one citizen every half second. Pears and Flax
+share a bend and take turns. At the shield alarm, crowded crews hurry up
+the winch stairs at full deck speed.
+
 Press I while following a citizen to see their current order and cargo.
 Carried goods and worn rewards are lost on death or a missed departure.
 Banked deliveries survive. The citizen keeps their fighting style.

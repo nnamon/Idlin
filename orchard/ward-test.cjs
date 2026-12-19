@@ -6,8 +6,8 @@ const bundled = native.createRuntime(
 );
 const { worldHash } = require("./voyage-hash.cjs");
 const controls = new Map([
-  [15, "09032c1b7b9c35cc159dedc4b9e3ca5c825e566e27cdc95755e0505db29d6e18"],
-  [20, "7e255dbee2f72e4245f3495a92572d530aa942586c591b061c6c41feda28b735"],
+  [15, "a7cb256df437751259ea86b518a2a35e42b1f4f5d65e9d076ad65d74d5b2808b"],
+  [20, "c5d77ebfb816f149702a264b8a81fc580cc3b4667ce726c2b70368da65df59b5"],
 ]);
 const long = process.env.IDLIN_LONG === "1";
 function run(r, n, initial, at, reverse, restore) {
@@ -751,6 +751,9 @@ for (let tick = 1; tick <= 161; tick++) {
   town.voyage = true;
   let loaded, beforePickup, start;
   for (let visits = 0; visits < 9; ) {
+    // Keep the old single-file departures for this saved cargo race.
+    // Parallel departures put Demo41 past the pickup before tick 823.
+    if (town.expedition?.tick === 0) for (const m of town.expedition.crew) m.delay = m.index * 5;
     native.stepVoyage(town);
     if (visits === 8 && town.expedition?.tick === 822) beforePickup = native.packWorld(town);
     if (visits === 8 && town.expedition?.tick === 2050) loaded = native.packWorld(town);

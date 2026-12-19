@@ -18,6 +18,32 @@ function launch(size) {
   return { town, names };
 }
 
+for (const [size, deadline] of [
+  [64, 171],
+  [100, 236],
+]) {
+  const { town, names } = launch(size);
+  const field = town.expedition;
+  const next = new Map();
+  for (const m of field.crew) {
+    if (!m.quay) continue;
+    const road = m.quay.road === "flax" ? "pears" : m.quay.road;
+    assert.ok(m.delay >= (next.get(road) ?? 0));
+    if (m.index < 12) assert.equal(m.delay, m.index * 5);
+    next.set(road, m.delay + 5);
+  }
+  const started = new Set();
+  let resumed;
+  while (field.tick < deadline) {
+    stepVoyage(town);
+    if (resumed) stepVoyage(resumed);
+    if (field.tick === 90) resumed = unpackWorld(packWorld(town), names);
+    for (const m of field.crew) if (m.run > 0) started.add(m.index);
+  }
+  assert.equal(started.size, size);
+  assert.equal(packWorld(town), packWorld(resumed));
+}
+
 function landing(size) {
   const { town } = launch(size);
   const crew = town.expedition.crew;
@@ -299,5 +325,5 @@ function clearance(size, recallAt) {
   assert.ok(passing.size > 0);
   console.log({ size, recallAt, passing: passing.size, closest });
 }
-for (const size of [21, 32, 48, 64]) clearance(size, 0);
+for (const size of [21, 32, 48, 64, 100]) clearance(size, 0);
 clearance(64, 300);
