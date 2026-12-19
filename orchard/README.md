@@ -56,7 +56,9 @@ A full bag turns new pickups into cloth when you bank. Existing items
 stay in your bag. Bringing back any loot primes one Forge Burst. The
 next hit deals six extra damage to the target and nearby pack members.
 A charge lasts across travel until you strike or fall. Use `!ready N` to put on a stored item at the next
-return. You can also trade and change gear while travelling.
+return. You can also trade and change gear while travelling. Watch heroes
+try their equipped weapons on deck after they recover. Select a name to
+keep the gold marker above that hero through the next landing.
 
 ## Earlier voyages
 

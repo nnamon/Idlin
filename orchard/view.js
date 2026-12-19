@@ -4498,6 +4498,23 @@ function valleyView(fraction) {
     project: (u, v) => [valleyCamps[0][0] + (u - 847) * 0.36, valleyCamps[0][1] + (v - 526) * 0.36],
   };
 }
+// Small drakes share the resting wing cycle. Keep the full pose for
+// every windup, recoil and death, and for the boss at all times.
+const drakeRest = new Map();
+function restingDrake(pose, right) {
+  const sway = Math.round(pose.sway * 8);
+  const key = (right ? 17 : 0) + 8 + sway;
+  let frame = drakeRest.get(key);
+  if (!frame) {
+    const layer = new OffscreenCanvas(256, 192);
+    const ctx = layer.getContext("2d");
+    ctx.translate(128, 153);
+    paintDrake(ctx, { ...pose, sway: sway / 8 }, false, right);
+    frame = layer.transferToImageBitmap();
+    drakeRest.set(key, frame);
+  }
+  pen.drawImage(frame, -128, -153);
+}
 function guardianWarning(e, clock, fill, age) {
   const cold = e.blast >= 10 && e.blast <= 15;
   const leaves = e.blast < 10;
@@ -4899,7 +4916,9 @@ function paintHunt(camera, fraction) {
         const size = e.boss ? 1.68 : 0.55;
         pen.scale(size, size);
         pen.translate(0, -pose.lift);
-        paintDrake(pen, pose, region === 4 && e.boss, e.face > 0);
+        if (!e.boss && !fallen && !e.windup && age >= 10 && clock - e.hit >= 5)
+          restingDrake(pose, e.face > 0);
+        else paintDrake(pen, pose, region === 4 && e.boss, e.face > 0);
       } else if (e.boss || e.camp === 2) {
         const cell = Math.round(beat * 31);
         pen.drawImage(
@@ -4927,34 +4946,11 @@ function paintHunt(camera, fraction) {
         pen.restore();
       }
       if (e.health && (e.elite || e.health < e.max)) {
-        const width = e.boss ? 178 : e.elite ? 90 : 45;
+        const width = e.boss ? 178 : e.elite ? 79 : basin || party.length > 50 ? 27 : 45;
         pen.fillStyle = "#1d1720";
         pen.fillRect(-width / 2, 10, width, 7);
         pen.fillStyle = e.elite ? "#ffbc4e" : "#ff6550";
         pen.fillRect(2 - width / 2, 12, ((width - 4) * e.health) / e.max, 3);
-      }
-      if (e.boss && e.health) {
-        pen.textAlign = "center";
-        pen.font = "bold 17px Georgia";
-        pen.fillStyle = "#fff3c7";
-        pen.strokeStyle = "#221422";
-        pen.lineWidth = 4;
-        const name =
-          (basin
-            ? "Ashwing"
-            : [
-                "Lock Warden",
-                "Rime Widow",
-                "Furnace Reaper",
-                "Mere Dredger",
-                "Sun Drake",
-                "Rime Widow",
-              ][region]) +
-          "  " +
-          ["", "I", "II", "III"][e.phase];
-        const labelY = basin ? -188 : [-171, -236, -185, -209, -188, -236][region];
-        pen.strokeText(name, 0, labelY);
-        pen.fillText(name, 0, labelY);
       }
     } else {
       if (!m.life) {
@@ -4994,23 +4990,33 @@ function paintHunt(camera, fraction) {
       const face = visit?.face ?? h.face;
       const age = clock - h.swing;
       const smith = aboard && m.action === "Forging";
+      const armed = aboard && m.life && loot.weaponLook(m);
+      const practice =
+        transit && armed && !moving && !smith && m.life === orchardRules.breach.vitality(m)
+          ? town.travel + fraction - (66 + ((m.identity >>> 0) % 109))
+          : -1;
+      const testing = practice >= 0 && practice < 14;
       const mode = !m.life
         ? 10
-        : aboard
-          ? moving
-            ? 3
-            : smith
-              ? 5
-              : 4
-          : age < 7
-            ? 1
-            : moving
-              ? 0
-              : 2;
+        : testing
+          ? 1
+          : aboard
+            ? moving
+              ? 3
+              : smith
+                ? 5
+                : 4
+            : age < 7
+              ? 1
+              : moving
+                ? 0
+                : 2;
       const outfit = costumes.get(m.name);
       const scale = atlas.scale[outfit] * 0.756 * size;
       const style = aboard
-        ? ""
+        ? armed && armed.family !== "blade"
+          ? loot.styleOf(m)
+          : ""
         : m.school === "storm"
           ? "Bow"
           : m.school === "frost"
@@ -5021,7 +5027,9 @@ function paintHunt(camera, fraction) {
       const phase = !m.life
         ? Math.min(0.56, (clock - m.fallenAt) / 14)
         : mode === 1
-          ? 0.47 + age * 0.07
+          ? testing
+            ? practice / 14
+            : 0.47 + age * 0.07
           : ((clock + m.index * 11) % (smith ? 10 : moving ? 8 : 25)) /
             (smith ? 10 : moving ? 8 : 25);
       const pose = cycle[Math.round(phase * (cycle.length - 1))];
@@ -5035,6 +5043,21 @@ function paintHunt(camera, fraction) {
       pen.scale(scale * face, scale);
       dressedPose(m, pose, mode, cycle, "", style);
       pen.restore();
+      if (m === selected && m.life) {
+        pen.save();
+        const rise = -80 * size - Math.sin(clock * 0.4) * 3;
+        pen.beginPath();
+        pen.moveTo(-8, rise - 6);
+        pen.lineTo(0, rise);
+        pen.lineTo(8, rise - 6);
+        pen.strokeStyle = "#37251c";
+        pen.lineWidth = 6;
+        pen.stroke();
+        pen.strokeStyle = "#ffe884";
+        pen.lineWidth = 3;
+        pen.stroke();
+        pen.restore();
+      }
       if (m.life && h.primed && (!aboard || smith)) {
         pen.save();
         pen.scale(face * size, size);
@@ -5059,10 +5082,11 @@ function paintHunt(camera, fraction) {
       if (!aboard && m.life) {
         const ratio = m.life / orchardRules.breach.vitality(m);
         if (ratio < 1 || h.evade > clock) {
+          const width = m === selected ? 36 : basin ? 18 : party.length > 50 ? 24 : 32;
           pen.fillStyle = "#171329";
-          pen.fillRect(-16, -68 * size, 32, 5);
+          pen.fillRect(-width / 2, -68 * size, width, 5);
           pen.fillStyle = h.evade > clock ? "#72ecff" : ratio < 0.35 ? "#ff5446" : "#b9e576";
-          pen.fillRect(-15, 1 - 68 * size, 30 * ratio, 3);
+          pen.fillRect(1 - width / 2, 1 - 68 * size, (width - 2) * ratio, 3);
         }
       }
     }
@@ -5081,6 +5105,33 @@ function paintHunt(camera, fraction) {
   counter("subject", [null, town.notice[0]]);
   counter("job", [null, town.notice[1]]);
   const titan = foes.find((e) => e.boss);
+  if (!transit && titan?.health) {
+    const e = titan;
+    pen.save();
+    pen.translate(px(e), py(e));
+    pen.textAlign = "center";
+    pen.font = "bold 17px Georgia";
+    pen.fillStyle = "#fff3c7";
+    pen.strokeStyle = "#221422";
+    pen.lineWidth = 4;
+    const name =
+      (basin
+        ? "Ashwing"
+        : [
+            "Lock Warden",
+            "Rime Widow",
+            "Furnace Reaper",
+            "Mere Dredger",
+            "Sun Drake",
+            "Rime Widow",
+          ][region]) +
+      "  " +
+      ["", "I", "II", "III"][e.phase];
+    const labelY = basin ? -188 : [-171, -236, -185, -209, -188, -236][region];
+    pen.strokeText(name, 0, labelY);
+    pen.fillText(name, 0, labelY);
+    pen.restore();
+  }
   counter("tank", ["crew", town.crew.filter((m) => m.life).length + "/" + party.length, "Alive"]);
   if (transit || !titan) counter("cost");
   else
