@@ -415,6 +415,10 @@ function assignments(town) {
   }
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
+    delete member.life;
+    delete member.fallenAt;
+    delete member.woundedAt;
+    delete member.blockAt;
     const role = member.role;
     member.road = workplace(town, role);
     member.lane = 0;
@@ -771,6 +775,38 @@ function hunt(town, pack, place) {
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
   let hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
+  if (pack.hunters && pack.rank) {
+    const element = pack.engine
+      ? "lightning"
+      : pack.nova || pack.guard === "veil"
+        ? "cold"
+        : "fire";
+    const friends = hunters.length - 1;
+    for (const m of hunters) {
+      const action = orchardRules.breach.onTrail(
+        m,
+        town.tick,
+        pack.entry,
+        friends,
+        town.journeys,
+        element,
+      );
+      if (action !== "fallen") continue;
+      loot.lose(m, "carried");
+      m.load = 0;
+      m.pelt = 0;
+      m.quill = 0;
+      m.find = null;
+      if (m.scrap) m.scrap = [];
+      m.stun = m.strike = 0;
+      m.fighting = false;
+      m.direction = -1;
+      m.delay = 18;
+      m.action = "Fallen";
+      town.notice = [m.name, "Fallen"];
+    }
+    hunters = hunters.filter((m) => m.fighting);
+  }
   const den = place === 2 && town.packs[0].nova;
   const reeds = place === 2 && !den && orchardRules.frost.haste(pack);
   orchardRules.frost.advance(
@@ -871,7 +907,7 @@ function hunt(town, pack, place) {
     if (brace) town.notice = [target.name, "Held the ice in cleats"];
   }
   for (const member of hunters) {
-    if (!member.fighting) continue;
+    if (!member.fighting || member.blockAt >= town.tick) continue;
     const style = huntStyle(member);
     const attack = basinStyles[style];
     const impact =
@@ -2573,6 +2609,7 @@ function advanceTown(town, arrivals) {
     }
     if (member.delay > 0) {
       member.delay--;
+      if (!member.delay && member.fallenAt) member.action = "Returning";
       continue;
     }
     if (scout && member.direction === 1 && member.progress > 0 && town.packs[role - 5]?.spent) {
@@ -2603,6 +2640,10 @@ function advanceTown(town, arrivals) {
       }
     }
     if (member.progress === 0 && member.direction === 1) {
+      if (member.fallenAt) {
+        member.action = "Recovering";
+        continue;
+      }
       const recipe = recipes.landingRecipe(role);
       if (recipe) {
         const batch = recipes.batchCost(recipe, town.crew.length);
@@ -2639,7 +2680,7 @@ function advanceTown(town, arrivals) {
           boarding.push(member);
           continue;
         }
-        if (town.packs[role - 5]?.spent) {
+        if (town.packs[role - 5]?.spent || (member.zone === "edge" && town.packs[role - 5]?.rank)) {
           member.action = "Hunt complete";
           continue;
         }
@@ -2763,6 +2804,11 @@ function advanceTown(town, arrivals) {
         member.turns = 0;
         member.action = atSluice(town, member) ? "Raising the glass cage" : "Cutting river glass";
       } else if (scout) {
+        if (member.zone === "edge" && town.packs[role - 5].rank) {
+          member.direction = -1;
+          member.action = "Returning";
+          continue;
+        }
         member.action =
           role === 7 ? (town.journeys % 2 ? "Hunting lynxes" : "Hunting reed herons") : "Hunting";
         if (role === 7 && town.packs[2].guard)

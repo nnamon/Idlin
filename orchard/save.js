@@ -204,7 +204,7 @@ function packWorld(world, frame = false) {
   // A duplicated runtime ledger would silently split on the next load.
   const ledgers = new Set();
   for (const member of world.crew) {
-    orchardRules.breach.validateChoice(member);
+    orchardRules.breach.validateChoice(member, world.tick);
     orchardRules.heroes.validate(member, world.tick);
     progression.validate(member);
     if (member.xp === undefined) continue;
@@ -650,7 +650,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     programs.validate(member, world.tick, frame);
     if (!tactics.validFit(member, frame)) throw Error("Invalid fitting rule");
     if (!tactics.validPlan(member, frame)) throw Error("Invalid hunt plan");
-    orchardRules.breach.validateChoice(member);
+    orchardRules.breach.validateChoice(member, world.tick);
     orchardRules.heroes.validate(member, world.tick);
     progression.validate(member);
     if (member.xp === undefined) continue;

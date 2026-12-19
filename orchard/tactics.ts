@@ -224,6 +224,7 @@ export function takeFitting(member: Fitter) {
 }
 type Hunter = Actor & {
   school?: string;
+  zone?: string;
   xp?: { hunting?: number };
   load?: number;
   deep: boolean;
@@ -276,17 +277,22 @@ export function configure(member: Hunter, order: string) {
 }
 
 export function intention(member: Hunter) {
+  if (member.zone === "edge") return "Return before the leader";
   if (member.huntPlan === "custom") return "Stay if " + member.huntCondition;
   if (member.huntPlan === "first") return "Return after one kill";
   if (member.huntPlan === "second") return "Stay for the leader";
   if (!member.huntPlan)
-    return member.deep || member.school ? "Stay for the leader" : "Return after one kill";
+    return member.zone !== "edge" && (member.deep || member.school)
+      ? "Stay for the leader"
+      : "Return after one kill";
   const seconds = (member.huntMargin ?? 150) / 10;
   return (member.huntPlan === "pair" ? "Stay in pairs" : "Stay") + " · over " + seconds + " s left";
 }
 
 export function stay(member: Hunter, ticks: number, companions: number) {
-  const key = member.huntPlan ?? (member.deep || member.school ? "second" : "first");
+  const key =
+    member.huntPlan ??
+    (member.zone !== "edge" && (member.deep || member.school) ? "second" : "first");
   if (key !== "custom" && !Object.hasOwn(citizens, key)) return false;
   const program =
     key === "custom" ? predicate(member.huntCondition) : citizens[key as keyof typeof citizens];
@@ -311,6 +317,7 @@ export function continuing<T extends Hunter>(hunters: T[], ticks: number, now = 
   let snare: T | undefined;
   const paired = new Set<T>();
   const willing = hunters.filter((m) => {
+    if (m.zone === "edge") return false;
     const choice = decide(
       m,
       "hunt",

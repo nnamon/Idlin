@@ -2528,17 +2528,59 @@ function drawDrop(rare, pose, ground) {
   }
   pen.restore();
 }
+function trailWarnings(clock) {
+  for (const { member: m, left, base, size } of visible) {
+    if (m.life === undefined) continue;
+    const age = clock - m.fallenAt;
+    if (age >= 0 && age < 18) {
+      const p = age / 18;
+      pen.save();
+      pen.globalAlpha = 1 - p;
+      pen.globalCompositeOperation = "lighter";
+      breachLight(left, base - 10 - 65 * p, 24, "#ff4818");
+      for (let i = 0; i < 5; i++)
+        breachLight(left + Math.sin(i * 13) * p * 24, base - p * (i * 12 + 25), 6, "#ff9f49");
+      pen.restore();
+    }
+    if (!m.fighting) continue;
+    const block = m.blockAt >= town.tick;
+    const y = base - 64 * size;
+    if (block || clock - m.woundedAt < 5) {
+      breachLight(left, y + 18, 24, block ? "#2cbffff0" : "#fe2316df");
+    }
+    const life = m.life / orchardRules.breach.vitality(m);
+    if (life >= 1 && !block) continue;
+    const width = m.partySize > 20 ? 13 : 22;
+    pen.fillStyle = "#160d19";
+    pen.fillRect(left - width / 2, y, width, 4);
+    pen.fillStyle = block ? "#6eeeff" : life < 0.4 ? "#ff613b" : "#a9d99b";
+    pen.fillRect(left - width / 2 + 1, y + 1, (width - 2) * life, 2);
+  }
+}
 function roadCombat(clock, targets) {
   for (const [index, road] of trails(town).entries()) {
     const pack = town.packs[index];
     if (!pack || index === 1) continue;
     const engaged = !pack.spent && town.crew.some((m) => m.role === index + 5 && m.fighting);
-    if (!engaged && !pack.contacts) continue;
+    const wave =
+      pack.hunters &&
+      pack.rank &&
+      town.crew.some((m) => m.role === index + 5 && clock - m.woundedAt < 9);
+    if (!engaged && !pack.contacts && !wave) continue;
     const [left, base] = road.points.at(-1);
     const center =
       left +
       (road === slagTrails[2] ? -69 : left < 0 || westClearing(index, left, base) ? -72 : 72);
     const [x, y] = targets[index]?.[pack.rank] ?? [center, base - 30];
+    if ((engaged || wave) && pack.hunters && pack.rank) {
+      const remaining = orchardRules.breach.pulse(pack.entry, clock);
+      const age = 64 - remaining;
+      if (remaining <= 14) {
+        const p = 1 - remaining / 14;
+        breachRing(x, base, 98 - 62 * p, pack.engine ? 2 : 1, clock, 0.38 + 0.55 * p);
+      } else if (wave && age < 9 && clock - pack.entry >= 64)
+        breachRing(x, base, 21 + age * 18, pack.engine ? 2 : 1, clock, 1 - age / 9);
+    }
     combatMark(
       pack,
       clock,
@@ -2881,29 +2923,32 @@ function draw() {
       work?.tending ||
       work?.tendingResin ||
       (driveAge >= -69 && driveAge < 95 && !walking && !town.freight?.retrofit);
-    const mode = work?.stitching
-      ? 11
-      : work?.spinning || winching
-        ? 9
-        : hammer
-          ? 5
-          : collecting
-            ? 7
-            : fighting && member.stun
-              ? 10
-              : fighting
-                ? 1
-                : laden
-                  ? walking
-                    ? 6
-                    : 8
-                  : armed
+    const falling = clock - member.fallenAt < 18;
+    const mode = falling
+      ? 10
+      : work?.stitching
+        ? 11
+        : work?.spinning || winching
+          ? 9
+          : hammer
+            ? 5
+            : collecting
+              ? 7
+              : fighting && member.stun
+                ? 10
+                : fighting
+                  ? 1
+                  : laden
                     ? walking
-                      ? 0
-                      : 2
-                    : walking
-                      ? 3
-                      : 4;
+                      ? 6
+                      : 8
+                    : armed
+                      ? walking
+                        ? 0
+                        : 2
+                      : walking
+                        ? 3
+                        : 4;
     const [bearing, groundStride, rail] = gait(member, work, trip, laden, scale, fraction);
     const flight = stair?.on && walking && [0, 3, 6].includes(mode) ? stair.flight : null;
     const angle = flight ? (flight.deck || flight.run < 0 ? face : -face) : bearing;
@@ -2944,17 +2989,19 @@ function draw() {
       atlas.frames[outfit][mode + atlas.modes * (angle + 1)] ||
       atlas.frames[outfit][mode + atlas.modes];
     const cycle = style && mode === 1 ? sortieCycle(poses, style) : poses;
-    const beat = turningValve
-      ? valveTurn(valveAge)
-      : work?.spinning || work?.stitching
-        ? ((work.beat + fraction) % 13) / 13
-        : pressing >= 0
-          ? pressing < 13
-            ? pressing / 13
-            : (pressing - 13) / 9
-          : work?.tendingResin
-            ? pressBeat(work, fraction)
-            : phase;
+    const beat = falling
+      ? Math.min(0.999, (clock - member.fallenAt) / 12)
+      : turningValve
+        ? valveTurn(valveAge)
+        : work?.spinning || work?.stitching
+          ? ((work.beat + fraction) % 13) / 13
+          : pressing >= 0
+            ? pressing < 13
+              ? pressing / 13
+              : (pressing - 13) / 9
+            : work?.tendingResin
+              ? pressBeat(work, fraction)
+              : phase;
     const stepCycle = mode === 0 || mode === 3 || mode === 6;
     const receiving = work?.lacing && town.commission?.client === member;
     const pose = receiving
@@ -3130,6 +3177,7 @@ function draw() {
     roadCombat(clock, targets);
     pen.restore();
   }
+  trailWarnings(clock);
   drawWarnings(town);
   const pin = get("pin");
   pin.hidden = !selected;
@@ -3156,58 +3204,65 @@ function draw() {
     const entrusted = town.hawk?.owner === selected && town.hawk.carrying;
     const reason = returnReasons[selected.action];
     const job =
-      !rescue && !selected.transfer && skirtingIce(selected)
-        ? "Detour"
-        : reason
-          ? selected.progress === selected.prior
-            ? "Preparing"
-            : "Returning"
-          : roadTag(workerActivity(town, selected));
+      selected.fallenAt && town.phase === "landing"
+        ? "Fallen"
+        : selected.fighting && selected.blockAt >= town.tick
+          ? "Guarding"
+          : !rescue && !selected.transfer && skirtingIce(selected)
+            ? "Detour"
+            : reason
+              ? selected.progress === selected.prior
+                ? "Preparing"
+                : "Returning"
+              : roadTag(workerActivity(town, selected));
     activityTag(get("activity"), job);
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;
     const crossing = selected.abbeyReceipt;
     const footing = activityLabel(footingNote(town, selected));
-    const context = selected.stun
-      ? selected.stun + " t"
-      : selected.drinking
-        ? citizenLabel(selected.drinking) + "  +20%"
-        : footing
-          ? footing
-              .replace(/^Runoff cooled by /, "Cooled  ")
-              .replace(/^Fog lifted · Bell rung by /, "Bell  ")
-              .replace(/^Steps cleared by /, "Clear  ")
-              .replace(" · cleats fitted", "  Cleats")
-              .replace(" · slowed", "  Slowed")
-          : town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
-            ? "Cooling ford"
-            : (reason ??
-              (entrusted
-                ? "Hawk  +1"
-                : town.tick - selected.sealUsed < 55
-                  ? "Seal  +1"
-                  : selected.seal && town.tick - selected.seal.at < 55
-                    ? "Seal  " + citizenLabel(selected.seal.carrier)
-                    : crossing && town.tick - crossing.at < 55
-                      ? "+" + crossing.amount + "  " + citizenLabel(crossing.donor)
-                      : delivery
-                        ? "+" +
-                          receipt.amount +
-                          "  " +
-                          citizenLabel(
-                            receipt.carrier === selected.name ? receipt.maker : receipt.carrier,
-                          )
-                        : selected.creditor
-                          ? "−1 → " + citizenLabel(selected.creditor)
-                          : selected.client
-                            ? "+1 ← " + citizenLabel(selected.client)
-                            : town.phase === "travel" && selected.destination != null
-                              ? requestedTrail(town, selected.destination)
-                              : iceDrag(town, selected)
-                                ? "Slowed"
-                                : selected.load
-                                  ? selected.load + " carried"
-                                  : ""));
+    const context =
+      selected.fighting && selected.life !== undefined
+        ? selected.life + " HP"
+        : selected.stun
+          ? selected.stun + " t"
+          : selected.drinking
+            ? citizenLabel(selected.drinking) + "  +20%"
+            : footing
+              ? footing
+                  .replace(/^Runoff cooled by /, "Cooled  ")
+                  .replace(/^Fog lifted · Bell rung by /, "Bell  ")
+                  .replace(/^Steps cleared by /, "Clear  ")
+                  .replace(" · cleats fitted", "  Cleats")
+                  .replace(" · slowed", "  Slowed")
+              : town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
+                ? "Cooling ford"
+                : (reason ??
+                  (entrusted
+                    ? "Hawk  +1"
+                    : town.tick - selected.sealUsed < 55
+                      ? "Seal  +1"
+                      : selected.seal && town.tick - selected.seal.at < 55
+                        ? "Seal  " + citizenLabel(selected.seal.carrier)
+                        : crossing && town.tick - crossing.at < 55
+                          ? "+" + crossing.amount + "  " + citizenLabel(crossing.donor)
+                          : delivery
+                            ? "+" +
+                              receipt.amount +
+                              "  " +
+                              citizenLabel(
+                                receipt.carrier === selected.name ? receipt.maker : receipt.carrier,
+                              )
+                            : selected.creditor
+                              ? "−1 → " + citizenLabel(selected.creditor)
+                              : selected.client
+                                ? "+1 ← " + citizenLabel(selected.client)
+                                : town.phase === "travel" && selected.destination != null
+                                  ? requestedTrail(town, selected.destination)
+                                  : iceDrag(town, selected)
+                                    ? "Slowed"
+                                    : selected.load
+                                      ? selected.load + " carried"
+                                      : ""));
     const luring =
       selected.fighting &&
       town.packs[selected.role - 5]?.target === selected &&

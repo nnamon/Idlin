@@ -32,6 +32,7 @@ const choices = {
   lift: ["brace"],
   work: ["oil", "iron", "still", "forge", "lift"],
   job: ["quay", "scout", "first", "second", "third"],
+  defence: ["guard", "press"],
   hunt: ["stay", "leave", "snare"],
   bench: ["fit", "bank"],
   style: ["sword", "bow", "musket", "briar", "match"],
@@ -59,6 +60,7 @@ const sensors = {
   lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
   job: ["glass", "fuel", "parts"],
+  defence: ["hp", "friends", "phase"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
   style: [...styleChecks, ...packChecks],
@@ -202,6 +204,7 @@ const examples: Record<Context, string> = {
   lift: "brace if glass>=2",
   job: "third if fuel>=1",
   work: "oil if fuel<2",
+  defence: "guard if hp<=35",
   hunt: "leave if ticks<=150",
   bench: "fit if glass>0",
   make: "weave if orders>0",
@@ -244,6 +247,12 @@ export function help(c: string) {
       example: example("style"),
     };
   if (!context(c)) return { accepted: false, hint: unknown };
+  if (c === "defence")
+    return {
+      accepted: true,
+      help: "Guard or press when an elite or Titan warns. Check hp, friends and phase. Guard stops attacks to reduce the next hit. Default uses !risk.",
+      example: example(c),
+    };
   if (c === "cargo")
     return {
       accepted: true,

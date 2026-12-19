@@ -24,6 +24,18 @@ hunting parties. Cleared pockets can draw another pack while dispatch
 is open. Heroes stay for the leader by default. Send `!hunt first` to
 return after the first kill or `!hunt second` to stay.
 
+Regional leaders warn for 14 ticks before a shockwave. Guarding costs
+attacks and cuts damage to a quarter. Heroes automatically guard at
+35 HP or less on trails unless ordered otherwise. Falling costs the
+current haul and ends the hunt until the next landing. Stored gear stays
+safe. Choose `!risk edge` to return before a regional leader.
+
+Use `!rule defence guard if hp<=35` and `!else defence press` for a
+personal threshold on both trails and Basin hunts. Rules can also check
+`friends` and `phase`. A regional leader counts as phase 2. The Ash King
+advances from 1 to 3. A choice locks when the warning starts.
+Use `!rules defence` to see the last decision.
+
 On a live voyage each hero starts with a school. Send `!risk edge` for the
 outskirts, `!risk keep` for the garrison or `!risk titan` for the Ash King.
 The choice takes effect on arrival in Alder Basin. Send `!risk guard` to

@@ -1,17 +1,23 @@
 import * as heroes from "./heroes.ts";
 import * as loot from "./loot.ts";
+import * as programs from "./programs.ts";
 import * as progression from "./progression.ts";
 
 export const opening = 1;
 export const limit = 1200;
 export const zones = ["edge", "keep", "titan"] as const;
-type Citizen = Parameters<typeof loot.resolveHit>[0] &
+type Citizen = programs.Actor &
+  Parameters<typeof loot.resolveHit>[0] &
   Parameters<typeof heroes.equip>[0] &
   Parameters<typeof progression.damage>[0] & {
     index: number;
     zone?: string;
     guarding?: boolean;
     deaths?: number;
+    life?: number;
+    blockAt?: number;
+    fallenAt?: number;
+    woundedAt?: number;
   };
 type Town = Omit<Parameters<typeof loot.drop>[0], "crew"> & { tick: number; crew: Citizen[] };
 type Fighter = {
@@ -24,6 +30,7 @@ type Fighter = {
   guard: number;
   wins: number;
   wager: boolean;
+  blocking?: boolean;
 };
 type Foe = { health: number; max: number; windup: number; hit: number; fall: number };
 type Band = {
@@ -81,10 +88,20 @@ export function describe(m: Citizen) {
     (m.zone === undefined ? " (auto)" : "") +
     " · " +
     (m.guarding ? "guard" : "press") +
-    ". !risk edge protects kit. Choosing !risk keep or !risk titan stakes worn gear on survival. !risk guard blocks during warnings and costs attacks. !risk press keeps attacking."
+    ". !risk edge skips trail leaders and protects kit. Choosing !risk keep or !risk titan stakes worn gear on survival. !risk guard blocks during warnings and costs attacks. !risk press keeps attacking. Trails auto-guard at 35 HP unless ordered. !help defence."
   );
 }
-export function validateChoice(m: Citizen) {
+export function validateChoice(m: Citizen, now: number) {
+  const valid = (v: number | undefined, max: number) =>
+    v === undefined || (Number.isSafeInteger(v) && v >= 0 && v <= max);
+  if (
+    !valid(m.life, 200) ||
+    !valid(m.fallenAt, now) ||
+    !valid(m.woundedAt, now) ||
+    !valid(m.blockAt, now + 14) ||
+    (m.life === 0) !== (m.fallenAt !== undefined)
+  )
+    throw Error("Invalid hero injury");
   if (zoneFor(m) < 0 || (m.guarding !== undefined && typeof m.guarding !== "boolean"))
     throw Error("Invalid hero risk");
 }
@@ -115,10 +132,53 @@ function band(zone: number, count: number, wave: number): Band {
     flankers: minions(zone, count, wave),
   };
 }
+export function brace(
+  m: Citizen,
+  hp: number,
+  friends: number,
+  phase: number,
+  now: number,
+  automatic = false,
+) {
+  const choice = programs.decide(m, "defence", now, { hp, friends, phase });
+  const guard = choice === "default" ? (m.guarding ?? automatic) : choice === "guard";
+  programs.applied(m, "defence", guard ? "guard" : "press");
+  return guard;
+}
+export function vitality(m: Citizen) {
+  return 55 + Math.min(35, progression.damage(m) * 5) + loot.worn(m).length * 5;
+}
+export function pulse(entry: number, tick: number) {
+  return 64 - ((tick - entry) % 64);
+}
+export function onTrail(
+  m: Citizen,
+  now: number,
+  entry: number,
+  friends: number,
+  depth: number,
+  element: "lightning" | "cold" | "fire",
+) {
+  m.life ??= vitality(m);
+  const remaining = pulse(entry, now);
+  if (remaining === 14) m.blockAt = brace(m, m.life, friends, 2, now, m.life <= 35) ? now + 14 : 0;
+  if (remaining === 64 && now > entry) {
+    const roll = Math.imul(m.identity ^ now, 0x9e3779b9) >>> 28;
+    const raw = loot.stagger(m, 13 + roll + Math.min(14, depth * 2), element);
+    m.life = Math.max(0, m.life - (m.blockAt === now ? Math.ceil(raw / 4) : raw));
+    m.woundedAt = now;
+    if (!m.life) {
+      m.fallenAt = now;
+      m.deaths = (m.deaths ?? 0) + 1;
+      return "fallen";
+    }
+  }
+  return m.blockAt && m.blockAt >= now ? "guard" : "press";
+}
 export function start(crew: Citizen[]): Battle {
   prepare(crew);
   const party = crew.map((m) => {
-    const max = 55 + Math.min(35, progression.damage(m) * 5) + loot.worn(m).length * 5;
+    const max = vitality(m);
     return {
       zone: zoneFor(m),
       hp: max,
@@ -167,7 +227,7 @@ function victory(town: Town, b: Battle, zone: number, group: Citizen[]) {
 function strike(town: Town, b: Battle, zone: number, enemy: Band, m: Citizen) {
   const h = b.party[m.index]!;
   if (b.tick - h.strike < 13 - loot.recoveryGain(m)) return;
-  if (m.guarding && enemy.charge <= warning(zone, enemy.phase)) return;
+  if ((h.blocking ?? m.guarding) && enemy.charge <= warning(zone, enemy.phase)) return;
   h.strike = b.tick;
   const slot = enemy.flankers.findIndex((f) => f.health > 0);
   const target = enemy.flankers[slot];
@@ -199,8 +259,9 @@ function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
   const power = zone === 2 ? 9 + enemy.phase * 3 + adds : zone === 1 ? 7 + adds + enemy.wave : 3;
   for (const m of group) {
     const h = b.party[m.index]!;
-    const blocked = m.guarding && b.tick - h.strike >= warning(zone, enemy.phase);
+    const blocked = (h.blocking ?? m.guarding) && b.tick - h.strike >= warning(zone, enemy.phase);
     const raw = loot.stagger(m, power, enemy.attack % 2 ? "lightning" : "fire");
+    delete h.blocking;
     if (blocked) h.guard = b.tick;
     h.hit = b.tick;
     h.hp = Math.max(0, h.hp - (blocked ? Math.ceil(raw / 3) : raw));
@@ -233,6 +294,10 @@ export function step(town: Town, b: Battle) {
     if (b.tick < 30) continue;
     for (const m of group) {
       if (b.tick < 30 + (m.index % 12)) continue;
+      const h = b.party[m.index]!;
+      if (enemy.charge <= warning(zone, enemy.phase))
+        h.blocking ??= brace(m, h.hp, group.length - 1, enemy.phase, town.tick);
+      else delete h.blocking;
       strike(town, b, zone, enemy, m);
       if (!enemy.hp) {
         victory(town, b, zone, group);
@@ -272,6 +337,7 @@ export function validate(b: Battle, count: number, fieldTick: number, now: numbe
       !valid(h.zone, 0, 2) ||
       !valid(h.max, 1, 200) ||
       !valid(h.hp, 0, h.max) ||
+      (h.blocking !== undefined && typeof h.blocking !== "boolean") ||
       typeof h.wager !== "boolean" ||
       (h.wager && h.zone === 0) ||
       !valid(h.wins, 0, limit) ||

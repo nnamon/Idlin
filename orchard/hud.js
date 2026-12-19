@@ -329,6 +329,7 @@ function activityTag(node, text, icon = actionGlyph(text)) {
   if (text) node.append(glyph(icon), text);
 }
 function tickerTag(text) {
+  if (text === "Fallen" || text === "The trails are open") return ["fight", text];
   if (text.startsWith("Chain blast · ")) return ["fight", text];
   if (text.startsWith("Powder burst")) return ["fight", "Powder burst"];
   if (text === "Hunt rule" || text.startsWith("Stay if ")) return ["fight", "Hunt rule"];
