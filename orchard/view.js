@@ -1851,7 +1851,11 @@ function detailedFigure(
     },
     footing?.feet,
   );
-  const frame = compact ? { ...trimPose(brush), anchors } : { layer, anchors, x: 0, y: 0 };
+  const frame = compact
+    ? town.hunt
+      ? { layer: layer.transferToImageBitmap(), anchors, x: 0, y: 0 }
+      : { ...trimPose(brush), anchors }
+    : { layer, anchors, x: 0, y: 0 };
   if (fine) {
     if (cache.size >= 56) {
       const oldest = cache.keys().next().value;
@@ -1875,6 +1879,7 @@ function detailedFigure(
 // Prepare the common cycles between draws. A changed outfit always uses
 // its own key, even if the previous cycle is still being painted.
 function* prepareCrew() {
+  if (town.hunt) return;
   for (const [mode, direction, flight] of [
     [3, 0],
     [3, -1],
@@ -4881,8 +4886,14 @@ function paintHunt(camera, fraction) {
           rootUntil: e.rootUntil,
         };
         const down = e.health ? 0 : smoothUnit(fall / 10);
-        if (spirit) paintWidow(pen, widowBeat(state, clock, null, 0, 0, 0, down), e.elite);
-        else {
+        if (spirit) {
+          const pose = widowBeat(state, clock, null, 0, 0, 0, down);
+          // Away from the lake the veil lifts clear of the ground.
+          pose.sink = 0;
+          pen.translate(0, -down * 17);
+          pen.rotate(-down * 0.28);
+          paintWidow(pen, pose, e.elite);
+        } else {
           const pose = keeperBeat(state, clock, null, 0, 0, 0, down, 1);
           if (run && e.health) {
             const step = Math.sin(clock * 0.88 + j);
@@ -5032,7 +5043,9 @@ function paintHunt(camera, fraction) {
             : 0.47 + age * 0.07
           : ((clock + m.index * 11) % (smith ? 10 : moving ? 8 : 25)) /
             (smith ? 10 : moving ? 8 : 25);
-      const pose = cycle[Math.round(phase * (cycle.length - 1))];
+      const beat =
+        party.length > 50 && m !== selected && m.life ? Math.round(phase * 10) / 10 : phase;
+      const pose = cycle[Math.round(beat * (cycle.length - 1))];
       ellipse(0, 0, 18 * size, 5 * size, "#11162575");
       if (m === selected) {
         pen.lineWidth = 2;
