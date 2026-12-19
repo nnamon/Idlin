@@ -2381,6 +2381,7 @@ function rallyPack(town, slot, pack) {
     (m) => (town.crew.length < 6 ? huntingPlace(m) : m.role) === slot + 5,
   ).length;
   pack.hunters = size;
+  orchardRules.frost.rally(pack, size);
   pack.health = packCapacity(pack, slot, town.journeys);
 }
 function beginSortie(town) {

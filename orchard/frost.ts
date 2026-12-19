@@ -60,6 +60,21 @@ export function drones(hunters: number): Spirit[] {
   return Array.from({ length: count }, () => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
+// The first ten hunters use the original encounter. A pair of spirits
+// shares the leader's health budget, so leave at least four points per
+// hunter on the leader. Other escorts have independent health.
+function escortHealth(pack: Pack, hunters: number, count: number) {
+  if (hunters <= 10) return 0;
+  const points = Math.min(pack.spirits && count === 2 ? 14 : 30, 2 * (hunters - 10));
+  return Math.ceil((points * hunters) / count);
+}
+export function rally(pack: Pack, hunters: number) {
+  const group = pack.spirits ?? pack.flankers;
+  if (!group?.length) return;
+  const health = escortHealth(pack, hunters, group.length);
+  if (health > 24) for (const s of group) s.health = s.max = health;
+}
+
 export function sharedHealth(pack: Pack) {
   return pack.flankers?.[0]?.max === 6 ? 12 : 0;
 }
@@ -288,6 +303,7 @@ export function validate(
     | "reaper"
     | "sower"
     | "dredger",
+  hunters = 0,
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -332,21 +348,25 @@ export function validate(
       (!squad && !flight && !den && pair.length !== 2)
     )
       throw Error("Invalid frost pack");
+    const strength = escortHealth(pack, hunters, pair.length);
+    const rallied = strength > 24 && pair.every((s) => s?.max === strength);
     for (const s of pair) {
       if (
         !s ||
-        (flight
-          ? s.max !== (pair.length === 4 ? 18 : 24)
-          : squad || den
-            ? s.max !== 24
-            : herd
-              ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
-              : ![6, 8, 10].includes(s.max)) ||
-        (((pack.leech && !den) ||
-          pack.nova ||
-          pack.thorns ||
-          (moths && !flight) ||
-          (machine && !squad)) &&
+        (!rallied &&
+          (flight
+            ? s.max !== (pair.length === 4 ? 18 : 24)
+            : squad || den
+              ? s.max !== 24
+              : herd
+                ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
+                : ![6, 8, 10].includes(s.max))) ||
+        (!rallied &&
+          ((pack.leech && !den) ||
+            pack.nova ||
+            pack.thorns ||
+            (moths && !flight) ||
+            (machine && !squad)) &&
           s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
@@ -358,7 +378,7 @@ export function validate(
         !valid(s.windup, 60) ||
         !(s.aim === -1 || valid(s.aim, seats - 1)) ||
         (brood
-          ? s.max !== 6 ||
+          ? (!rallied && s.max !== 6) ||
             s.windup !== 0 ||
             (s.aim === -1) !== (s.cast === undefined) ||
             (s.cast !== undefined && (s.hit === undefined || s.cast > s.hit))

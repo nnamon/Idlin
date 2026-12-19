@@ -21,7 +21,8 @@ casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
 
 The voyage starts each regional hunt with a powered crossing. Unless you
 choose quay work or a specific trail, your hero joins one of the two
-hunting parties. Cleared pockets can draw another pack while dispatch
+hunting parties. Packs facing more than ten hunters have tougher escorts.
+Cleared pockets can draw another pack while dispatch
 is open. Heroes stay for the leader by default. Send `!hunt first` to
 return after the first kill or `!hunt second` to stay.
 

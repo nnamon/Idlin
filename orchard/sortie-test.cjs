@@ -10,6 +10,16 @@ for (const n of [15, 100]) {
   let t = r.unpackWorld(owner.snapshot(), names);
   assert(t.open && t.drive && !t.post);
   assert(t.crew.every((m) => m.school && (m.role === 5 || m.role === 7)));
+  if (n === 100) {
+    const escorts = t.packs[0].flankers;
+    assert(escorts.every((f) => f.max > 24 && f.health === f.max));
+    escorts[0].max++;
+    assert.throws(() => r.unpackWorld(r.packWorld(t), names), /Invalid frost spirit/);
+    // A voyage saved before scaling keeps its existing herd.
+    for (const f of escorts) f.max = f.health = 24;
+    assert.equal(r.unpackWorld(r.packWorld(t), names).packs[0].flankers[0].max, 24);
+    t = r.unpackWorld(owner.snapshot(), names);
+  }
   const participants = new Set(),
     reinforced = new Set(),
     hit = new Set();

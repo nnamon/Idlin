@@ -1023,8 +1023,17 @@ function drawClearing(pack, index, left, base, clock, winter, targets, facing) {
     const victim = town.crew[hart.aim];
     const bird = index === 2 && !lynx;
     const den = lynx && pack.flankers.length > 2 ? denPositions[i] : null;
-    const start =
-      left + (den?.[0] ?? (bird ? (i ? 190 : 106) : lynx ? (i ? 132 : 30) : i ? 196 : 112));
+    // Leave room for the full nova around the outer heron at the eastern edge.
+    const perch = bird
+      ? Math.min(i ? 190 : 106, 1810 - left)
+      : lynx
+        ? i
+          ? 132
+          : 30
+        : i
+          ? 196
+          : 112;
+    const start = left + (den?.[0] ?? perch);
     const level = base + (den?.[1] ?? (bird ? (i ? -45 : 56) : lynx ? (i ? 37 : 61) : i ? 4 : 38));
     const aim = step && victim?.fighting ? shorePoint(victim, victim.progress) : null;
     const run = aim ? step * (start - facing * aim[0] - 36) : 0;

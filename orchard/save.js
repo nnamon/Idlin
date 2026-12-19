@@ -642,7 +642,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
                     : slot === 2 && stop.id === "rimewater-shelf"
                       ? "shelf"
                       : undefined;
-      orchardRules.frost.validate(pack, world.tick, world.crew.length, site);
+      orchardRules.frost.validate(pack, world.tick, world.crew.length, site, pack.hunters);
     }
   }
   const ledgers = new Set();
