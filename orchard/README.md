@@ -509,6 +509,8 @@ Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json 
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
 runs while its input stays open. Quiet lift setup takes 20 ms per step.
+Between lifts this pace resumes once the last scout is back and any
+rescue has ended.
 New cities with at least 24 scouts start with fuel and fittings for one lift.
 The last six scouts work at court while the front ranks cross. The workshops
 supply the next lift and the drive.

@@ -29,6 +29,13 @@ function checkCadence() {
   const town = r.valley(names, true);
   town.voyage = true;
   const setup = { phase: "landing", packs: [{ waiting: true }] };
+  const repeat = { phase: "landing", duration: 470, open: 0, crew: [{ role: 5, progress: 0 }] };
+  assert.equal(r.stepMillis(repeat), 20);
+  for (const active of [{ progress: 1 }, { fighting: true }, { winding: true }])
+    assert.equal(
+      r.stepMillis({ ...repeat, crew: [...repeat.crew, { role: 6, progress: 0, ...active }] }),
+      100,
+    );
   assert.equal(r.stepMillis(setup), 20);
   assert.equal(r.stepMillis({ ...setup, ferry: {} }), 100);
   assert.equal(r.stepMillis({ phase: "boarding", ferry: {} }), 32);
@@ -76,6 +83,7 @@ function checkCadence() {
     live.start();
     let total = 0;
     let floodAt;
+    let resumedSetup = false;
     for (const stage of ["landing", "boarding", "field", "travel", "unloading"]) {
       const phase = () => (town.expedition ? "field" : town.phase);
       assert.equal(phase(), stage);
@@ -92,9 +100,23 @@ function checkCadence() {
           assert(restart.chat(names[0], "!trail"));
           assert(r.issueOrder(town, names[0], "trail"));
         }
+        const between =
+          stage === "landing" &&
+          town.raises === 1 &&
+          !town.open &&
+          !town.ferry &&
+          town.crew
+            .filter((m) => m.role >= 5)
+            .every((m) => !m.progress && !m.winding && !m.fighting);
+        if (between && !resumedSetup) {
+          const copy = localClock(names, live.snapshot(), null, undefined, true);
+          copy.step();
+          assert.equal(copy.playedMillis(), 20);
+          resumedSetup = true;
+        }
         const ms =
           stage === "landing"
-            ? town.packs[0].waiting
+            ? town.packs[0].waiting || between
               ? 20
               : town.open && town.duration - town.open < (town.raises === 1 ? 100 : 30)
                 ? 40
@@ -141,6 +163,7 @@ function checkCadence() {
       assert.equal(live.playedMillis(), total);
       assert.equal(live.snapshot(), r.packWorld(town));
     }
+    assert(resumedSetup);
     assert.equal(town.phase, "landing");
     live.stop();
     mock.timers.tick(500);

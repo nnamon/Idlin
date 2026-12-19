@@ -14,7 +14,7 @@ type Clock = {
   raises?: number;
   duration?: number;
   phase?: string;
-  crew?: readonly { role: number; progress: number; fighting?: boolean }[];
+  crew?: readonly { role: number; progress: number; fighting?: boolean; winding?: boolean }[];
   expedition?: unknown;
   ferry?: unknown;
   open?: number;
@@ -77,7 +77,10 @@ export function stepMillis(world: Clock) {
     !world.open &&
     !world.ferry &&
     !world.earlyIce &&
-    world.packs?.[0]?.waiting &&
+    (world.packs?.[0]?.waiting ||
+      (world.duration &&
+        world.crew?.some((m) => m.role >= 5) &&
+        !world.crew.some((m) => m.role >= 5 && (m.progress > 0 || m.fighting || m.winding)))) &&
     !world.boar?.group.some((m) => m.work?.engaged)
   )
     return 20;
