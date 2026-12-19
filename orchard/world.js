@@ -3473,6 +3473,7 @@ function runHunt(town, arrivals) {
     town.notice = ["High Road", f.slain + " slain"];
     return;
   }
+  const guardian = foes.findIndex((e) => e.boss && e.health);
   const committed = foes.find((e) => e.health && e.windup && e.boss);
   for (const a of [...party, ...foes]) {
     a.px = a.x;
@@ -3610,6 +3611,8 @@ function runHunt(town, arrivals) {
             ? 2
             : live[id % live.length].camp;
     }
+    if (camp === 3 && guardian >= 0 && (m.zone === "titan" || (!m.zone && id % 3 !== 0)))
+      h.prey = guardian;
     let foe = foes[h.prey];
     if (!foe?.health || foe.camp !== camp) {
       let best = Infinity;
@@ -3636,7 +3639,32 @@ function runHunt(town, arrivals) {
       dy = h.y - foe.y;
     const flank = (id + Math.floor((now + (id % 43)) / (33 + (id % 21)))) % 2 ? 1 : -1;
     if (d > reach || (regionIndex(town) === 0 && h.x >= 940 && h.x <= 1450)) {
-      roam(town, h, foe.x + flank * 27, foe.y + (id % 61) - 30, 8 + (id % 4));
+      let across = foe.x + flank * 27;
+      let base = foe.y + (id % 61) - 30;
+      if (d < reach + 155 && d > 0) {
+        let left = 0,
+          right = 0;
+        for (const [k, ally] of party.entries()) {
+          if (
+            !town.crew[k].life ||
+            ally === h ||
+            ally.home ||
+            gap(h, ally) > 105 ||
+            gap(ally, foe) > d
+          )
+            continue;
+          if ((ally.x - h.x) * dy > (ally.y - h.y) * dx) left++;
+          else right++;
+        }
+        if (left + right >= 4) {
+          // Turn across the line of approach toward the thinner flank.
+          const turn = (left === right ? flank : left > right ? 1 : -1) * 1.8;
+          across = foe.x - turn * dy;
+          base = foe.y + turn * dx;
+          if (regionIndex(town) === 0 && h.x >= 1390) across = Math.max(1470, across);
+        }
+      }
+      roam(town, h, across, base, 8 + (id % 4));
       m.action = "Pursuing";
       continue;
     }
@@ -3719,15 +3747,21 @@ function runHunt(town, arrivals) {
   for (const [i, h] of party.entries()) {
     if (h.home || !town.crew[i].life || gap(h, gate) < 55) continue;
     let x = 0,
-      y = 0;
+      y = 0,
+      crowd = 0;
     for (const [j, a] of party.entries()) {
       if (j === i || !town.crew[j].life) continue;
       const d = gap(h, a);
       if (d >= 44) continue;
+      crowd++;
       x += (h.x - a.x || (i < j ? -1 : 1)) * (44 - d);
       y += (h.y - a.y || ((i + j) % 2 ? 1 : -1)) * (44 - d);
     }
-    if (x || y) roam(town, h, h.x + x, h.y + y, 3);
+    if (x || y) {
+      const across =
+        crowd > 1 && regionIndex(town) === 0 && h.x >= 1390 ? Math.max(1390, h.x + x) : h.x + x;
+      roam(town, h, across, h.y + y, crowd > 1 ? 5 : 3);
+    }
   }
   for (const [j, e] of foes.entries()) {
     if (!e.health) {

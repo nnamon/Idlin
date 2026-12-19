@@ -28,7 +28,7 @@ The clock at the top shows time to lift-off. Anyone too far from the gate
 loses carried and worn items.
 
 Choose `!risk edge` for one of the two outskirts camps, `!risk keep` for
-elites or `!risk titan` to hunt the local boss. Keep and Titan put worn
+elites or `!risk titan` to focus the local boss even when escorts return. Keep and Titan put worn
 gear at stake until you bank. `!risk guard` moves out of marked attacks.
 `!risk press` keeps attacking and leaves less time to get home.
 `!rule defence guard if hp<=35` sets your own threshold.

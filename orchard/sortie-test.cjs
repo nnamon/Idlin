@@ -266,6 +266,8 @@ for (const count of [15, 100]) {
     r.stepVoyage(t);
   const boss = t.hunt.foes.find((e) => e.boss);
   assert.equal(boss.blast, 4);
+  assert(t.hunt.party.some((h) => h.prey >= 0));
+  for (const h of t.hunt.party) if (h.prey >= 0) assert.equal(t.hunt.foes[h.prey], boss);
   const copy = r.unpackWorld(r.packWorld(t), names);
   // A northward sidestep would pin these hunters against the hull.
   for (const guarding of [true, false]) {
@@ -356,4 +358,27 @@ for (const count of [15, 100]) {
     deaths,
   );
   assert.equal(r.packWorld(t) === r.packWorld(restored), true);
+}
+
+{
+  const crowd = Array.from({ length: 100 }, (_, i) => "Ranger" + String(i).padStart(3, "0"));
+  const t = r.valley(crowd, true, false, true);
+  t.voyage = t.enterHunt = true;
+  r.stepTown(t);
+  for (const m of t.crew) if (m.index % 3 === 0) m.school = "sun";
+  r.stepVoyage(t);
+  // Count hunters hidden among four neighbours on the far bank.
+  let samples = 0,
+    buried = 0;
+  for (let step = 0; step < 800; step++) {
+    r.stepVoyage(t);
+    if (step % 10) continue;
+    const bank = t.hunt.party.filter((h, i) => h.x >= 1390 && t.crew[i].life);
+    for (const h of bank) {
+      samples++;
+      if (bank.filter((p) => p !== h && Math.hypot(p.x - h.x, p.y - h.y) < 24).length >= 4)
+        buried++;
+    }
+  }
+  assert(samples > 500 && buried * 6 < samples);
 }
