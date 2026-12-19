@@ -11,11 +11,11 @@ detours. The page runs one local world with the 15 citizens from
 `content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
 server or its saves. Ordinary hunts run the shared Tactics VM.
 
-In chat, send `!hero storm` to equip Chain Lightning or `!hero frost` to equip
-Frost Nova. Send `!hero` for your rank and progress. Stormcaller bolts jump
+Use `!hero sun` for Cleave, `!hero storm` for Chain Lightning or `!hero frost`
+for Frost Nova. Send `!hero` for your rank and progress. Stormcaller bolts jump
 to two other foes at first and up to six at rank five. Frostbinders delay
 the pack's attacks for five to nine ticks. Overlapping freezes share one
-window. Both spells trigger on a trail or Basin hit, with 32 ticks between
+window. Each skill triggers on a trail or Basin hit, with 32 ticks between
 casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
 
 The voyage starts each regional hunt with a powered crossing. Unless you
@@ -35,6 +35,11 @@ personal threshold on both trails and Basin hunts. Rules can also check
 `friends` and `phase`. A regional leader counts as phase 2. The Ash King
 advances from 1 to 3. A choice locks when the warning starts.
 Use `!rules defence` to see the last decision.
+
+Cleave hits the target and the enemies beside it. After 25 casts Twin
+Cleave hits up to two neighbours on each side. A worn rare adds 2 ember
+damage to any cast. A worn unique replaces that bonus with 4 damage to
+the target and 2 to each other living escort.
 
 On a live voyage each hero starts with a school. Send `!risk edge` for the
 outskirts, `!risk keep` for the garrison or `!risk titan` for the Ash King.

@@ -49,7 +49,7 @@ const shapes: Record<string, Shape> = {
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
     makeRosin requestFit callHawk tow atLever dash cordial drinking jewelStored sealUsed skill destination
-    harvests castings deaths salvage school stormCasts frostCasts castAt zone guarding life fallenAt woundedAt blockAt`,
+    harvests castings deaths salvage school stormCasts frostCasts sunCasts castAt zone guarding life fallenAt woundedAt blockAt`,
     {
       look: "look",
       plans: "plan[]",
@@ -81,7 +81,7 @@ const shapes: Record<string, Shape> = {
       bottling: "owner",
     },
   ),
-  contact: shape("at name crit serial rare damage finish burst spirit spell arcs"),
+  contact: shape("at name crit serial rare damage finish burst spirit spell arcs twin ember"),
   spirit: shape("health max aim windup hit fall cast fed castAim"),
   pack: shape(
     `health hunters rank lastHit charge spent range before waiting previous stand brake alert pace turns
@@ -156,7 +156,7 @@ const shapes: Record<string, Shape> = {
   breach: shape("tick end", { party: "fighter[]", bands: "band[]", effects: "spellEffect[]" }),
   fighter: shape("zone hp max strike hit fall guard wins wager blocking"),
   band: shape("hp max phase wave charge rootUntil hit fall slam attack", { flankers: "spirit[]" }),
-  spellEffect: shape("at zone index slot spell arcs rarity serial crit"),
+  spellEffect: shape("at zone index slot spell arcs twin ember rarity serial crit"),
   expedition: shape("tick banked lost holdSince boardUntil leaveUntil", {
     breach: "breach",
     crew: "scout[]",

@@ -2329,7 +2329,46 @@ function paintHeroCast(c, age, x, y, zoom, targets) {
     pen.lineTo(a + dx * 0.5 + dy * k * 0.5, b + dy * 0.5 - dx * k * 0.5);
     pen.fill();
   }
-  if (c.spell === "frost") {
+  if (c.ember) {
+    const heat = c.ember === 2;
+    const r = (heat ? 84 : 43) * Math.sqrt(phase + 0.05);
+    flare(cx, cy, r, heat ? "#ff4400ad" : "#ff782478");
+    for (let i = 0; i < (heat ? 23 : 11); i++) {
+      const a = i * 2.4 + c.at;
+      const u = Math.cos(a) * r,
+        v = Math.sin(a) * r * 0.66 - 36 * phase;
+      shard(cx + u * 0.6, cy + v * 0.6, cx + u, cy + v, 4, "#ff5122be");
+      shard(cx + u * 0.84, cy + v * 0.84, cx + u, cy + v, 1.8, "#ffda72");
+    }
+  }
+  if (c.spell === "sun") {
+    function sweep(turn, t) {
+      if (t < 0 || t > 1) return;
+      pen.save();
+      pen.translate(cx, cy);
+      pen.rotate(turn * 0.34);
+      pen.scale(turn, 0.48);
+      const reach = 68 + 43 * t;
+      const end = 0.3 + 4.6 * t;
+      for (let i = 0; i < 46; i++) {
+        const s = i / 46;
+        const angle = end - s * 3.9;
+        const width = (1 - s) * (1 - s) * 16 + 1;
+        const ax = Math.cos(angle) * reach,
+          ay = Math.sin(angle) * reach;
+        const bx = Math.cos(angle - 0.13) * reach,
+          by = Math.sin(angle - 0.13) * reach;
+        shard(ax, ay, bx, by, width * 2, "#ff5e187b");
+        shard(ax, ay, bx, by, width, "#ffb331");
+        shard(ax, ay, bx, by, width * 0.52, "#fffac2");
+        if (i % 5 === 0) shard(ax, ay, ax * 1.13, ay * 1.13, width * 0.45, "#ffdd81");
+      }
+      flare(Math.cos(end) * reach, Math.sin(end) * reach, 40, "#ffc55b");
+      pen.restore();
+    }
+    sweep(1, phase);
+    if (c.twin) sweep(-1, (phase - 0.16) / 0.84);
+  } else if (c.spell === "frost") {
     pen.translate(cx, cy + 10);
     const r = (1 - (1 - phase) ** 3) * 66 + 20;
     flare(0, 0, r, "#357ea582");
@@ -2399,8 +2438,9 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     const c = contacts[i],
       age = clock - c.at;
     if (age >= 9) break;
-    if (!c.spell || age < 0 || shown.has(c.spell)) continue;
-    shown.add(c.spell);
+    const key = c.spell + (c.ember ?? 0) + (c.twin ? "t" : "");
+    if (!c.spell || age < 0 || shown.has(key)) continue;
+    shown.add(key);
     paintHeroCast(c, age, x, y, zoom, targets);
   }
   const ink = "#182022";

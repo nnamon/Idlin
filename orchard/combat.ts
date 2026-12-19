@@ -7,7 +7,9 @@ type Contact = {
   damage?: number;
   finish?: true;
   burst?: number;
-  spell?: "storm" | "frost";
+  spell?: "storm" | "frost" | "sun";
+  twin?: true;
+  ember?: 1 | 2;
   arcs?: number;
   serial?: number;
   rare?: boolean;
@@ -97,7 +99,10 @@ export function validate(
       !crew.some((m) => m.name === c.name) ||
       (c.damage !== undefined &&
         (!Number.isSafeInteger(c.damage) || c.damage < 1 || c.serial !== undefined)) ||
-      (c.spell !== undefined && (!c.damage || (c.spell !== "frost" && c.spell !== "storm"))) ||
+      (c.spell !== undefined &&
+        (!c.damage || (c.spell !== "frost" && c.spell !== "storm" && c.spell !== "sun"))) ||
+      (c.twin !== undefined && (c.spell !== "sun" || c.twin !== true)) ||
+      (c.ember !== undefined && (!c.spell || (c.ember !== 1 && c.ember !== 2))) ||
       (c.arcs !== undefined &&
         (c.spell !== "storm" || !Number.isSafeInteger(c.arcs) || c.arcs < 1 || c.arcs > 63)) ||
       (c.finish !== undefined && (c.finish !== true || c.damage === undefined)) ||

@@ -52,6 +52,8 @@ type Effect = {
   index: number;
   slot: number;
   spell?: string;
+  twin?: true;
+  ember?: 1 | 2;
   arcs?: number;
   rarity?: string;
   serial?: number;
@@ -382,7 +384,9 @@ export function validate(b: Battle, count: number, fieldTick: number, now: numbe
       !valid(a.index, 0, count - 1) ||
       b.party[a.index]!.zone !== a.zone ||
       !valid(a.slot, -1, a.zone + 3) ||
-      (a.spell !== undefined && a.spell !== "storm" && a.spell !== "frost") ||
+      (a.spell !== undefined && a.spell !== "storm" && a.spell !== "frost" && a.spell !== "sun") ||
+      (a.twin !== undefined && (a.spell !== "sun" || a.twin !== true)) ||
+      (a.ember !== undefined && (!a.spell || (a.ember !== 1 && a.ember !== 2))) ||
       (a.arcs !== undefined && (a.spell !== "storm" || !valid(a.arcs, 1, 63))) ||
       (a.crit !== undefined && typeof a.crit !== "boolean") ||
       (a.serial === undefined

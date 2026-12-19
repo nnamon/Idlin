@@ -1680,8 +1680,9 @@ function drawBreach(world, fraction) {
         breachLight(a + (u - a) * p, c - 19 + (v - c + 19) * p, 13, e.crit ? "#ff8027" : "#ffd47e");
         pen.restore();
       }
-      if (!e.spell || age >= 9 || shown.has(e.spell)) continue;
-      shown.add(e.spell);
+      const key = e.spell + (e.ember ?? 0) + (e.twin ? "t" : "");
+      if (!e.spell || age >= 9 || shown.has(key)) continue;
+      shown.add(key);
       pen.save();
       pen.translate(x, y - rise);
       paintHeroCast(
