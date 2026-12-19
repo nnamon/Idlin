@@ -253,7 +253,7 @@ function localClock(
               : town.expedition
                 ? fieldCommand(town.expedition, sender, order, town)
                 : (/^[a-zA-Z]+$/.test(order) ||
-                    /^(hunt|stay|fit|temper|hoist|bind|starch|reel|fletch|reforge|ready|wear|store|stash|take|discard|give|accept) /.test(
+                    /^(hunt|stay|fit|temper|hoist|bind|starch|reel|fletch|reforge|ready|wear|store|stash|take|salvage|discard|give|accept) /.test(
                       order,
                     )) &&
                   issueOrder(town, sender, order);

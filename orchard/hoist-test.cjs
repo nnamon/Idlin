@@ -370,6 +370,76 @@ function starch(rules) {
 const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + ";return orchardRules",
 )();
+function salvage(rules) {
+  const r = createRuntime(rules);
+  let t = r.valley(names, true, false, true);
+  t.voyage = true;
+  for (const m of t.crew) m.guarding = true;
+  while (t.journeys < 12) {
+    r.stepVoyage(t);
+    if (t.phase !== "travel" || t.expedition || t.travel !== 1) continue;
+    for (const m of t.crew) {
+      const order = (cmd) => r.issueOrder(t, m.name, cmd);
+      const recipe = m.loot?.flatMap((p) => rules.loot.fittings(p)).find((f) => f.verb === "hoist");
+      if (!recipe) {
+        for (const p of [...(m.loot ?? [])])
+          if (p.state === "stored" && p.item.level < 10) assert(order("discard " + p.id));
+        continue;
+      }
+      const id = Number(recipe.command.split(" ")[1]);
+      const spare = m.loot.find((p) => p.state === "stored" && p.id !== id);
+      if (!spare) continue;
+      const cmd = "salvage " + spare.id;
+      const other = t.crew.find((c) => c !== m);
+      assert(!r.issueOrder(t, other.name, cmd));
+      assert(!order(cmd + " extra"));
+      assert(!order(recipe.command));
+      for (const patch of [{ booking: {} }, { readyGear: spare.id }])
+        assert(!rules.loot.order(t, { ...m, ...patch }, cmd));
+      for (const patch of [
+        { offer: other.name },
+        { state: "worn" },
+        { state: "carried" },
+        { item: { rarity: "glass" } },
+      ])
+        assert(!rules.loot.order(t, { ...m, loot: [{ ...spare, ...patch }] }, cmd));
+      assert(!rules.loot.order({ ...t, expedition: {} }, m, cmd));
+      assert(!rules.loot.order({ ...t, phase: "landing" }, m, cmd));
+      assert(!t.stores?.Hemp && !t.stores?.Wool);
+      const before = r.packWorld(t);
+      const { localClock } = require("./clock.cjs");
+      const clock = localClock(names, before, null, undefined, true);
+      assert.match(clock.inventory(m.name, "!stock hoist").hint, /!salvage N/);
+      assert(!clock.chat(other.name, "!" + cmd));
+      assert(clock.chat(m.name, "!" + cmd));
+      const restored = localClock(names, clock.snapshot(), null, undefined, true);
+      assert(!restored.chat(m.name, "!" + cmd));
+      assert.match(restored.inventory(m.name, "!stock hoist").hint, /Hemp 4\/4.*Wool 2\/2/);
+      assert(order(cmd));
+      assert(!order(cmd));
+      assert(!m.loot.includes(spare));
+      const saved = r.packWorld(t);
+      t = r.unpackWorld(before, names);
+      assert(order("stash " + spare.id));
+      assert(order(cmd));
+      assert.equal(r.packWorld(t), saved);
+      t = r.unpackWorld(saved, names);
+      assert.deepEqual([t.stores.Hemp, t.stores.Wool], [4, 2]);
+      assert(order(recipe.command));
+      assert(order("wear " + id));
+      assert.deepEqual([t.stores.Hemp, t.stores.Wool], [0, 0]);
+      const copy = r.unpackWorld(r.packWorld(t), names);
+      assert(
+        copy.crew[m.index].loot.some(
+          (p) => p.id === id && p.state === "worn" && p.item.unique === "hoist",
+        ),
+      );
+      return r.packWorld(copy);
+    }
+  }
+  assert.fail("No hunting party crafted a Hoist");
+}
+assert.equal(salvage(require("./rules.ts")), salvage(bundle));
 assert.equal(check(require("./rules.ts")), check(bundle));
 assert.equal(bind(require("./rules.ts")), bind(bundle));
 assert.equal(starch(require("./rules.ts")), starch(bundle));

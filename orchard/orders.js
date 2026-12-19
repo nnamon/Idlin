@@ -297,7 +297,7 @@ function issueOrder(world, name, id) {
   if (/^(?:hoist|bind|starch|reel|fletch) /.test(id)) return loot.rig(world, citizen, id);
   if (id.startsWith("reforge ")) return loot.reforge(world, citizen, id);
   if (id.startsWith("temper ")) return loot.temper(world, citizen, id);
-  if (/^(ready|wear|store|stash|take|discard|give|accept) /.test(id))
+  if (/^(ready|wear|store|stash|take|salvage|discard|give|accept) /.test(id))
     return loot.order(world, citizen, id);
   if (id.startsWith("fit ")) return tactics.configureFit(citizen, id.slice(4));
   if (id.startsWith("hunt ") || id.startsWith("stay ")) {

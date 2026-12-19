@@ -200,6 +200,7 @@ async function check(folder) {
   assert(!message(host, "rig", "!hoist 43 keep 1"));
   await flush();
   assert.equal(replies.at(-2)[0], host);
+  assert.match(replies.at(-2)[1].help, /!salvage N destroys/);
   assert.equal(replies.at(-2)[1].example, "!hoist 43 keep 1");
   assert.match(replies.at(-1)[1].hint, /!help hoist/);
   const maker = citizens.find((c) => c.name === "pixel_pete").id;

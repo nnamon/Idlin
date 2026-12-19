@@ -55,6 +55,7 @@ type Member = court.Client & {
   basinStyle?: string;
 };
 type Town = {
+  stores?: Record<string, number>;
   crew: Member[];
   nextLoot?: number;
   nextRoll?: number;
@@ -671,9 +672,12 @@ function stockReply(town: Supplies, glass: number, message: string) {
       const pending = banked(name);
       if (!suggestion && programs.stockTotal(stores, name, pending) < cost) {
         const site = sites.find((s) => s.name === name);
-        suggestion = site
-          ? "Try !rule site " + site.id + " if stock<" + cost
-          : "Gather Barley and send !mill";
+        suggestion =
+          key === "hoist"
+            ? "During travel, !salvage N destroys a spare drop for 4 Hemp and 2 Wool"
+            : site
+              ? "Try !rule site " + site.id + " if stock<" + cost
+              : "Gather Barley and send !mill";
       }
       lines.push(
         name + " " + stored(name) + "/" + cost + (pending ? " (+" + pending + " banked)" : ""),
@@ -890,11 +894,28 @@ export function order(town: Town, member: Member, command: string) {
     }
     return false;
   }
-  const match = /^(wear|store|give|discard|stash|take) ([1-9][0-9]*)(?: (\S+))?$/.exec(command);
+  const match = /^(wear|store|give|salvage|discard|stash|take) ([1-9][0-9]*)(?: (\S+))?$/.exec(
+    command,
+  );
   if (!match || !member.loot) return false;
   const [, verb, serial, name] = match;
   const piece = member.loot.find((p) => p.id === Number(serial));
   if (!piece || piece.state === "carried" || (verb === "give") !== !!name) return false;
+  if (verb === "salvage") {
+    if (
+      glass.locked(town, member) ||
+      piece.offer ||
+      member.readyGear === piece.id ||
+      (piece.state !== "stored" && piece.state !== "stashed") ||
+      !isRolled(piece.item)
+    )
+      return false;
+    member.loot.splice(member.loot.indexOf(piece), 1);
+    town.stores ??= {};
+    for (const [name, n] of Object.entries(rigging.hoist.materials))
+      town.stores[name] = (town.stores[name] ?? 0) + n;
+    return true;
+  }
   if (verb === "stash" || verb === "take") {
     if (transfer(member.loot, piece) !== verb) return false;
     piece.state = verb === "stash" ? "stashed" : "stored";

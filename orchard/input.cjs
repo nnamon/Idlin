@@ -311,7 +311,7 @@ function orderInput(crew, owner, output = {}) {
             message === "!help hoist"
               ? {
                   accepted: true,
-                  help: "Rig a stored Lv 10+ magic padded coat during travel. Keep one line. Spend 3 glass, 4 city Hemp and 2 Wool to survive one lethal Basin hit.",
+                  help: "Rig a stored Lv 10+ magic padded coat during travel. Keep one line. Spend 3 glass, 4 city Hemp and 2 Wool to survive one lethal Basin hit. !salvage N destroys a spare drop for the cloth.",
                   example: "!hoist 43 keep 1",
                 }
               : message === "!help reforge"
@@ -376,6 +376,10 @@ function orderInput(crew, owner, output = {}) {
               : "Equipping #" +
                 message.slice(7) +
                 " at departure. !ready cancel to keep your gear.";
+        else if (typeof message === "string" && message.startsWith("!salvage "))
+          response.hint = accepted
+            ? "Salvaged #" + message.slice(9) + " for 4 city Hemp and 2 Wool."
+            : "During travel choose an unreserved stored or stashed drop from !bag. Salvage destroys it.";
         else if (city && streamer && owner.cityHelp)
           response.hint = owner.cityHelp(message, accepted);
         else if (!accepted && /^!reel(?: |$)/.test(message))

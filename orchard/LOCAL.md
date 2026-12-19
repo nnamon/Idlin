@@ -602,6 +602,11 @@ no protection from a lethal Basin hit. Send `!help starch` for the cost.
 Wear Hoist into the Basin. On a lethal hit it tears back to a magic coat
 with the same number and the line you kept. In a breach you keep fighting
 at 1 HP. Finish the fight before the next hit.
+
+During travel, `!salvage 17` permanently dismantles your stored or stashed
+drop #17. The city gets 4 Hemp and 2 Wool, enough cloth for one Hoist.
+Check the number with `!bag` first. Worn gear, offers and queued swaps are
+protected. Finish any booking before salvaging.
 On a gathering expedition the fifth wound sends you home at 1 HP even
 if you chose Push. You can rig the coat again during travel.
 
