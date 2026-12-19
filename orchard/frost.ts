@@ -33,10 +33,11 @@ export function herd(hunters: number): Spirit[] {
   return huntingPair(hunters > 22);
 }
 
-export function lynxes(hunters: number): Spirit[] {
-  if (hunters < 18) return huntingPair(hunters >= 6);
+export function lynxes(hunters: number, leech = false): Spirit[] {
+  if (leech && hunters < 10) return brood(0);
+  if (!leech && hunters < 18) return huntingPair(hunters >= 6);
   // Oversized parties reach the den in separate files.
-  const count = hunters > 22 && hunters <= 30 ? 6 : 4;
+  const count = hunters >= (leech ? 14 : 23) && hunters <= 30 ? 6 : 4;
   return Array.from({ length: count }, () => ({ health: 24, max: 24, aim: -1, windup: 0 }));
 }
 
@@ -282,7 +283,10 @@ export function validate(
     const brood = site === "drake" && pack.guard === "drake";
     const herd = pack.flankers !== undefined;
     const den =
-      site === "den" && herd && Array.isArray(pair) && (pair.length === 4 || pair.length === 6);
+      (site === "den" || (site === "shelf" && pack.leech)) &&
+      herd &&
+      Array.isArray(pair) &&
+      (pair.length === 4 || pair.length === 6);
     const squad =
       site === "reaper" &&
       pack.engine === "reaper" &&
@@ -319,7 +323,11 @@ export function validate(
             : herd
               ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
               : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || pack.nova || pack.thorns || (moths && !flight) || (machine && !squad)) &&
+        (((pack.leech && !den) ||
+          pack.nova ||
+          pack.thorns ||
+          (moths && !flight) ||
+          (machine && !squad)) &&
           s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||

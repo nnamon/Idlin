@@ -634,6 +634,26 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(guns.packs[2].fall, 5882);
     assert.equal(guns.packs[2].flankers.filter((cat) => cat.cast).length, 1);
     advance(equipped, 12240);
+    assert.deepEqual(
+      [9, 10, 13, 14, 30, 31].map((n) => r.newPacks(5, 5, 0, n)[2].flankers.length),
+      [2, 4, 4, 6, 6, 4],
+    );
+    const shelf = r.newPacks(5, 5, 0, 14)[2];
+    const last = shelf.flankers[5];
+    Object.assign(last, { health: 19, aim: 0, windup: 1 });
+    const protectedPack = structuredClone(shelf);
+    const hunter = { index: 0, stun: 0, knock: 0, stagger: 0 };
+    rules.frost.advance(protectedPack, [{ ...hunter, grip: true }], 100, (_, ticks) => ticks);
+    assert.equal(protectedPack.flankers[5].health, 19);
+    rules.frost.advance(shelf, [hunter], 100, (_, ticks) => ticks);
+    assert.equal(last.health, 21);
+    assert.equal(last.fed, 100);
+    assert.equal(hunter.stun, 11);
+    rules.frost.validate(shelf, 100, 14, "shelf");
+    assert.throws(() => rules.frost.validate(shelf, 100, 14, "den"));
+    for (const group of [shelf, protectedPack]) for (const cat of group.flankers) cat.health = 0;
+    assert(!rules.frost.shattered(shelf));
+    assert(rules.frost.shattered(protectedPack));
     const bare = r.unpackWorld(r.packWorld(equipped), roster);
     for (const m of bare.crew)
       if (m.role === 7 && m.grip) {

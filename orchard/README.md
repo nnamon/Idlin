@@ -386,9 +386,10 @@ Ice sparks trace each shot. Cleats block it and cold resistance shortens
 the chill. The same Briar rule delays these drones. Stop both shots for
 an extra rare roll on the core.
 
-On the southern trail, two lynxes hunt with the silver elder.
+In the west den the silver elder hunts with two Leech lynxes. Parties
+of ten or more face four, with six for groups of 14 to 30.
 Each bite can restore two health to the attacking cat. Cleats block the
-bite. Kill both without letting either heal for an extra rare roll on the elder.
+bite. Kill the pack without letting any cat heal for an extra rare roll on the elder.
 
 At Pale Mere the city stops on the eastern shore. Hunters cross the ice west
 to the herd in the north and the Widow in the south. Ice spines mark two

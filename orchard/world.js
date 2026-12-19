@@ -403,8 +403,8 @@ function assignments(town) {
     front.health = packCapacity(front, 0, town.journeys);
   }
   const garden = town.packs[2];
-  if (front.waiting && front.nova && garden.flankers) {
-    garden.flankers = orchardRules.frost.lynxes(parties[2].length);
+  if (front.waiting && (front.nova || garden.leech) && garden.flankers) {
+    garden.flankers = orchardRules.frost.lynxes(parties[2].length, garden.leech);
     garden.health = packCapacity(garden, 2, town.journeys);
   }
   if (front.waiting && garden.guard === "keeper" && garden.spirits) {
@@ -534,7 +534,7 @@ function newPacks(journeys = 0, age = journeys, hunters, southHunters = 0, lockC
   }
   if (circuit[journeys % circuit.length].id === "rimewater-shelf") {
     packs[2].leech = true;
-    packs[2].flankers = orchardRules.frost.brood(0);
+    packs[2].flankers = orchardRules.frost.lynxes(southHunters, true);
   }
   if (engine) packs[0].engine = engine;
   if (engine === "reaper") packs[0].flankers = orchardRules.frost.drones(hunters ?? 0);
