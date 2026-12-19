@@ -95,7 +95,6 @@ firstHunt("rule");
 const reckless = run("press");
 assert(reckless > 0);
 for (const mode of ["guard", "kit", "rules", "edge"]) assert(run(mode) < reckless);
-console.log("Defence rules, elite casualty, recovery and resumed gear checks passed");
 
 // Choose a replacement in a full stash during combat. The current fight
 // still uses the old piece, even after a restart.
@@ -147,3 +146,48 @@ console.log("Defence rules, elite casualty, recovery and resumed gear checks pas
   assert.equal(loot.stashed(result.loot), 12);
   assert.equal(loot.load(result.loot), 6);
 }
+
+// Find an actual rare pulse, then compare identical warnings with and
+// without its interrupt. Only the first pulse can draw on the escorts.
+{
+  const frost = require("./frost.ts");
+  const t = r.valley(names, true, false, true);
+  t.voyage = true;
+  let leader;
+  while (t.tick < 12000 && !leader) {
+    r.stepVoyage(t);
+    if (t.phase !== "landing" || t.expedition) continue;
+    leader = t.packs.find(
+      (p) => p.rank && !p.spent && t.tick === p.entry + 49 && frost.shockwave(p),
+    );
+  }
+  assert(leader);
+  const role = t.packs.indexOf(leader) + 5;
+  const index = t.crew.findIndex((m) => m.role === role && m.fighting);
+  assert(index >= 0);
+  const before = r.packWorld(t);
+  const pulse = (mode) => {
+    const town = r.unpackWorld(before, names);
+    const m = town.crew[index];
+    const pack = town.packs[role - 5];
+    if (mode === "snare") pack.snare = index;
+    if (mode === "guard") assert(r.programs.edit(m, "rule defence guard if rare==1"));
+    r.stepVoyage(town);
+    assert.equal(m.blockAt === pack.entry + 64, mode === "guard");
+    const copy = mode === "guard" ? r.unpackWorld(r.packWorld(town), names) : null;
+    for (let tick = 0; tick < 14; tick++) {
+      r.stepVoyage(town);
+      if (copy) r.stepVoyage(copy);
+    }
+    if (copy) assert.equal(r.packWorld(town) === r.packWorld(copy), true);
+    assert.equal(m.woundedAt, town.tick);
+    return m.life;
+  };
+  const exposed = pulse("press");
+  assert.equal(pulse("snare") - exposed, 16);
+  assert(pulse("guard") > pulse("snare"));
+  const m = { life: 55, identity: 1 };
+  assert(r.programs.edit(m, "rule defence guard if rare==1"));
+  assert.equal(onTrail(m, 114, 0, 1, 4, "fire", true), "press");
+}
+console.log("Defence rules, rare pulses, casualties and departure gear passed");

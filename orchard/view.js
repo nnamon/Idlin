@@ -2624,11 +2624,15 @@ function roadCombat(clock, targets) {
     if ((engaged || wave) && pack.hunters && pack.rank) {
       const remaining = orchardRules.breach.pulse(pack.entry, clock);
       const age = 64 - remaining;
+      const rare = clock - pack.entry < 73 && orchardRules.frost.shockwave(pack);
       if (remaining <= 14) {
         const p = 1 - remaining / 14;
+        if (rare) breachRing(x, base, 154 - 72 * p, 2, clock, 0.6 + 0.4 * p);
         breachRing(x, base, 98 - 62 * p, pack.engine ? 2 : 1, clock, 0.38 + 0.55 * p);
-      } else if (wave && age < 9 && clock - pack.entry >= 64)
+      } else if (wave && age < 9 && clock - pack.entry >= 64) {
+        if (rare) breachRing(x, base, 67 + age * 18, 2, clock, 1 - age / 9);
         breachRing(x, base, 21 + age * 18, pack.engine ? 2 : 1, clock, 1 - age / 9);
+      }
     }
     combatMark(
       pack,

@@ -175,8 +175,9 @@ export function brace(
   phase: number,
   now: number,
   automatic = false,
+  rare = false,
 ) {
-  const choice = programs.decide(m, "defence", now, { hp, friends, phase });
+  const choice = programs.decide(m, "defence", now, { hp, friends, phase, rare: Number(rare) });
   const guard = choice === "default" ? (m.guarding ?? automatic) : choice === "guard";
   programs.applied(m, "defence", guard ? "guard" : "press");
   return guard;
@@ -194,16 +195,20 @@ export function onTrail(
   friends: number,
   depth: number,
   element: "lightning" | "cold" | "fire",
+  armed = false,
 ) {
   m.life ??= vitality(m);
   const remaining = pulse(entry, now);
+  const rare = armed && now - entry <= 64;
   if (remaining === 14) {
     const aloneAtStart = depth === 0 && friends === 0;
-    m.blockAt = brace(m, m.life, friends, 2, now, aloneAtStart || m.life <= 35) ? now + 14 : 0;
+    m.blockAt = brace(m, m.life, friends, 2, now, aloneAtStart || m.life <= 35, rare)
+      ? now + 14
+      : 0;
   }
   if (remaining === 64 && now > entry) {
     const roll = Math.imul(m.identity ^ now, 0x9e3779b9) >>> 28;
-    const raw = loot.stagger(m, 13 + roll + Math.min(14, depth * 2), element);
+    const raw = loot.stagger(m, 13 + roll + Math.min(14, depth * 2) + (rare ? 16 : 0), element);
     m.life = Math.max(0, m.life - (m.blockAt === now ? Math.ceil(raw / 4) : raw));
     m.woundedAt = now;
     if (!m.life) {

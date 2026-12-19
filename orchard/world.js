@@ -782,6 +782,7 @@ function hunt(town, pack, place) {
         ? "cold"
         : "fire";
     const friends = hunters.length - 1;
+    const armed = orchardRules.frost.shockwave(pack);
     for (const m of hunters) {
       const action = orchardRules.breach.onTrail(
         m,
@@ -790,6 +791,7 @@ function hunt(town, pack, place) {
         friends,
         town.journeys,
         element,
+        armed,
       );
       if (action !== "fallen") continue;
       loot.lose(m, "carried");

@@ -33,6 +33,10 @@ a hero facing a leader alone also guards at full health. Falling costs the
 current haul and ends the hunt until the next landing. Stored gear stays
 safe. Choose `!risk edge` to return before a regional leader.
 
+A double ring warns of a rare leader’s first pulse. It deals 16 extra
+damage before armour and guard. Counter the escorts or snare the leader
+to prevent it. Use `!rule defence guard if rare==1` to guard that pulse.
+
 Use `!rule defence guard if hp<=35` and `!else defence press` for a
 personal threshold on both trails and Basin hunts. Rules can also check
 `friends` and `phase`. A regional leader counts as phase 2. The Ash King

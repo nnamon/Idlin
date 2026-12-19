@@ -60,7 +60,7 @@ const sensors = {
   lift: ["glass", "level"],
   work: ["glass", "fuel", "parts"],
   job: ["glass", "fuel", "parts"],
-  defence: ["hp", "friends", "phase"],
+  defence: ["hp", "friends", "phase", "rare"],
   hunt: ["ticks", "friends", "load"],
   bench: ["glass", "held", "fur"],
   style: [...styleChecks, ...packChecks],
@@ -256,7 +256,7 @@ export function help(c: string) {
   if (c === "defence")
     return {
       accepted: true,
-      help: "Guard or press when an elite or Titan warns. Check hp, friends and phase. Guard stops attacks to reduce the next hit. Default uses !risk.",
+      help: "Guard or press when an elite or Titan warns. Check hp, friends and phase. Use !rule defence guard if rare==1 for a rare leader’s double ring. Guard stops attacks to reduce the next hit. Default uses !risk.",
       example: example(c),
     };
   if (c === "cargo")
