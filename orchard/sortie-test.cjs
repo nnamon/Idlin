@@ -122,3 +122,58 @@ for (const count of [15, 100]) {
   assert.equal(t.open, 1497);
   assert.equal(r.packWorld(t) === r.packWorld(copy), true);
 }
+
+{
+  const t = r.valley(names, true, false, true);
+  t.voyage = t.enterHunt = true;
+  r.stepTown(t);
+  for (const m of t.crew) if (m.index % 3 === 0) m.school = "sun";
+  const phases = new Set(),
+    bridges = new Set();
+  let restored;
+  while (t.journeys < 6 && t.tick < 10300) {
+    r.stepVoyage(t);
+    if (restored) r.stepVoyage(restored);
+    if (!t.hunt.basin) continue;
+    assert.equal(t.journeys, 5);
+    for (const h of t.hunt.party) {
+      if (h.x <= 980 || h.x >= 1165) continue;
+      const span = h.y < 538 ? 482 : 594;
+      assert(Math.abs(h.y - span) <= 20);
+      bridges.add(span);
+    }
+    const boss = t.hunt.foes.find((e) => e.boss);
+    if (!boss.windup) continue;
+    phases.add(boss.blast);
+    if (!restored && boss.blast === 2) {
+      restored = r.unpackWorld(r.packWorld(t), names);
+      const frame = r.unpackWorld(r.packWorld(t, true), names, [], true);
+      assert.equal(frame.hunt.foes.find((e) => e.boss).blast, 2);
+      // Isolate the ring on impact. The eye and the far bank are safe.
+      for (const distance of [0, 140, 265]) {
+        const probe = r.unpackWorld(r.packWorld(t), names);
+        const dragon = probe.hunt.foes.find((e) => e.boss);
+        for (const e of probe.hunt.foes) e.rootUntil = probe.tick + 8;
+        Object.assign(dragon, { windup: 1, rootUntil: 0, tx: 1400, ty: 720 });
+        for (const h of probe.hunt.party) h.next = probe.tick + 10;
+        const hero = probe.crew[0];
+        hero.life = 40;
+        Object.assign(probe.hunt.party[0], {
+          x: 1400 + distance,
+          y: 720,
+          hit: probe.tick,
+          home: true,
+          rest: 0,
+        });
+        r.stepVoyage(probe);
+        assert.equal(dragon.swing, probe.tick);
+        assert.equal(hero.life < 40, distance === 140);
+      }
+    }
+  }
+  assert.equal(t.journeys, 6);
+  assert(!t.hunt.basin);
+  assert.equal(bridges.size, 2);
+  assert.deepEqual([...phases], [1, 2, 3]);
+  assert.equal(r.packWorld(t) === r.packWorld(restored), true);
+}

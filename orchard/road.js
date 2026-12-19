@@ -1029,6 +1029,15 @@ function roadView(fraction) {
   const { miles, odometer, speed, pitch, heave } = roadMotion(time, town.journeys);
   const suspension = heave - 460 * pitch;
   const { focus, zoom, offset, west, east } = countryCamera(miles);
+  const approach =
+    rolling && town.hunt
+      ? town.hunt.basin
+        ? 1 - smoothUnit(time * 5)
+        : regionIndex(town, 1) === 5
+          ? smoothUnit((time - 0.8) * 5)
+          : 0
+      : 0;
+  const cityZoom = zoom * (1 - approach) + 0.36 * approach;
   const paths = miles < roadLength / 2 ? trails(town) : regionTrails(regionIndex(town, 1));
   const berth =
     (paths === lakeTrails
@@ -1047,10 +1056,18 @@ function roadView(fraction) {
         : 0) *
     (1 - focus);
   const top = 539 * (1 - 1 / zoom);
-  const project = (across, level) => [
+  const projectRoad = (across, level) => [
     960 + (across + berth + offset - 960) * zoom,
     540 + (level + rise + top - 540 + suspension + pitch * across) * zoom,
   ];
+  const project = (across, level) => {
+    const [x, y] = projectRoad(across, level);
+    if (!approach) return [x, y];
+    return [
+      x * (1 - approach) + (valleyCamps[0][0] + (across - 847) * 0.36) * approach,
+      y * (1 - approach) + (valleyCamps[0][1] + (level - 526) * 0.36) * approach,
+    ];
+  };
   pen.resetTransform();
   pen.scale(canvas.width / 1920, canvas.width / 1920);
   pen.save();
@@ -1069,12 +1086,29 @@ function roadView(fraction) {
   if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
   if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));
   if (rolling) passCountry(miles, west, east, fraction);
-  pen.translate(miles + berth, rise);
+  if (approach) {
+    const scale = canvas.width / 1920;
+    pen.setTransform(scale, 0, 0, scale, 0, 0);
+    pen.globalAlpha = smoothUnit((approach - 0.2) / 0.37);
+    const [x, y] = project(847, 526);
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(cityZoom / 0.36, cityZoom / 0.36);
+    pen.drawImage(get("basinGround"), -valleyCamps[0][0], -valleyCamps[0][1], 1920, 1080);
+    pen.restore();
+    pen.globalAlpha = 1;
+    pen.translate(x, y);
+    pen.scale(cityZoom, cityZoom);
+    pen.translate(-847, -526);
+  } else pen.translate(miles + berth, rise);
   undercarriage ??= paintUndercarriage();
   pen.drawImage(undercarriage, 0, 360);
   pen.save();
   pen.transform(1, pitch, 0, 1, 0, suspension);
-  if (speed && focus === 1) pen.drawImage(cityLayers[1], 0, 0, 1040, 560);
+  if (approach) {
+    pen.imageSmoothingQuality = "high";
+    pen.drawImage(cityArt, 0, 0, 1040, 560);
+  } else if (speed && focus === 1) pen.drawImage(cityLayers[1], 0, 0, 1040, 560);
   else if (focus === 0 || focus === 1) {
     const transform = pen.getTransform();
     pen.save();
@@ -1171,5 +1205,5 @@ function roadView(fraction) {
     pen.globalAlpha = 1;
   }
   pen.restore();
-  return { project, zoom, pitch, berth, rise };
+  return { project, zoom: cityZoom, pitch, berth, rise };
 }

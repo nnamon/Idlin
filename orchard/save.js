@@ -885,6 +885,7 @@ function validateHunt(world, frame) {
   const member = (i) => valid(i, crew.length - 1);
   if (
     !f ||
+    (f.basin !== undefined && (f.basin !== true || regionIndex(world) !== 5)) ||
     !world.voyage ||
     world.expedition ||
     !["landing", "travel"].includes(world.phase) ||
@@ -927,6 +928,7 @@ function validateHunt(world, frame) {
     if (
       !point(e) ||
       !valid(e.camp, 3) ||
+      (e.blast !== undefined && (!f.basin || !e.boss || !valid(e.blast, 3, 1))) ||
       !valid(e.windup, e.boss ? 18 : 13) ||
       !valid(e.health, e.max) ||
       !valid(e.max, 10000, 1) ||

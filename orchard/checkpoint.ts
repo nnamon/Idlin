@@ -6,7 +6,7 @@ function shape(fields: string, children: Record<string, string> = {}): Shape {
   return { scalars: fields.trim().split(/\s+/).filter(Boolean), children };
 }
 const shapes: Record<string, Shape> = {
-  hunt: shape("slain", {
+  hunt: shape("slain basin", {
     party: "ranger[]",
     foes: "prey[]",
     fx: "fieldHit[]",
@@ -14,7 +14,7 @@ const shapes: Record<string, Shape> = {
   }),
   ranger: shape("x y px py next hit swing home rest prey haul face evade scraps path wager"),
   prey: shape(
-    "camp elite boss x y px py ax ay max health hit fall rootUntil next windup tx ty swing face phase",
+    "camp elite boss x y px py ax ay max health hit fall rootUntil next windup tx ty swing face phase blast",
   ),
   fieldHit: shape("at owner target crit spell arcs twin ember", { links: "values" }),
   fieldDrop: shape("serial owner at x y elite taken roll kind"),

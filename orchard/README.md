@@ -33,6 +33,13 @@ gear at stake until you bank. `!risk guard` moves out of marked attacks.
 `!risk press` keeps attacking and leaves less time to get home.
 `!rule defence guard if hp<=35` sets your own threshold.
 
+The sixth stop is Alder Basin. The northern span leads toward the keep
+and the southern crossing leads to Ashwing. During the second phase,
+step inside the clear center of the ring or get past its outer edge.
+The final phase has faster, wider strikes. Ashwing’s fire can hit you
+even if another monster just struck. A slain Ashwing stays down until
+the next visit.
+
 Blue, gold and orange pillars mark magic, rare and unique items.
 A full bag turns new pickups into cloth when you bank. Existing items
 stay in your bag. Use `!ready N` to put on a stored item at the next

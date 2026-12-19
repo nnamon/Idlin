@@ -1125,11 +1125,11 @@ function basinPin(x, y) {
   }
   return [x, y];
 }
-function drawBasinCity() {
+function drawBasinCity(gate = basinGate, size = basinScale) {
   undercarriage ??= paintUndercarriage();
   pen.save();
-  pen.translate(...basinGate);
-  pen.scale(basinScale, basinScale);
+  pen.translate(...gate);
+  pen.scale(size, size);
   pen.translate(-847, -526);
   pen.drawImage(undercarriage, 0, 360);
   pen.drawImage(cityArt, 0, 0, 1040, 560);

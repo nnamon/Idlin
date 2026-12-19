@@ -2716,9 +2716,10 @@ function draw() {
     pen.globalCompositeOperation = "source-over";
     pen.globalAlpha = 1;
   }
-  const camera = roadView(fraction);
+  const valley = town.hunt?.basin && town.phase !== "travel";
+  const camera = valley ? valleyView(fraction) : roadView(fraction);
   if (town.hunt) {
-    if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
+    if (!valley && town.phase !== "travel") bankWeather(regionIndex(town), clock);
     return paintHunt(camera, fraction);
   }
   if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
@@ -4479,8 +4480,23 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   warmFittings();
   if (playing) request = requestAnimationFrame(frame);
 });
+function valleyView(fraction) {
+  const scale = canvas.width / 1920;
+  pen.setTransform(scale, 0, 0, scale, 0, 0);
+  pen.drawImage(get("basinGround"), 0, 0, 1920, 1080);
+  pen.save();
+  pen.translate(640, 360);
+  pen.scale(1 / 3, 1 / 3);
+  pierWake(town.tick + fraction);
+  pen.restore();
+  pen.save();
+  pen.imageSmoothingQuality = "high";
+  drawBasinCity(valleyCamps[0], 0.36);
+  pen.restore();
+  return { zoom: 0.56 };
+}
 function paintHunt(camera, fraction) {
-  const { party, foes, fx, drops, slain } = town.hunt;
+  const { party, foes, fx, drops, slain, basin } = town.hunt;
   const clock = town.tick + fraction;
   const transit = town.phase === "travel";
   const px = (a) => a.px + (a.x - a.px) * fraction;
@@ -4501,7 +4517,22 @@ function paintHunt(camera, fraction) {
         pen.save();
         pen.translate(e.tx, e.ty);
         pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
-        ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
+        if (e.blast === 2) {
+          pen.beginPath();
+          pen.arc(0, 0, radius, 0, Math.PI * 2);
+          pen.moveTo(82, 0);
+          pen.arc(0, 0, 82, 0, Math.PI * 2, true);
+          const fire = pen.createRadialGradient(0, 0, 82, 0, 0, radius);
+          fire.addColorStop(0, "#ffbc46a8");
+          fire.addColorStop(0.12, "#ed552683");
+          fire.addColorStop(0.68, "#82112a66");
+          fire.addColorStop(1, "#ff672691");
+          pen.fillStyle = fire;
+          pen.fill("evenodd");
+          pen.strokeStyle = "#ffe7a2";
+          pen.lineWidth = 4;
+          pen.stroke();
+        } else ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
         pen.lineWidth = 3;
         pen.strokeStyle = "#ff894f";
         pen.stroke();
@@ -4511,7 +4542,32 @@ function paintHunt(camera, fraction) {
         pen.lineWidth = e.boss ? 8 : 4;
         pen.strokeStyle = "#ff503cba";
         pen.stroke();
-        if (!e.windup) breachLight(0, 0, radius * 1.4, "#ff693ac9");
+        if (e.blast) {
+          // Sparks rise from the edge that will burn. Keep the safe eye clear.
+          const count = e.blast === 3 ? 104 : 72;
+          for (let k = 0; k < count; k++) {
+            const a = k * 2.39996;
+            const life = (clock * 0.104 + k * 0.38197) % 1;
+            const distance =
+              (e.blast === 2 && k % 3 === 0 ? 90 : radius - 9) + 8 * Math.sin(k * 44 + life * 2);
+            const u = Math.cos(a) * distance,
+              v = Math.sin(a) * distance;
+            const height = (e.windup ? 11 + fill * 23 : 62) * (1 + 0.43 * Math.sin(k * 3));
+            pen.globalAlpha = (1 - life) * (e.windup ? 0.76 : 1 - age / 6);
+            pen.beginPath();
+            pen.moveTo(u, v - height * life);
+            pen.quadraticCurveTo(
+              u + 5,
+              v - height * life - 4,
+              u + Math.sin(k + life) * 7,
+              v - height * (life + 0.36),
+            );
+            pen.strokeStyle = k % 3 ? "#ff741c" : "#ffca64";
+            pen.lineWidth = 2 + 4 * (1 - life);
+            pen.stroke();
+          }
+        }
+        if (!e.windup && e.blast !== 2) breachLight(0, 0, radius * 1.4, "#ff693ac9");
         pen.restore();
       }
       figures.push({ x, y, e, j });
@@ -4541,12 +4597,36 @@ function paintHunt(camera, fraction) {
           : age < 6
             ? age / 6
             : ((clock + j * 7) % 15) / 15;
-      const scale = e.boss ? 2.15 : e.elite ? 1.36 : 0.84;
+      const scale = (e.boss ? 2.15 : e.elite ? 1.36 : 0.84) * (basin ? 0.64 : 1);
       if (!e.health) pen.globalAlpha = 1 - smoothUnit(fall / 11);
       ellipse(0, 0, 37 * scale, 8 * scale, "#18122068");
       pen.save();
       pen.scale(-e.face * scale, scale);
-      if (e.boss || e.camp === 2) {
+      if (basin && e.camp === 3) {
+        pen.scale(-e.face / scale, 1 / scale);
+        const fallen = !e.health;
+        const pose = drakeBeat(
+          {
+            west: e.face > 0,
+            rootUntil: e.rootUntil,
+            charge: e.windup,
+            rush: e.swing,
+            lastHit: e.hit,
+          },
+          clock,
+          null,
+          0,
+          0,
+          0,
+          0,
+          fallen ? smoothUnit(fall / 10) : 0,
+          1,
+        );
+        const size = e.boss ? 1.68 : 0.55;
+        pen.scale(size, size);
+        pen.translate(0, -pose.lift);
+        paintDrake(pen, pose, false, e.face > 0);
+      } else if (e.boss || e.camp === 2) {
         const cell = Math.round(beat * 31);
         pen.drawImage(
           cats,
@@ -4586,9 +4666,12 @@ function paintHunt(camera, fraction) {
         pen.strokeStyle = "#221422";
         pen.lineWidth = 4;
         const name =
-          (town.journeys % 2 ? "Rimefang" : "Cindermaw") + "  " + ["", "I", "II", "III"][e.phase];
-        pen.strokeText(name, 0, -131);
-        pen.fillText(name, 0, -131);
+          (basin ? "Ashwing" : town.journeys % 2 ? "Rimefang" : "Cindermaw") +
+          "  " +
+          ["", "I", "II", "III"][e.phase];
+        const labelY = basin ? -188 : -131;
+        pen.strokeText(name, 0, labelY);
+        pen.fillText(name, 0, labelY);
       }
     } else {
       const moving = !transit && (h.x !== h.px || h.y !== h.py);
@@ -4686,7 +4769,7 @@ function paintHunt(camera, fraction) {
       pen.restore();
     }
   clockSlip(
-    transit ? "The High Road" : regionNames[regionIndex(town)],
+    transit ? "The High Road" : basin ? "Alder Basin" : regionNames[regionIndex(town)],
     transit ? "Arrival" : "Lift-off",
     100 * (transit ? 200 - town.travel : town.open),
   );

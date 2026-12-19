@@ -3076,13 +3076,21 @@ const huntingGrounds = [
     [1570, 489],
   ],
 ];
+const valleyCamps = [
+  [885, 565],
+  [535, 760],
+  [355, 409],
+  [1360, 336],
+  [1560, 737],
+];
 function beginHunt(town) {
   delete town.enterHunt;
   town.phase = "landing";
   town.duration = town.open = 1500;
   town.notice = ["Hunt", "Clear the outskirts"];
   town.drive = 1;
-  const [[x, y], ...camps] = huntingGrounds[regionIndex(town)];
+  const basin = regionIndex(town) === 5;
+  const [[x, y], ...camps] = basin ? valleyCamps : huntingGrounds[regionIndex(town)];
   const foes = [];
   const party = town.crew.map((m) => {
     m.transfer = null;
@@ -3143,7 +3151,7 @@ function beginHunt(town) {
       });
     }
   }
-  town.hunt = { party, foes, fx: [], drops: [], slain: 0 };
+  town.hunt = { party, foes, fx: [], drops: [], slain: 0, ...(basin ? { basin: true } : {}) };
 }
 function gap(a, b) {
   return Math.round(Math.hypot(a.x - b.x, a.y - b.y));
@@ -3161,7 +3169,19 @@ const hulls = [
 function roam(town, a, x, y, pace) {
   // The lock has one walkable crossing. Approach its nearer end first.
   const region = regionIndex(town);
-  if (region === 0 && a.camp !== undefined) {
+  if (town.hunt.basin) {
+    // Pick the crossing on approach, then keep that span until clear of the water.
+    if (a.camp !== undefined) x = a.camp < 2 ? Math.min(943, x) : Math.max(1220, x);
+    else if ((a.x <= 975 && x > 975) || (a.x >= 1170 && x < 1170) || (a.x > 975 && a.x < 1170)) {
+      const inside = a.x > 975 && a.x < 1170;
+      const span = (inside ? a.y : (a.y + y) / 2) < 538 ? 482 : 594;
+      const lane = span + Math.floor((a.path - 24) / 3);
+      const east = x > 1072;
+      if (!inside && Math.abs(a.y - lane) > 11) x = a.x <= 975 ? 975 : 1170;
+      else x = east ? 1182 : 963;
+      y = lane;
+    }
+  } else if (region === 0 && a.camp !== undefined) {
     x = a.camp < 2 ? Math.min(915, x) : Math.max(1545, x);
   } else if (region === 0) {
     const crossing = 582 + (a.path ?? 25);
@@ -3178,7 +3198,7 @@ function roam(town, a, x, y, pace) {
     }
   }
 
-  const [left, right, floor] = hulls[region];
+  const [left, right, floor] = town.hunt.basin ? [530, 955, 552] : hulls[region];
   if (a.y < floor && ((a.x <= left && x > left) || (a.x >= right && x < right))) {
     x = a.x <= left ? left : right;
     y = floor + 12;
@@ -3214,11 +3234,17 @@ function bankHunt(town, m, h) {
     town.stores ??= {};
     town.stores.Hemp = (town.stores.Hemp ?? 0) + h.scraps * 4;
     town.stores.Wool = (town.stores.Wool ?? 0) + h.scraps * 2;
-    town.notice = [m.name, "Salvaged " + h.scraps + " bundles"];
+    if (!town.hunt.basin) town.notice = [m.name, "Salvaged " + h.scraps + " bundles"];
     h.scraps = 0;
   }
 }
+function inStrike(h, e, margin = 0) {
+  const d = Math.hypot(h.x - e.tx, h.y - e.ty);
+  return d <= huntRadius(e) + margin && (e.blast !== 2 || d >= 82 - margin);
+}
 function huntRadius(e) {
+  if (e.blast === 2) return 215;
+  if (e.blast === 3) return 192;
   return e.boss ? 145 : e.elite ? 94 : 69;
 }
 function runHunt(town, arrivals) {
@@ -3237,7 +3263,7 @@ function runHunt(town, arrivals) {
     if (++town.travel === 200) arriveHunt(town, arrivals);
     return;
   }
-  const [baseX, baseY] = huntingGrounds[regionIndex(town)][0];
+  const [baseX, baseY] = f.basin ? valleyCamps[0] : huntingGrounds[regionIndex(town)][0];
   const gate = { x: baseX, y: baseY };
   f.fx = f.fx.filter((e) => now - e.at < 10);
   f.drops = f.drops.filter((d) => !d.taken && now - d.at < 140);
@@ -3323,9 +3349,7 @@ function runHunt(town, arrivals) {
       if (++h.haul >= 2 + (id % 3) || !tactics.stay(m, town.open, party.length - 1)) h.home = true;
       continue;
     }
-    const danger = foes.find(
-      (e) => e.health && e.windup && Math.hypot(h.x - e.tx, h.y - e.ty) < huntRadius(e) + 9,
-    );
+    const danger = foes.find((e) => e.health && e.windup && inStrike(h, e, 9));
     if (danger) {
       const guard = orchardRules.breach.brace(
         m,
@@ -3340,7 +3364,9 @@ function runHunt(town, arrivals) {
         h.evade = now + 3;
         const dx = h.x - danger.tx,
           dy = h.y - danger.ty;
-        if (regionIndex(town) === 0 && h.x > 966 && h.x < 1390)
+        if (danger.blast === 2 && gap(h, { x: danger.tx, y: danger.ty }) < 145)
+          roam(town, h, danger.tx, danger.ty, 14);
+        else if (regionIndex(town) === 0 && h.x > 966 && h.x < 1390)
           roam(town, h, dx < 0 ? 945 : 1450, 607, 16);
         else
           roam(
@@ -3438,7 +3464,7 @@ function runHunt(town, arrivals) {
       e.fall = now;
       e.windup = 0;
       f.slain++;
-      if (e.boss) town.notice = [m.name, "Defeated the Titan"];
+      if (e.boss) town.notice = [m.name, f.basin ? "Defeated Ashwing" : "Defeated the Titan"];
       const roll = town.nextRoll ?? 1;
       const preview = { ...m, loot: loot.worn(m) };
       loot.drop({ journeys: town.journeys, nextRoll: roll }, preview, e.elite, "hunt");
@@ -3474,6 +3500,7 @@ function runHunt(town, arrivals) {
   }
   for (const [j, e] of foes.entries()) {
     if (!e.health) {
+      if (f.basin && e.boss) continue;
       if (now - e.fall > (e.boss ? 370 : 64 + (j % 35)) && town.open > 135) {
         e.x = e.px = e.ax;
         e.y = e.py = e.ay;
@@ -3499,20 +3526,15 @@ function runHunt(town, arrivals) {
         roam(town, e, e.tx, e.ty, 55);
         for (const [i, h] of party.entries()) {
           const m = town.crew[i];
-          if (
-            !m.life ||
-            now - h.hit < 6 ||
-            gap(h, gate) < 50 ||
-            Math.hypot(h.x - e.tx, h.y - e.ty) > huntRadius(e)
-          )
+          if (!m.life || (!e.blast && now - h.hit < 6) || gap(h, gate) < 50 || !inStrike(h, e))
             continue;
           h.hit = now;
           const damage = loot.stagger(
             m,
-            (e.boss ? 17 + e.phase * 6 : e.elite ? 18 : 7) +
+            (e.blast ? 39 + 13 * e.blast : e.boss ? 17 + e.phase * 6 : e.elite ? 18 : 7) +
               Math.min(8, Math.floor(town.journeys / 3)) +
               (town.open < 250 ? 6 : 0),
-            town.journeys % 2 ? "cold" : "fire",
+            town.journeys % 2 && !e.blast ? "cold" : "fire",
           );
           m.life = Math.max(0, m.life - damage);
           if (!m.life && loot.tearHoist(m)) m.life = 1;
@@ -3536,10 +3558,11 @@ function runHunt(town, arrivals) {
       }
     }
     if (target && nearest < (e.elite ? 210 : 110) && now >= e.next) {
-      e.tx = target.x;
-      e.ty = target.y;
+      if (f.basin && e.boss) e.blast = e.phase;
+      e.tx = e.blast === 2 ? e.x : target.x;
+      e.ty = e.blast === 2 ? e.y : target.y;
       e.windup = e.boss ? 18 : 10 + (j % 4);
-      e.next = now + (e.boss ? 43 : e.elite ? 41 : 53) + (j % 13);
+      e.next = now + (e.blast === 3 ? 30 : e.boss ? 43 : e.elite ? 41 : 53) + (j % 13);
     } else if (target && gap(e, { x: e.ax, y: e.ay }) < 296 && nearest > 53)
       roam(town, e, target.x, target.y, 5);
     else {
