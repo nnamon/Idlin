@@ -490,7 +490,11 @@ try {
   assert.match(reports[1][1].help, /!help style/);
   assert.equal(reports[2][1].accepted, false);
   assert.equal(reports[3][0], "local:4");
-  assert.equal(reports[1][1].example, reports[0][1].example);
+  const intro = reports[1][1];
+  assert.equal(reports[1][0], msg.account);
+  assert.match(intro.help, /^!hero.*!risk edge.*!help defence.*!help recipes/);
+  assert((intro.help + " " + intro.example).length <= 280);
+  assert.equal(intro.example, "!rule defence guard if hp<=35");
   assert.doesNotMatch(JSON.stringify(reports), /secret|ticks>137/);
   reports.length = 0;
   assert.equal(fs.readFileSync(file, "utf8"), bytes);
@@ -502,10 +506,19 @@ try {
   assert(first.send({ ...msg, id: "pack-rule", account: reader, text: advice.example }));
   assert.equal(reports.shift()[0], reader);
   assert.doesNotMatch(first.owner.snapshot(), /nova==1/);
+  assert(first.send({ ...msg, account: "local:8", id: "guard", text: intro.example }));
+  assert.equal(reports.shift()[0], "local:8");
   first.owner.stop();
   citizens[3].name = "Elder";
   citizens[5].name = "Beech";
   const second = open();
+  assert(second.send({ ...msg, account: "local:8", id: "check", text: "!rules defence" }));
+  assert.deepEqual(
+    reports.splice(0).map(([id, plan]) => [id, plan.rows]),
+    [["local:8", ["guard if hp<=35"]]],
+  );
+  assert(second.send({ ...msg, account: "local:9", id: "recipes", text: "!help recipes" }));
+  assert.match(reports.shift()[1].help, /temper.*hoist/);
   for (const account of ["local:7", "local:8"])
     assert(second.send({ ...msg, id: "pack-read", account, text: "!rules style" }));
   assert.deepEqual(

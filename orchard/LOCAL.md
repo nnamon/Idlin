@@ -116,7 +116,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-Read-only `!status`, `!skills`, `!stock`, `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
+Read-only `!hero`, `!risk`, `!status`, `!skills`, `!stock`, `!bag`, `!item`, `!rules` and `!help` requests count toward the session window only. They
 can be repeated after restart and never displace saved order receipts.
 
 The first accepted order upgrades older custom saves to at least version 4. The owner
@@ -307,7 +307,18 @@ Crafting removes the other line. Inspect a unique to see its effect.
 Gear lost in the Basin drops out
 of the list immediately.
 
-With a private reply adapter, send `!help` for the decision names.
+In a voyage, send `!hero` to see your equipped skill and rank. Choose
+`!hero sun` to cleave nearby enemies, `!hero storm` to chain lightning
+or `!hero frost` to delay attacks. Each school keeps its own practice.
+
+Send `!risk` to check your current hunt before you change orders.
+`!risk edge` skips regional leaders. In Alder Basin, `!risk keep` and
+`!risk titan` put worn gear at stake. Changing orders after the fight
+starts leaves that wager in place. To guard warnings at 35 HP or less,
+send `!rule defence guard if hp<=35`. Check it with `!rules defence`.
+
+With a private reply adapter, send `!help` for the decision names and
+`!help recipes` for crafting commands.
 Send `!help style` to see the available actions and sensors and get
 an example you can paste, such as `!rule style match if level>=1`.
 Use `!rules style` to see what you have set.

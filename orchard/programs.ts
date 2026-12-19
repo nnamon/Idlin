@@ -237,14 +237,20 @@ export function help(c: string) {
       help: "Stored gear during travel. Spend 1 glass for +1 or 3 for the next tier. At Engineering 30 add silver to a tier step for its max roll. Costs 4 Silver and 4 Salt extra.",
       example: "!temper 44 1 silver",
     };
+  if (c === "recipes")
+    return {
+      accepted: true,
+      help: "For costs and gear requirements try !help reel, fletch, temper, reforge, bind, starch or hoist. Check supplies with !stock.",
+      example: "!help temper",
+    };
   if (!c)
     return {
       accepted: true,
       help:
-        "!status, !skills, !bag, !item N, !stock. Recipes: !help reel, fletch, temper, reforge, bind, starch or hoist. Try !help city or !help style. Decisions: " +
+        "!hero for skills, !risk for stakes. !risk edge skips trail leaders. !help defence, !bag, !item N, !help recipes, !status, !skills, !help city, !help style. Decisions: " +
         decisions +
         ".",
-      example: example("style"),
+      example: example("defence"),
     };
   if (!context(c)) return { accepted: false, hint: unknown };
   if (c === "defence")
