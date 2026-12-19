@@ -60,6 +60,7 @@ type Effect = {
   crit?: boolean;
 };
 type Battle = {
+  rime?: true;
   tier?: number;
   tick: number;
   end: number;
@@ -102,7 +103,8 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
     const health = h.hp ? h.hp + "/" + h.max + " HP" : "fallen";
     const stake = h.wager ? (h.hp ? "gear at stake" : "worn gear lost") : "gear protected";
     const tier = h.zone === 2 && battle?.tier ? " +" + battle.tier : "";
-    current = "Now · " + zones[h.zone] + tier + " · " + health + " · " + stake + ". ";
+    const target = h.zone === 2 && battle?.rime ? "Rime Queen (cold)" : zones[h.zone];
+    current = "Now · " + target + tier + " · " + health + " · " + stake + ". ";
   } else if (onTrail && m.life !== undefined) {
     current = m.life ? "Trail · " + m.life + " HP. " : "Fallen until next landing. ";
   }
@@ -242,6 +244,7 @@ export function start(crew: Citizen[], journeys = 0): Battle {
   });
   return {
     ...(tier ? { tier } : {}),
+    ...(journeys >= 24 && journeys % 12 === 0 ? { rime: true as const } : {}),
     tick: 0,
     end: 0,
     party,
@@ -314,18 +317,25 @@ function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
       : zone === 1
         ? 7 + adds + enemy.wave
         : 3;
-  const lightning = enemy.attack % 2 === 1;
+  const ice = zone === 2 && b.rime;
+  const second = enemy.attack % 2 === 1;
   const guards = group.filter((m) => {
     const h = b.party[m.index]!;
     return (h.blocking ?? m.guarding) && b.tick - h.strike >= warning(zone, enemy.phase);
   });
   // Count the defenders before anyone falls. Half the raid guarding gives full cover.
   const cover =
-    zone === 2 && lightning ? Math.min(6, Math.ceil((12 * guards.length) / group.length)) : 0;
+    zone === 2 && second ? Math.min(6, Math.ceil((12 * guards.length) / group.length)) : 0;
   for (const m of group) {
     const h = b.party[m.index]!;
     const blocked = guards.includes(m);
-    const raw = loot.stagger(m, blocked ? power : power - cover, lightning ? "lightning" : "fire");
+    // Each surviving escort adds another shard to the opening volley.
+    const strength = power + (ice && !second ? adds * 2 : 0);
+    const raw = loot.stagger(
+      m,
+      blocked ? strength : strength - cover,
+      ice ? "cold" : second ? "lightning" : "fire",
+    );
     delete h.blocking;
     if (blocked) h.guard = b.tick;
     h.hit = b.tick;
@@ -337,7 +347,13 @@ function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
     }
   }
   enemy.attack++;
-  enemy.charge = zone === 2 ? 58 - 7 * enemy.phase : 44;
+  enemy.charge = ice
+    ? second
+      ? 54
+      : 39 - 3 * enemy.phase
+    : zone === 2
+      ? 58 - 7 * enemy.phase
+      : 44;
 }
 export function step(town: Town, b: Battle) {
   b.tick++;
@@ -387,6 +403,7 @@ export function validate(b: Battle, count: number, fieldTick: number, now: numbe
   if (
     fieldTick !== opening ||
     !b ||
+    (b.rime !== undefined && (b.rime !== true || (b.tier ?? 0) < 3)) ||
     (b.tier !== undefined && !valid(b.tier, 1, 4)) ||
     !valid(b.tick, 0, Math.min(now, limit + 40)) ||
     !valid(b.end, 0, b.tick) ||

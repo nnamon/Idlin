@@ -73,6 +73,59 @@ assert.throws(
   () => r.breach.validate({ ...b, tier: 5 }, names.length, t.expedition.tick, t.tick),
   /Invalid breach/,
 );
+// The arrival chooses the Titan. Restoring a previous encounter must never reroll it.
+for (const trip of [12, 18, 24, 30, 36]) {
+  const world = r.unpackWorld(saved, names);
+  const raid = r.breach.start(world.crew, trip);
+  world.expedition.breach = raid;
+  const ice = trip === 24 || trip === 36;
+  assert.equal(!!raid.rime, ice);
+  while (raid.bands[2].charge > 10 && raid.tick < 160) r.stepVoyage(world);
+  assert(raid.tick < 160);
+  const restored = r.unpackWorld(r.packWorld(world), names);
+  assert.equal(!!restored.expedition.breach.rime, ice);
+  assert.equal(
+    !!r.unpackWorld(r.packWorld(world, true), names, [], true).expedition.breach.rime,
+    ice,
+  );
+  if (ice) {
+    const old = r.unpackWorld(r.packWorld(world), names);
+    delete old.expedition.breach.rime;
+    assert.equal(r.unpackWorld(r.packWorld(old), names).expedition.breach.rime, undefined);
+  }
+  for (let n = 0; n < 100; n++) {
+    r.stepVoyage(world);
+    r.stepVoyage(restored);
+  }
+  assert(r.packWorld(world) === r.packWorld(restored));
+}
+assert.throws(
+  () => r.breach.validate({ ...b, tier: 4, rime: false }, names.length, t.expedition.tick, t.tick),
+  /Invalid breach/,
+);
+function iceHit(attack, adds) {
+  const town = r.valley(names, true, false, true);
+  for (const m of town.crew) {
+    m.zone = "titan";
+    m.guarding = false;
+  }
+  const raid = r.breach.start(town.crew, 24),
+    queen = raid.bands[2];
+  raid.tick = 80;
+  queen.charge = 1;
+  queen.attack = attack;
+  for (const h of raid.party) h.strike = 80;
+  for (const f of queen.flankers.slice(adds)) {
+    f.health = 0;
+    f.fall = 80;
+  }
+  town.tick = 81;
+  r.breach.step(town, raid);
+  return [raid.party[0].max - raid.party[0].hp, queen.charge];
+}
+assert.deepEqual(iceHit(0, 0), [21, 36]);
+assert.deepEqual(iceHit(0, 6), [39, 36]);
+assert.deepEqual(iceHit(1, 6), [27, 54]);
 const copy = r.unpackWorld(saved, names);
 assert.deepEqual(r.unpackWorld(r.packWorld(t, true), names, [], true).expedition.breach, b);
 for (const change of [
@@ -147,6 +200,10 @@ function battle(n, guarding, kit, trained, journeys = 6) {
   return fight;
 }
 for (const n of [15, 100]) {
+  const winter = battle(n, true, false, true, 36);
+  assert(winter.rime);
+  assert.equal(winter.bands[2].phase, 3);
+  assert.equal(winter.bands[2].hp, 0);
   const deep = battle(n, false, false, true, 600);
   assert.equal(deep.tier, 4);
   if (n === 15) assert(deep.bands[2].hp > 0);
