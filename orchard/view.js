@@ -565,13 +565,33 @@ function gateWater(
         "#f7f7d99a",
       );
     }
-  for (const member of town.crew.filter((at) => atSluice(town, at))) {
+  const crew = town.crew.filter((at) => atSluice(town, at));
+  const shared = crew.length > 4;
+  if (shared) {
+    // The capstan winds the cage cable. Extra hands fit their cranks
+    // only for the part of the lift they actually work.
+    pen.save();
+    pen.translate(1685, 629);
+    const turn = (49 * lift + 21 * flow) / 10;
+    strut(pen, -17, 40, 21, 40, 9, "oak");
+    strut(pen, -14, 39, -10, 9, 8, "oak");
+    strut(pen, 15, 39, 10, 9, 9, "oak");
+    strut(pen, -14, 38, 10, 12, 5);
+    winchLine(pen, 3, -9, 25, -11 - lift * 6, 43, -25);
+    winchHousing(pen, false);
+    windingDrum(pen, turn);
+    winchHousing(pen, true);
+    bearing(pen, 28, -3, 7, turn, 5);
+    pen.restore();
+  }
+  for (const member of crew) {
+    if (shared && !member.winding) continue;
     const [left, base] = shorePoint(member, member.road.length);
     const scale = (0.7 + base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.7 * 1.08;
     const phase = (((member.turns || 0) + (member.winding ? clock - town.tick - 1 : 0)) % 18) / 18;
     const x = left + 16 * scale,
       y = base - 50 * scale;
-    winchLine(pen, x, y, (1728 + x) / 2, (604 + y) / 2 + 3, 1728, 604);
+    if (!shared) winchLine(pen, x, y, (1728 + x) / 2, (604 + y) / 2 + 3, 1728, 604);
     pen.save();
     pen.translate(left, base);
     pen.scale(scale, scale);
