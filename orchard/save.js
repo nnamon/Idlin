@@ -600,6 +600,14 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))
     )
       throw Error("Invalid hunt projectile");
+    if (
+      pack?.hunters !== undefined &&
+      (!Number.isSafeInteger(pack.hunters) ||
+        pack.hunters < 0 ||
+        pack.hunters > world.crew.length ||
+        ![0, 2].includes(world.packs.indexOf(pack)))
+    )
+      throw Error("Invalid hunting party strength");
     if (pack?.guard === "keeper" && pack === world.packs?.[2] && trails(world) === hillTrails)
       restoreGardenFight(pack);
     if (pack) {
@@ -826,7 +834,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   return world;
 }
 
-function openWorld(names) {
+function openWorld(names, heroStart = false) {
   let previous;
   let writable = true;
   function disable(error) {
@@ -853,7 +861,7 @@ function openWorld(names) {
     disable(error);
   }
   if (!world) {
-    world = valley(names, true, lockCircuit);
+    world = valley(names, true, lockCircuit, heroStart);
     stepTown(world);
   }
   return { world, checkpoint };

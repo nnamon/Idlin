@@ -84,7 +84,7 @@ const shapes: Record<string, Shape> = {
   contact: shape("at name crit serial rare damage finish burst spirit spell arcs"),
   spirit: shape("health max aim windup hit fall cast fed castAim"),
   pack: shape(
-    `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
+    `health hunters rank lastHit charge spent range before waiting previous stand brake alert pace turns
     rush donor raised fall fallenRank entry repaid sinking operator started engine guard clearedAt clearedBy
     broken splitAt released interruptedCharge rootUntil snare leech nova thorns`,
     {

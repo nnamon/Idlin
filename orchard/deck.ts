@@ -17,6 +17,7 @@ type Clock = {
   phase?: string;
   crew?: readonly {
     role: number;
+    school?: string;
     progress: number;
     fighting?: boolean;
     winding?: boolean;
@@ -87,6 +88,17 @@ export function floodMillis(world: Clock) {
 // A Basin expedition can leave the parked city in a transfer phase.
 export function stepMillis(world: Clock) {
   if (world.expedition) return 100;
+  if (world.crew?.some((m) => m.school)) {
+    if (world.phase === "travel") return 14;
+    if (world.phase === "boarding" || world.phase === "unloading") return 14;
+    if (
+      world.phase === "landing" &&
+      !world.ferry &&
+      !world.crew.some((m) => m.fighting || m.winding)
+    ) {
+      return world.crew.some((m) => m.progress) ? 45 : 14;
+    }
+  }
   if (world.phase === "travel") return 24;
   if (world.phase === "boarding") {
     if (world.ferry) return 32;

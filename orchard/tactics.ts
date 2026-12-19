@@ -223,6 +223,7 @@ export function takeFitting(member: Fitter) {
   return member.fitDecision === "accepted";
 }
 type Hunter = Actor & {
+  school?: string;
   xp?: { hunting?: number };
   load?: number;
   deep: boolean;
@@ -278,13 +279,14 @@ export function intention(member: Hunter) {
   if (member.huntPlan === "custom") return "Stay if " + member.huntCondition;
   if (member.huntPlan === "first") return "Return after one kill";
   if (member.huntPlan === "second") return "Stay for the leader";
-  if (!member.huntPlan) return member.deep ? "Stay for the leader" : "Return after one kill";
+  if (!member.huntPlan)
+    return member.deep || member.school ? "Stay for the leader" : "Return after one kill";
   const seconds = (member.huntMargin ?? 150) / 10;
   return (member.huntPlan === "pair" ? "Stay in pairs" : "Stay") + " · over " + seconds + " s left";
 }
 
 export function stay(member: Hunter, ticks: number, companions: number) {
-  const key = member.huntPlan ?? (member.deep ? "second" : "first");
+  const key = member.huntPlan ?? (member.deep || member.school ? "second" : "first");
   if (key !== "custom" && !Object.hasOwn(citizens, key)) return false;
   const program =
     key === "custom" ? predicate(member.huntCondition) : citizens[key as keyof typeof citizens];

@@ -51,9 +51,12 @@ function localClock(
   voyage = false,
   admissions,
   sessions,
+  heroStart = false,
 ) {
   const town =
-    saved == null ? valley(names, true) : unpackWorld(saved, names, admissions?.active());
+    saved == null
+      ? valley(names, true, false, heroStart)
+      : unpackWorld(saved, names, admissions?.active());
   if (town.lockCircuit) throw Error("Expected the full circuit");
   if (saved == null) {
     if (voyage) town.voyage = true;
@@ -263,7 +266,7 @@ function localClock(
 }
 
 // One local owner per file. Never replace an unreadable or changed snapshot.
-function openClock(names, file, onError, voyage = false, binding) {
+function openClock(names, file, onError, voyage = false, binding, heroStart = false) {
   function read() {
     try {
       return fs.readFileSync(file, "utf8");
@@ -310,7 +313,16 @@ function openClock(names, file, onError, voyage = false, binding) {
   const sessions = identity && connections(identity, data?.connections);
   const deliveries = identity && deliveryHistory(identity, data?.deliveries);
   const resolve = (name) => keysByLabel.get(name) ?? admissions?.activeKey(name);
-  const owner = localClock(names, initial, checkpoint, onError, voyage, admissions, sessions);
+  const owner = localClock(
+    names,
+    initial,
+    checkpoint,
+    onError,
+    voyage,
+    admissions,
+    sessions,
+    heroStart,
+  );
   function checkpoint() {
     const snapshot = owner.snapshot();
     const presence = sessions?.record();
@@ -408,7 +420,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     },
   };
 }
-function openVoyage(names, file, onError, binding) {
-  return openClock(names, file, onError, true, binding);
+function openVoyage(names, file, onError, binding, heroStart = false) {
+  return openClock(names, file, onError, true, binding, heroStart);
 }
 module.exports = { localClock, openClock, openVoyage };

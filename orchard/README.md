@@ -18,6 +18,12 @@ the pack's attacks for five to nine ticks. Overlapping freezes share one
 window. Both spells trigger on a trail or Basin hit, with 32 ticks between
 casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
 
+The voyage starts each regional hunt with a powered crossing. Unless you
+choose quay work or a specific trail, your hero joins one of the two
+hunting parties. Cleared pockets can draw another pack while dispatch
+is open. Heroes stay for the leader by default. Send `!hunt first` to
+return after the first kill or `!hunt second` to stay.
+
 On a live voyage each hero starts with a school. Send `!risk edge` for the
 outskirts, `!risk keep` for the garrison or `!risk titan` for the Ash King.
 The choice takes effect on arrival in Alder Basin. Send `!risk guard` to

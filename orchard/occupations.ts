@@ -2,6 +2,7 @@ import * as programs from "./programs.ts";
 import { damage } from "./progression.ts";
 
 type Worker = programs.Actor & {
+  school?: string;
   preference: number;
   destination?: number | null;
   expeditions: number;
@@ -64,21 +65,26 @@ export function allocate<T extends Worker>(town: Landing<T>) {
     }
     duties.push(4);
   }
-  const scouts = Math.max(
-    0,
-    Math.min(
-      ordered.length - duties.length,
-      willing,
-      Math.max(requests, Math.ceil(ordered.length * 0.4), ordered.length - 12),
-    ),
-  );
+  const heroes = ordered.some((m) => m.school) && ordered.length >= 6;
+  const scouts = heroes
+    ? willing
+    : Math.max(
+        0,
+        Math.min(
+          ordered.length - duties.length,
+          willing,
+          Math.max(requests, Math.ceil(ordered.length * 0.4), ordered.length - 12),
+        ),
+      );
   town.dispatchGap = Math.min(9, Math.floor(78 / Math.max(1, scouts - 1)));
   const parties: T[][] = [[], [], []];
   for (const member of ordered.slice(0, scouts))
     if (trail(member) != null) parties[trail(member)!]!.push(member);
   for (const member of ordered.slice(0, scouts))
     if (trail(member) == null) {
-      const smallest = parties.reduce((best, party) => (party.length < best.length ? party : best));
+      const smallest = (heroes ? [parties[0]!, parties[2]!] : parties).reduce((best, party) =>
+        party.length < best.length ? party : best,
+      );
       smallest.push(member);
     }
   if (ordered.length > 20) {
@@ -106,6 +112,7 @@ export function allocate<T extends Worker>(town: Landing<T>) {
   // Only trade stations on the existing roster. Every essential job
   // keeps its worker and a later request cannot displace an earlier one.
   const roles = ["oil", "iron", "still", "forge", "lift", "first", "second", "third"];
+  if (heroes) duties.splice(0, duties.length, 0, 1, 2, 3);
   const stations = ordered
     .slice(scouts)
     .map((_, i) => (ordered.length < 6 ? 0 : (duties[i] ?? (i - duties.length) % 2)));

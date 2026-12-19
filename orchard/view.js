@@ -3,7 +3,7 @@ const get = (id) => document.getElementById(id),
 const pen = canvas.getContext("2d", { alpha: false });
 const basinMode = new URLSearchParams(location.search).has("basin");
 const stream = !basinMode && !lockCircuit && window.orchardStream;
-const local = stream || basinMode ? null : openWorld(viewers);
+const local = stream || basinMode ? null : openWorld(viewers, voyageMode);
 const checkpoint = local?.checkpoint ?? (() => {});
 const streamNames = stream?.names ?? viewers;
 const broadcastCrew = stream ? createBand() : null;

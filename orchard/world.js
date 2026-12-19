@@ -345,7 +345,7 @@ function newCitizen(name, index) {
     recall: false,
   };
 }
-function valley(names, standing = false, lockCircuit = false) {
+function valley(names, standing = false, lockCircuit = false, heroes = false) {
   const town = {
     lockCircuit,
     tick: 0,
@@ -370,6 +370,7 @@ function valley(names, standing = false, lockCircuit = false) {
   for (const name of [...names].sort()) town.crew.push(newCitizen(name, town.crew.length));
   assignLikenesses(town.crew);
   town.standing = standing;
+  if (heroes) orchardRules.breach.prepare(town.crew);
   assignments(town);
   // Six scouts work the post. Leave six free per trail on a balanced crew.
   if (names.length && (names.length < 6 || town.crew.filter((m) => m.role >= 5).length >= 24)) {
@@ -474,7 +475,7 @@ function assignments(town) {
       member.send = member.role === 7 && member.deep && !member.seal;
     }
   }
-  if (!town.tick) preparePost(town, ordered.slice(0, scouts));
+  if (!town.tick && !town.crew.some((m) => m.school)) preparePost(town, ordered.slice(0, scouts));
 }
 function regionIndex(town, ahead = 0) {
   return (town.journeys + ahead) % (town.lockCircuit ? 2 : circuit.length);
@@ -507,7 +508,11 @@ function packCapacity(pack, place, age) {
       ? 0
       : (pack.spirits?.reduce((sum, s) => sum + s.max, 0) ?? 0);
   return (
-    base + 2 * loot.huntTier(age) - ward - (pack.rank ? 0 : orchardRules.frost.sharedHealth(pack))
+    base +
+    (pack.hunters ?? 0) * (pack.rank ? 36 : 18) +
+    2 * loot.huntTier(age) -
+    ward -
+    (pack.rank ? 0 : orchardRules.frost.sharedHealth(pack))
   );
 }
 const beastCapacity = 112;
@@ -1096,7 +1101,7 @@ function hunt(town, pack, place) {
 }
 const junction = roads[0].points[0];
 function huntingPlace(member) {
-  return 5 + (member.destination ?? member.index % 3);
+  return 5 + (member.destination ?? (member.school ? 2 * (member.index % 2) : member.index % 3));
 }
 function smallParty(town, member) {
   const party = town.crew.filter(
@@ -2335,7 +2340,48 @@ function stepTown(town, arrivals) {
   expireRoadContacts(town);
   updateSpotlight(town);
 }
+function rallyPack(town, slot, pack) {
+  const size = town.crew.filter(
+    (m) => (town.crew.length < 6 ? huntingPlace(m) : m.role) === slot + 5,
+  ).length;
+  pack.hunters = size;
+  pack.health = packCapacity(pack, slot, town.journeys);
+}
+function beginSortie(town) {
+  if (!town.crew.some((m) => m.school)) return;
+  town.drive = Math.max(1, town.drive);
+  town.open = town.duration = town.crew.length > 20 ? 1510 : 1250;
+  for (const slot of [0, 2]) rallyPack(town, slot, town.packs[slot]);
+  town.raises++;
+  town.packs[0].waiting = false;
+  town.earlyIce = null;
+  openDen(town);
+  town.notice = ["Hunt", "The trails are open"];
+}
+function reinforce(town) {
+  if (town.open < dispatchCutoff || town.packs[0].hunters === undefined) return;
+  for (const slot of [0, 2]) {
+    const old = town.packs[slot];
+    if (!old.spent || town.tick - old.fall < 24) continue;
+    const next = newPacks(
+      regionIndex(town),
+      town.journeys,
+      town.crew.filter((m) => m.role === 5).length,
+      town.crew.filter((m) => m.role === 7).length,
+      town.lockCircuit,
+    )[slot];
+    if (!slot) {
+      next.before = next.range = old.range;
+      next.waiting = false;
+    } else if (old.started != null) next.started = old.started;
+    rallyPack(town, slot, next);
+    town.packs[slot] = next;
+  }
+}
 function advanceTown(town, arrivals) {
+  if (!town.tick && town.crew.some((m) => m.school)) {
+    beginSortie(town);
+  }
   town.tick++;
   if (town.brace && town.tick - town.brace.at >= progression.braceTicks) delete town.brace;
   if (town.phase === "travel") {
@@ -2393,8 +2439,13 @@ function advanceTown(town, arrivals) {
       }
       town.phase = "landing";
       town.notice = ["Iron Quay", "Resuming work"];
-      winterDrive(town);
-      if (town.journeys % 2 && town.crew.some((member) => member.role === 5 && member.grip)) {
+      if (town.crew.some((m) => m.school)) beginSortie(town);
+      else winterDrive(town);
+      if (
+        !town.open &&
+        town.journeys % 2 &&
+        town.crew.some((member) => member.role === 5 && member.grip)
+      ) {
         town.earlyIce = town.tick;
         openDen(town);
         town.packs[0].waiting = false;
@@ -2403,6 +2454,7 @@ function advanceTown(town, arrivals) {
     }
     return;
   }
+  reinforce(town);
   const yard = town.open && trails(town) === slagTrails;
   let freshHunt = false;
   const boarding = [];

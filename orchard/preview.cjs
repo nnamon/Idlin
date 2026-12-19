@@ -18,7 +18,7 @@ function preview(folder, withChat, live = true) {
     fs.writeFileSync(config + ".next", JSON.stringify(roster), { mode: 0o600, flush: true });
     fs.renameSync(config + ".next", config);
   });
-  const owner = openVoyage(crew.names, path.join(folder, "voyage.json"), fail, crew);
+  const owner = openVoyage(crew.names, path.join(folder, "voyage.json"), fail, crew, true);
   owner.prepareHeroes();
   const chat =
     withChat &&
