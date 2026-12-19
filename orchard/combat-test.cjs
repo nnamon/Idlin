@@ -13,6 +13,61 @@ for (const rules of [require("./rules.ts"), bundle]) {
     while (town.tick < tick) r.stepVoyage(town);
   };
   {
+    const flight = (n) => r.newPacks(4, 4, 0, n)[2];
+    for (const [n, count, hp] of [
+      [6, 2, 6],
+      [7, 4, 18],
+      [13, 4, 18],
+      [14, 6, 24],
+    ]) {
+      const pack = flight(n);
+      assert.equal(pack.spirits.length, count);
+      assert(pack.spirits.every((m) => m.health === hp));
+      rules.frost.validate(pack, 0, 100, "keeper");
+    }
+    const invalid = flight(14);
+    invalid.spirits.pop();
+    assert.throws(() => rules.frost.validate(invalid, 0, 100, "keeper"), /Invalid frost pack/);
+    const mixed = flight(7);
+    mixed.spirits[0].max = 24;
+    assert.throws(() => rules.frost.validate(mixed, 0, 100, "keeper"), /Invalid frost spirit/);
+    assert.throws(() => rules.frost.validate(flight(7), 0, 100, "drake"), /Invalid frost pack/);
+    // With a full crew, the original pair fell before either warning finished.
+    const roster = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
+    const trip = r.valley(roster, true);
+    trip.voyage = true;
+    while (trip.tick < 14000 && !(trip.journeys === 3 && trip.phase === "travel"))
+      r.stepVoyage(trip);
+    const saved = r.packWorld(trip);
+    const fight = (style) => {
+      const town = r.unpackWorld(saved, roster);
+      for (const m of town.crew) assert(r.programs.edit(m, "rule style " + style + " if ward==1"));
+      while (town.tick < 15000 && !(town.journeys === 4 && town.phase === "landing"))
+        r.stepVoyage(town);
+      const start = town.tick,
+        pack = town.packs[2];
+      assert.equal(pack.spirits.length, 6);
+      assert.equal(pack.health, 22);
+      let bolts = 0,
+        copy;
+      while (town.tick < start + 420) {
+        r.stepVoyage(town);
+        if (copy) r.stepVoyage(copy);
+        for (const moth of pack.spirits) if (moth.cast === town.tick) bolts++;
+        if (town.tick === start + 279) {
+          assert(pack.spirits.some((s) => s.windup > 0));
+          copy = r.unpackWorld(r.packWorld(town), roster);
+        }
+      }
+      assert(pack.spent);
+      assert.equal(r.packWorld(copy), r.packWorld(town));
+      return bolts;
+    };
+    const bow = fight("bow"),
+      briar = fight("briar");
+    assert(briar > 0 && briar < bow);
+  }
+  {
     // Five citizens reach the ridge before anyone takes the lynx trail.
     const roster = ["Demo1", "Demo2", "Demo3", "Demo4", "Demo5"];
     const ridge = r.valley(roster, true);

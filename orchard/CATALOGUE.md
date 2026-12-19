@@ -882,11 +882,16 @@ Limit each pair of steps to 48 units of travel. Allow 22 across the lane
 downhill and 10 uphill, where the planted boot has farther to reach.
 Subtract the body's displacement on both axes from the fixed footprints.
 Only the height of the swinging boot contributes to the bounce.
-Two sun moths take six health each from the common keeper's shield.
+
+Up to six garden hunters face two sun moths that take six health each
+from the keeper's shield. Seven to thirteen hunters face four moths
+with 18 health each. Larger parties face six with 24 health each.
+In both larger flights the keeper retains the full shield and the
+first bolts are spaced six ticks apart.
 Each lights the path to its victim before a lightning hit. Once the amber
 trail appears, a new arrival cannot draw that bolt away. Use
-`!rule style briar if ward==1` to delay their casts. Kill both before
-either fires for an extra rare roll on the elder. Older saves with a lone
+`!rule style briar if ward==1` to delay their casts. Silence the flight before
+any moth fires for an extra rare roll on the elder. Older saves with a lone
 keeper finish that encounter alone.
 
 The keeper retraces the steps over nine ticks using the saved landing.

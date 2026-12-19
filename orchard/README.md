@@ -336,7 +336,13 @@ timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
 
 At the Sun Steps the city parks below the amphitheater. The north stair climbs to the engine. Follow the lower garden west to the guard or take the east path to the spring gate.
 
-At the Sun Steps, a sword finishing either powder cart bursts it and
+The garden keeper has two sun moths. Seven hunters draw four moths and
+fourteen draw six. Amber sparks trace each bolt before it hits.
+Lightning resistance shortens the stun. Use `!rule style briar if ward==1`
+to delay casts. Silence every moth before the first bolt for an extra
+rare roll on the elder.
+
+A sword finishing either powder cart bursts it and
 staggers every sword hunter fighting the seed drill. Fire resistance helps.
 From the fourth visit, sparks over the remaining cart warn of a chain blast.
 A second blast within 1.8 seconds drives sword hunters back without the kill

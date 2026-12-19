@@ -448,6 +448,15 @@ function paintWidow(ink, pose, elder) {
   ink.restore();
 }
 
+// Leave the keeper visible between the tracks and the lower stair.
+const gardenArc = [
+  [121, -17],
+  [32, 69],
+  [186, 21],
+  [121, 65],
+  [249, 47],
+  [199, 103],
+];
 function frostHost(pack, left, base, clock, targets, facing = 1) {
   const moths = pack.guard === "keeper";
   const glow = (x, y, radius, alpha) => {
@@ -462,7 +471,7 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     pen.restore();
   };
   for (const [i, spirit] of pack.spirits.entries()) {
-    const sign = i ? 1 : -1;
+    const sign = i % 2 ? 1 : -1;
     const age = clock - (spirit.fall ?? Infinity);
     if (age >= 16) continue;
     const cast = clock - (spirit.cast ?? -100);
@@ -470,9 +479,19 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     const fall = smoothUnit(age / 8);
     // The garden backs onto the tracks. Keep the upper moth in the clearing.
     const upper = moths && !i && facing < 0;
-    const x = left + (upper ? 96 : 36) - sign * 5 + Math.sin(clock * 0.13 + i) * 4 + fall * 12;
+    const arc = moths && pack.spirits.length > 2 ? gardenArc[i] : null;
+    const x =
+      left +
+      (arc ? arc[0] : (upper ? 96 : 36) - sign * 5) +
+      Math.sin(clock * 0.13 + i) * 4 +
+      fall * 12;
     const y =
-      base + sign * (upper ? 22 : 65) + Math.sin(clock * 0.19 + i) * 3 - 24 - rise * 10 + fall * 20;
+      base +
+      (arc ? arc[1] : sign * (upper ? 22 : 65)) +
+      Math.sin(clock * 0.19 + i) * 3 -
+      24 -
+      rise * 10 +
+      fall * 20;
     if (targets) targets[2 + i] = [x, y];
     // Each surviving spirit feeds one side of the ward.
     if (spirit.health) {
@@ -508,6 +527,7 @@ function frostHost(pack, left, base, clock, targets, facing = 1) {
     pen.translate(x, y);
     if (moths) {
       const frame = Math.floor(clock * 2 + i * 9) % 24;
+      if (arc) pen.scale(0.78, 0.78);
       pen.drawImage(nightwing(frame, false), -36, -37.5, 84, 72);
     } else {
       const tile = casting("rime" + i, (ink, dab, noise) => {

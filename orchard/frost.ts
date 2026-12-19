@@ -34,6 +34,13 @@ export function herd(hunters: number): Spirit[] {
   return [0, 1].map(() => ({ health: max, max, aim: -1, windup: 0 }));
 }
 
+export function gardenFlight(hunters: number): Spirit[] {
+  if (hunters < 7) return brood(0);
+  const count = hunters < 14 ? 4 : 6;
+  const max = count === 4 ? 18 : 24;
+  return Array.from({ length: count }, () => ({ health: max, max, aim: -1, windup: 0 }));
+}
+
 export function drones(hunters: number): Spirit[] {
   // Above 30, yardWait sends hunters in separate waves down the return lane.
   const count = hunters > 22 && hunters <= 30 ? 6 : hunters >= 10 ? 4 : 2;
@@ -133,7 +140,7 @@ export function advance<T extends Hunter>(
             : pack.flankers
               ? 14 + i * 7
               : moths
-                ? 18 + i * 11
+                ? 18 + i * (pair.length > 2 ? 6 : 11)
                 : 23 + i * 11
         : 0;
       continue;
@@ -250,6 +257,8 @@ export function validate(
       herd &&
       Array.isArray(pair) &&
       (pair.length === 4 || pair.length === 6);
+    const flight =
+      moths && !herd && Array.isArray(pair) && (pair.length === 4 || pair.length === 6);
     const machine = (site === "reaper" || site === "sower") && pack.engine === site;
     if (
       (herd
@@ -259,18 +268,21 @@ export function validate(
           pack.guard
         : !brood && !moths && pack.guard !== "veil") ||
       !Array.isArray(pair) ||
-      (!squad && pair.length !== 2)
+      (!squad && !flight && pair.length !== 2)
     )
       throw Error("Invalid frost pack");
     for (const s of pair) {
       if (
         !s ||
-        (squad
-          ? s.max !== 24
-          : herd
-            ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
-            : ![6, 8, 10].includes(s.max)) ||
-        ((pack.leech || pack.nova || pack.thorns || moths || (machine && !squad)) && s.max !== 6) ||
+        (flight
+          ? s.max !== (pair.length === 4 ? 18 : 24)
+          : squad
+            ? s.max !== 24
+            : herd
+              ? ![6, 24].includes(s.max) || s.max !== pair[0]!.max
+              : ![6, 8, 10].includes(s.max)) ||
+        ((pack.leech || pack.nova || pack.thorns || (moths && !flight) || (machine && !squad)) &&
+          s.max !== 6) ||
         (s.fed !== undefined && (!pack.leech || s.cast === undefined || !valid(s.fed, s.cast))) ||
         !valid(s.health, s.max) ||
         (pack.rank && s.health) ||

@@ -397,6 +397,11 @@ function assignments(town) {
     front.flankers = orchardRules.frost.drones(parties[0].length);
     front.health = packCapacity(front, 0, town.journeys);
   }
+  const garden = town.packs[2];
+  if (front.waiting && garden.guard === "keeper" && garden.spirits) {
+    garden.spirits = orchardRules.frost.gardenFlight(parties[2].length);
+    garden.health = packCapacity(garden, 2, town.journeys);
+  }
   const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
     const role = member.role;
@@ -487,13 +492,16 @@ function packCapacity(pack, place, age) {
   const base = pack.rank
     ? (engine?.core ?? [22, 17, 25][place])
     : (engine?.shell ?? (pack.guard ? 22 : [16, 14, 18][place]));
-  const ward = pack.rank ? 0 : (pack.spirits?.reduce((sum, s) => sum + s.max, 0) ?? 0);
+  const ward =
+    pack.rank || pack.spirits?.length > 2
+      ? 0
+      : (pack.spirits?.reduce((sum, s) => sum + s.max, 0) ?? 0);
   return (
     base + 2 * loot.huntTier(age) - ward - (pack.rank ? 0 : orchardRules.frost.sharedHealth(pack))
   );
 }
 const beastCapacity = 112;
-function newPacks(journeys = 0, age = journeys, hunters) {
+function newPacks(journeys = 0, age = journeys, hunters, gardeners = 0) {
   const packs = Array.from({ length: 3 }, () => ({
     rank: 0,
     lastHit: -100,
@@ -519,7 +527,8 @@ function newPacks(journeys = 0, age = journeys, hunters) {
   if (engine === "reaper") packs[0].flankers = orchardRules.frost.drones(hunters ?? 0);
   if (engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
-  if (guard === "drake" || guard === "keeper") packs[2].spirits = orchardRules.frost.brood(0);
+  if (guard === "keeper") packs[2].spirits = orchardRules.frost.gardenFlight(gardeners);
+  if (guard === "drake") packs[2].spirits = orchardRules.frost.brood(0);
   if (guard === "veil") packs[2].spirits = orchardRules.frost.brood(loot.huntTier(age));
   for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
   return packs;
@@ -2661,6 +2670,7 @@ function advanceTown(town, arrivals) {
               regionIndex(town),
               town.journeys,
               town.crew.filter((m) => m.role === 5).length,
+              town.crew.filter((m) => m.role === 7).length,
             );
           }
           town.packs[0].waiting = false;
