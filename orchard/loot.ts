@@ -674,7 +674,7 @@ function stockReply(town: Supplies, glass: number, message: string) {
         const site = sites.find((s) => s.name === name);
         suggestion =
           key === "hoist"
-            ? "During travel, !salvage N destroys a spare drop for 4 Hemp and 2 Wool"
+            ? "On hunts, boarding or travel, !salvage N destroys a spare drop for 4 Hemp and 2 Wool"
             : site
               ? "Try !rule site " + site.id + " if stock<" + cost
               : "Gather Barley and send !mill";
@@ -753,9 +753,9 @@ export function rig(
   command: string,
 ) {
   const match = /^(?:hoist|bind|starch|reel|fletch) ([1-9][0-9]*) keep [12]$/.exec(command);
-  if (!match || glass.locked(town, member)) return false;
+  if (!match || glass.locked(town, member, command.startsWith("hoist "))) return false;
   const piece = member.loot?.find((p) => p.id === Number(match[1]));
-  if (!piece) return false;
+  if (!piece || piece.id === member.readyGear) return false;
   const recipe = fittings(piece, command.startsWith("starch ")).find((r) => r.command === command);
   const { stores } = town;
   if (
@@ -870,7 +870,7 @@ export function order(town: Town, member: Member, command: string) {
     member.readyGear = id;
     return true;
   }
-  if (town.phase !== "travel" || town.expedition) return false;
+  if (town.expedition || (town.phase !== "travel" && !command.startsWith("salvage "))) return false;
   const accept = /^accept ([1-9][0-9]*)$/.exec(command);
   if (accept) {
     for (const donor of town.crew) {
@@ -903,7 +903,7 @@ export function order(town: Town, member: Member, command: string) {
   if (!piece || piece.state === "carried" || (verb === "give") !== !!name) return false;
   if (verb === "salvage") {
     if (
-      glass.locked(town, member) ||
+      glass.locked(town, member, true) ||
       piece.offer ||
       member.readyGear === piece.id ||
       (piece.state !== "stored" && piece.state !== "stashed") ||
@@ -1141,12 +1141,8 @@ function itemAdvice(piece: Piece): string[] {
     ];
   });
   if (!recipes.length) return [];
-  return [
-    piece.item.lines.length > 1
-      ? "Craft during travel. Lose the other line"
-      : "Craft during travel",
-    ...recipes,
-  ];
+  const timing = fittings(piece)[0]?.verb === "hoist" ? "Rig a coat" : "Craft during travel";
+  return [timing + (piece.item.lines.length > 1 ? ". Lose the other line" : ""), ...recipes];
 }
 
 // A Basin loss clears the scout's gear before the owner's bag settles.

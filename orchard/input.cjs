@@ -311,7 +311,7 @@ function orderInput(crew, owner, output = {}) {
             message === "!help hoist"
               ? {
                   accepted: true,
-                  help: "Rig a stored Lv 10+ magic padded coat during travel. Keep one line. Spend 3 glass, 4 city Hemp and 2 Wool to survive one lethal Basin hit. !salvage N destroys a spare drop for the cloth.",
+                  help: "Rig a stored Lv 10+ magic padded coat on hunts, boarding or travel. Keep one line. Spend 3 glass, 4 city Hemp and 2 Wool to survive one lethal Basin hit. !salvage N destroys a spare drop for the cloth.",
                   example: "!hoist 43 keep 1",
                 }
               : message === "!help reforge"
@@ -379,7 +379,7 @@ function orderInput(crew, owner, output = {}) {
         else if (typeof message === "string" && message.startsWith("!salvage "))
           response.hint = accepted
             ? "Salvaged #" + message.slice(9) + " for 4 city Hemp and 2 Wool."
-            : "During travel choose an unreserved stored or stashed drop from !bag. Salvage destroys it.";
+            : "On hunts, boarding or travel choose an unreserved stored or stashed drop from !bag. Salvage destroys it.";
         else if (city && streamer && owner.cityHelp)
           response.hint = owner.cityHelp(message, accepted);
         else if (!accepted && /^!reel(?: |$)/.test(message))
@@ -397,7 +397,7 @@ function orderInput(crew, owner, output = {}) {
             city && !streamer
               ? "Only the streamer can give that order."
               : /^!hoist(?: |$)/.test(message)
-                ? "Check the stored coat, line and stock during travel. Try !help hoist."
+                ? "Check the unreserved coat, line and stock. Try !help hoist."
                 : /^!reforge(?: |$)/.test(message)
                   ? "Check the stored piece, resistance line and stock during travel. Try !help reforge."
                   : /^!temper(?: |$)/.test(message)

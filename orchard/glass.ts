@@ -49,9 +49,11 @@ export function locked(
     commission?: { maker: object; client: object } | null;
   },
   owner: { booking?: unknown; settingTrip?: unknown },
+  allowHunt = false,
 ) {
   return (
-    town.phase !== "travel" ||
+    (town.phase !== "travel" &&
+      !(allowHunt && (town.phase === "landing" || town.phase === "boarding"))) ||
     !!town.expedition ||
     !!owner.booking ||
     !!owner.settingTrip ||
