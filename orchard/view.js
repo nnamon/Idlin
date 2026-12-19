@@ -4630,6 +4630,50 @@ function strikeDust(x, y, rx, ry, age, cold, count, eye = false) {
   }
   pen.restore();
 }
+// Airborne chips cross the silhouette. Dust and burn marks stay underfoot.
+function titanFragments(e, age, cold, fallen, patch = [0, 0], parts = 1) {
+  if (age < 0 || age >= (fallen ? 13 : 7)) return;
+  const p = age / (fallen ? 13 : 7);
+  const eye = !fallen && e.blast === 2;
+  pen.save();
+  pen.translate(fallen ? e.x : e.tx + patch[0], fallen ? e.y : e.ty + patch[1]);
+  const palette = cold ? ["#4b7592", "#a1d4dd", "#f7fff2"] : ["#8d3921", "#f49952", "#fff1b6"];
+  if (!eye && p < 0.42) {
+    pen.save();
+    pen.globalCompositeOperation = "screen";
+    pen.globalAlpha = (0.92 * (1 - p / 0.42)) / Math.sqrt(parts);
+    pen.scale(1, fallen ? 0.82 : 0.49);
+    breachLight(0, fallen ? -74 : -22, fallen ? 155 : 109, palette[2]);
+    pen.restore();
+  }
+  for (let k = 0; k < (fallen ? 63 : 29 / parts); k++) {
+    const t = Math.min(1, p * (1 + (k % 7) * 0.09));
+    const a = k * 2.4 + e.swing + patch[0] + patch[1];
+    const radius =
+      (eye ? 98 : 0) + (fallen ? 194 : 123) * (0.16 + 0.84 * t) * (0.57 + 0.43 * Math.sin(k * 71));
+    const height = (fallen ? 207 : 114) * (0.4 + (k % 13) / 21);
+    pen.save();
+    pen.translate(
+      Math.cos(a) * radius,
+      Math.sin(a) * radius * 0.47 - (1 - t) * ((fallen ? 46 : 0) + 4 * t * height),
+    );
+    pen.globalAlpha = 1 - t * t;
+    pen.rotate(a + t * 6);
+    const size = (fallen ? 1.3 : 1) * (0.65 + (k % 5) * 0.18);
+    pen.scale(size, size);
+    pen.fillStyle = palette[k % 2];
+    pen.beginPath();
+    pen.moveTo(-2, 1);
+    pen.lineTo(1, -8);
+    pen.lineTo(3, 3);
+    pen.lineTo(0, 7);
+    pen.fill();
+    pen.fillStyle = palette[2];
+    pen.fillRect(0, -6, 1.5, 9);
+    pen.restore();
+  }
+  pen.restore();
+}
 function groundWarning(e, clock, fill, age, overlap) {
   const cold = (e.blast >= 10 && e.blast <= 15) || (!e.blast && [1, 3].includes(regionIndex(town)));
   const brush = groundBrush(cold, e.blast === 2, e.blast >= 4 && e.blast <= 6 ? e.blast : 0);
@@ -5275,6 +5319,15 @@ function paintHunt(camera, fraction) {
   counter("subject", [null, town.notice[0]]);
   counter("job", [null, town.notice[1]]);
   const titan = foes.find((e) => e.boss);
+  if (!transit && titan) {
+    const cold = region === 1 || region === 3;
+    if (!titan.health) titanFragments(titan, clock - titan.fall, cold, true);
+    else if (!titan.windup && clock - titan.swing < 7) {
+      const patches = hazards[titan.blast] ?? [[0, 0]];
+      for (const patch of patches)
+        titanFragments(titan, clock - titan.swing, cold, false, patch, patches.length);
+    }
+  }
   if (!transit && titan?.health) {
     const e = titan;
     pen.save();
