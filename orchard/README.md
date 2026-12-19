@@ -28,7 +28,8 @@ return after the first kill or `!hunt second` to stay.
 
 Regional leaders warn for 14 ticks before a shockwave. Guarding costs
 attacks and cuts damage to a quarter. Heroes automatically guard at
-35 HP or less on trails unless ordered otherwise. Falling costs the
+35 HP or less on trails unless ordered otherwise. On the first landing
+a hero facing a leader alone also guards at full health. Falling costs the
 current haul and ends the hunt until the next landing. Stored gear stays
 safe. Choose `!risk edge` to return before a regional leader.
 

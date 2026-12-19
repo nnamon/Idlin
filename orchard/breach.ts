@@ -113,7 +113,7 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
     (m.zone === undefined ? " (auto)" : "") +
     " · " +
     (m.guarding ? "guard" : "press") +
-    ". !risk edge skips trail leaders. !risk keep and !risk titan stake worn gear. !risk guard blocks during warnings. !risk press keeps attacking. !risk auto resets both orders and restores trail guard at 35 HP. Defence rules still apply. !help defence."
+    ". !risk edge skips trail leaders. !risk keep and !risk titan stake worn gear. !risk guard blocks during warnings. !risk press keeps attacking. !risk auto resets both. Trail guard at 35 HP or alone on the first landing. Defence rules still apply. !help defence."
   );
 }
 export function validateChoice(m: Citizen, now: number) {
@@ -187,7 +187,10 @@ export function onTrail(
 ) {
   m.life ??= vitality(m);
   const remaining = pulse(entry, now);
-  if (remaining === 14) m.blockAt = brace(m, m.life, friends, 2, now, m.life <= 35) ? now + 14 : 0;
+  if (remaining === 14) {
+    const aloneAtStart = depth === 0 && friends === 0;
+    m.blockAt = brace(m, m.life, friends, 2, now, aloneAtStart || m.life <= 35) ? now + 14 : 0;
+  }
   if (remaining === 64 && now > entry) {
     const roll = Math.imul(m.identity ^ now, 0x9e3779b9) >>> 28;
     const raw = loot.stagger(m, 13 + roll + Math.min(14, depth * 2), element);

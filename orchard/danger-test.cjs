@@ -58,6 +58,40 @@ function run(mode) {
   if (mode === "rules") assert.equal(checkpoints.size, 2);
   return t.crew.filter((m) => m.fallenAt).length;
 }
+function firstHunt(order) {
+  const solo = ["Demo01"];
+  const town = r.valley(solo, true, false, true);
+  town.voyage = true;
+  const hero = town.crew[0];
+  if (order === "press") hero.guarding = false;
+  if (order === "rule") assert(r.programs.edit(hero, "rule defence press if friends==0"));
+  let restored;
+  while (town.phase === "landing" && town.tick < 1500) {
+    r.stepVoyage(town);
+    if (restored) r.stepVoyage(restored);
+    else if (hero.blockAt > town.tick) restored = r.unpackWorld(r.packWorld(town), solo);
+  }
+  assert.equal(town.phase, "boarding");
+  if (!order) {
+    assert(restored);
+    assert.equal(r.packWorld(restored) === r.packWorld(town), true);
+    assert(hero.life > 0);
+    assert(hero.loot.some((piece) => piece.state === "stored"));
+  } else assert(hero.fallenAt);
+}
+const { onTrail } = require("./breach.ts");
+for (const [friends, depth] of [
+  [0, 1],
+  [1, 0],
+]) {
+  const hero = { life: 55 };
+  assert.equal(onTrail(hero, 60, 10, friends, depth, "fire"), "press");
+  hero.life = 35;
+  assert.equal(onTrail(hero, 124, 10, friends, depth, "fire"), "guard");
+}
+firstHunt();
+firstHunt("press");
+firstHunt("rule");
 const reckless = run("press");
 assert(reckless > 0);
 for (const mode of ["guard", "kit", "rules", "edge"]) assert(run(mode) < reckless);
