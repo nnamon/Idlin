@@ -189,8 +189,12 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
   }
 }
 
-function basinTarget(site, clock) {
+function basinTarget(site, clock, slot) {
   const [left, base] = site.road.points.at(-1);
+  if (slot !== undefined) {
+    const [x, y] = hatchlingPosition(site, site.west ? -62 : 62, 0, slot);
+    return [left + x * 0.55, base + (y - 9) * 0.55];
+  }
   if (site.engine) {
     const { size, sway, height } = enginePose(site, clock ?? town.tick, 0);
     return [
@@ -231,7 +235,15 @@ function smokeBrush(tone) {
 function drawBasinShot(ink, shot, clock) {
   const { site, left, arrival } = shot;
   const facing = left > basinTarget(site)[0] ? -1 : 1;
-  drawFlight(ink, shot, clock, basinTarget(site, clock), facing, site.fall >= arrival || site.hp);
+  const target = shot.spirit === undefined ? site : site.spirits[shot.spirit];
+  drawFlight(
+    ink,
+    shot,
+    clock,
+    basinTarget(site, clock, shot.spirit),
+    facing,
+    target.fall >= arrival || target.hp || target.health,
+  );
 }
 function drawFlight(ink, shot, clock, [end, level], facing, hit) {
   const { style, arrival, left, base } = shot;

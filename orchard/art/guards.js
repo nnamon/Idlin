@@ -13,14 +13,16 @@ function clothThread(ink, x, y, cx, cy, end, hem, shade) {
     ink.stroke();
   }
 }
-function drakeBrood(pack, left, base, clock, targets, facing) {
+function hatchlingPosition(pack, left, base, i) {
+  return [left + (pack.west ? -1 : 1) * (i ? 28 : 46), base + (i ? 44 : -52)];
+}
+function drakeBrood(pack, left, base, clock, targets, facing, field) {
   const direction = pack.west ? 1 : -1;
   for (const [i, young] of pack.spirits.entries()) {
     const age = clock - (young.fall ?? Infinity);
     if (age >= 13) continue;
     const fall = smoothUnit(age / 9);
-    const x = left - direction * (i ? 28 : 46);
-    const y = base + (i ? 44 : -52);
+    const [x, y] = hatchlingPosition(pack, left, base, i);
     const spit = clock - (young.cast ?? -100);
     const pose = drakeBeat(
       { west: pack.west, lastHit: young.hit ?? -100 },
@@ -56,9 +58,9 @@ function drakeBrood(pack, left, base, clock, targets, facing) {
       pen.fillStyle = heat;
       pen.fillRect(mouth - 12, top - 12, 24, 24);
     }
-    const hunter = town.crew[young.aim];
-    if (hunter && spit >= 0 && spit < 8) {
-      const [tx, ty] = shorePoint(hunter, hunter.progress);
+    const hunter = (field ?? town).crew[young.aim];
+    if (hunter && (!field || hunter.site === pack) && spit >= 0 && spit < 8) {
+      const [tx, ty] = field ? basinAim(hunter) : shorePoint(hunter, hunter.progress);
       pen.globalAlpha *= 1 - smoothUnit((spit - 3) / 5);
       // The hot core follows the shot back. Cooler tongues lift off the arc.
       const flame = pen.createRadialGradient(0, 0, 0, 0, 0, 1);

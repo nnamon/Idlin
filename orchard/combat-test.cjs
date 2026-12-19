@@ -7,6 +7,64 @@ const bundle = Function(
 const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
 for (const rules of [require("./rules.ts"), bundle]) {
   const r = runtime.createRuntime(rules);
+  {
+    const roster = Array.from({ length: 100 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const town = r.valley(roster, true);
+    town.voyage = true;
+    for (const member of town.crew) member.basinStyle = "Bow";
+    const swords = r.valley(roster, true);
+    swords.voyage = true;
+    for (const m of swords.crew) m.basinStyle = "Bow";
+    for (const member of swords.crew)
+      assert(r.programs.edit(member, "rule style sword if brood==1"));
+    const amber = (city) => city.expedition.sites.find((site) => site.id === "amber");
+    for (const city of [town, swords]) {
+      while (!city.expedition) {
+        assert(city.tick < 5000);
+        r.stepVoyage(city);
+      }
+      assert.equal(amber(city).spirits.length, 2);
+    }
+    assert(
+      swords.expedition.crew
+        .filter((m) => m.site === amber(swords))
+        .every((m) => m.style === "Sword"),
+    );
+    const prior = r.unpackWorld(r.packWorld(town), roster);
+    delete amber(prior).spirits;
+    assert.equal(amber(r.unpackWorld(r.packWorld(prior), roster)).spirits, undefined);
+    const field = town.expedition;
+    while (!field.shots.some((s) => s.site === amber(town) && s.spirit === 0)) {
+      assert(field.tick < 350);
+      r.stepVoyage(town);
+    }
+    const saved = r.packWorld(town),
+      restart = r.unpackWorld(saved, roster);
+    for (const corrupt of [
+      (f) => (f.shots.find((s) => s.spirit === 0).spirit = 2),
+      (f) => f.sites.find((s) => s.id === "amber").spirits.pop(),
+      (f) => (f.sites.find((s) => s.id === "amber").spirits[0].health = 7),
+    ]) {
+      const bad = JSON.parse(saved);
+      corrupt(bad.town.expedition);
+      assert.throws(() => r.unpackWorld(JSON.stringify(bad), roster));
+    }
+    const hp = amber(town).hp;
+    const hit = field.shots.find((s) => s.site === amber(town) && s.spirit === 0);
+    while (field.tick < hit.arrival) r.stepVoyage(town);
+    const first = amber(town).spirits[0];
+    assert.equal(first.cast, field.tick);
+    assert.equal(field.crew[first.aim].name, hit.shooter);
+    assert.equal(field.crew[first.aim].wounds, 1);
+    assert.equal(amber(town).hp, hp);
+    const burning = r.unpackWorld(r.packWorld(town), roster);
+    for (const city of [town, restart, burning, swords])
+      while (city.expedition.tick < 400) r.stepVoyage(city);
+    assert.equal(r.packWorld(restart), r.packWorld(town));
+    assert.equal(r.packWorld(burning), r.packWorld(town));
+    assert(amber(swords).spirits.every((s) => !s.health && s.cast === undefined));
+    assert(amber(town).spirits.every((s) => !s.health && s.cast !== undefined));
+  }
   const t = r.valley(names, true);
   t.voyage = true;
   const advance = (town, tick) => {

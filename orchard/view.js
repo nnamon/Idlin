@@ -2282,7 +2282,7 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     const slot = hit++;
     pen.save();
     const spirit = c.spirit !== undefined && targets?.[2 + c.spirit];
-    if (spirit) pen.translate(spirit[0] - x, spirit[1] - y);
+    if (spirit) pen.translate((spirit[0] - x) * zoom, (spirit[1] - y) * zoom);
     pen.translate((slot % 2 ? 1 : -1) * (9 + 14 * (slot >> 1)), -age * 2 + ((slot % 3) - 1) * 7);
     pen.scale(1 + age * 0.09, 1 + age * 0.09);
     pen.globalAlpha = 1 - smoothUnit(age / (c.crit ? 8 : 4));

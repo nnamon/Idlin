@@ -510,6 +510,9 @@ JSON object per line. For example, during an ordinary stop,
 
 At a guarded site, D or `!push` keeps your citizen fighting after four wounds.
 Use D again or `!withdraw` before the fourth hit to restore the usual retreat.
+If four or more scouts start for Amber, River Glass or Opal, two hatchlings
+guard the drake. Each wounds the first scout to shoot it. Use
+`!rule style sword if brood==1` to attack without drawing fire.
 At Opal the spring drake can still reach you on the way out. With a sword,
 recall early with H or `!recall`, or bring another citizen to cover the retreat.
 Bring a load aboard with four wounds to bank 1200 Hunting XP. The city

@@ -198,7 +198,35 @@ function basinAim(member) {
   const [end, level] = road.points.at(-1);
   return [(left - end) / 0.55, (base - level + basinLane(member)) / 0.55];
 }
-function basinHit(site, style, tick, name, crit, damage = basinStyles[style].damage, hold) {
+function basinHit(
+  site,
+  style,
+  tick,
+  name,
+  crit,
+  damage = basinStyles[style].damage,
+  hold,
+  slot,
+  world,
+) {
+  if (slot !== undefined) {
+    const young = site.spirits[slot];
+    if (!young.health) return;
+    const dealt = Math.min(damage, young.health);
+    young.health -= dealt;
+    young.hit = tick;
+    if (!young.health) young.fall = tick;
+    orchardRules.combat.impact(site, tick, name, crit, dealt, young.health).spirit = slot;
+    if (style !== "Sword" && young.cast === undefined) {
+      const shooter = world.crew.find((m) => m.name === name);
+      if (shooter?.site === site && shooter.state === "fight") {
+        young.aim = shooter.index;
+        young.cast = tick;
+        orchardRules.basinCombat.wound(world, shooter, loseFieldKit);
+      }
+    }
+    return;
+  }
   if (!site.hp) return;
   const beforeHit = site.hp;
   site.hp = Math.max(0, site.hp - damage);
@@ -473,7 +501,13 @@ function chooseSite(world, member, town) {
 function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
-  orchardRules.combat.basinShots(world, town?.journeys ?? 0, basinStyles, basinHit);
+  orchardRules.combat.basinShots(
+    world,
+    town?.journeys ?? 0,
+    basinStyles,
+    (site, style, tick, name, crit, damage, hold, slot) =>
+      basinHit(site, style, tick, name, crit, damage, hold, slot, world),
+  );
   orchardRules.basinCombat.strikes(world, town, basinAim, loseFieldKit);
   // Count before any scout recovers so simultaneous decisions see the same party.
   const party = world.crew.some(
@@ -568,11 +602,24 @@ function stepBasin(world, town) {
       const phase = member.beat % (style.cycle - loot.recoveryGain(member));
       if (site.hp && phase === style.release) {
         const { damage, crit } = loot.resolveHit(member, world.tick, style.damage);
-        if (!style.flight) basinHit(site, member.style, world.tick, member.name, crit, damage);
+        const slot = site.spirits ? orchardRules.frost.choose(site, member.index) : undefined;
+        if (!style.flight)
+          basinHit(
+            site,
+            member.style,
+            world.tick,
+            member.name,
+            crit,
+            damage,
+            undefined,
+            slot,
+            world,
+          );
         else {
           const [left, base] = position(site.road, member.run);
           world.shots.push({
             shooter: member.name,
+            ...(slot === undefined ? {} : { spirit: slot }),
             ...(crit ? { crit } : {}),
             damage: damage + (member.style === "Bow" ? loot.cover(member, site.target) : 0),
             ...shotGear(member),
@@ -1126,6 +1173,7 @@ function drawBasin(world, fraction, preparing = false) {
         const aim = site.target ? basinAim(site.target) : null;
         const offset = site.guard === "keeper" ? 45 : site.west ? -62 : 62;
         const targets = site.guard === "drake" ? [] : undefined;
+        if (site.spirits) drakeBrood(site, offset, 0, clock, targets, 1, world);
         basinGuard(site, offset, clock, aim, world.zoom === 1, targets);
         if (targets?.[site.rank]) drakeTargets.set(site, targets[site.rank]);
       }
@@ -1313,10 +1361,18 @@ function drawBasin(world, fraction, preparing = false) {
       clock,
       left + (target ? 0.55 * target[0] : offset),
       y,
-      target ? y + 0.55 * 21 * commonDrakeSize : base,
+      site.spirits && (site.spirits[1].health || clock - site.spirits[1].fall < 13)
+        ? Math.max(base + 0.55 * 52, y + 0.55 * 21 * commonDrakeSize)
+        : target
+          ? y + 0.55 * 21 * commonDrakeSize
+          : base,
       siteCapacity(site.yieldSize, basinMode ? 0 : town.journeys),
       zoom,
       engaged,
+      false,
+      site.spirits
+        ? [null, null, ...site.spirits.map((_, i) => basinTarget(site, clock, i))]
+        : undefined,
     );
   }
   drawWarnings(world, true, zoom);

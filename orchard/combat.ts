@@ -126,6 +126,7 @@ type Shot = {
   site: DrillSite;
   style: string;
   shooter: string;
+  spirit?: number;
   crit?: boolean;
   damage?: number;
   hold?: number;
@@ -160,6 +161,7 @@ export function basinShots(
     crit: boolean | undefined,
     damage: number,
     hold?: number,
+    spirit?: number,
   ) => void,
 ) {
   const { tick, shots } = world;
@@ -176,6 +178,7 @@ export function basinShots(
       shot.crit,
       Math.max(1, damage - guard),
       shot.hold,
+      shot.spirit,
     );
   }
   if (shots.length) world.shots = shots.filter((shot) => tick < shot.arrival + 13);

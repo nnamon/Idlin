@@ -94,7 +94,7 @@ function candidates(site: Site, crew: readonly Scout[]) {
   return group;
 }
 
-function wound(world: Field, target: Scout, loseFieldKit: LoseKit) {
+export function wound(world: Field, target: Scout, loseFieldKit: LoseKit) {
   const style = basinStyles[target.style];
   const cycle = style.cycle - loot.recoveryGain(target);
   const phase = target.beat % cycle;

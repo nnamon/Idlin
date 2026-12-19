@@ -224,6 +224,10 @@ function validateExpedition(town, frame = false) {
         field.sites.includes(shot.site) &&
         (shot.shooter === undefined || field.crew.some((c) => c.name === shot.shooter)) &&
         loot.validShot(shot) &&
+        (shot.spirit === undefined ||
+          (Number.isSafeInteger(shot.spirit) &&
+            !!shot.site.spirits?.[shot.spirit] &&
+            shot.shooter !== undefined)) &&
         (shot.damage === undefined ||
           (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),
     ) &&
@@ -376,6 +380,10 @@ function stepVoyage(town, arrivals) {
     scout.madderEarned = member.basinCloth;
     if (member.look.floweringHem && member.basinOriginal) scout.originalLook = member.basinOriginal;
     else member.basinOriginal = member.look;
+  }
+  for (const site of field.sites) {
+    if (site.guard === "drake" && field.crew.filter((m) => m.site === site).length >= 4)
+      site.spirits = orchardRules.frost.brood(0);
   }
   orchardRules.styles.basin(town, field.crew, field.crew);
   orchardRules.quay.arrange(field.crew);

@@ -546,7 +546,19 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);
   const field = world.expedition;
   if (field)
-    for (const site of field.sites) orchardRules.combat.validate(site, field.tick, field.crew);
+    for (const site of field.sites) {
+      orchardRules.combat.validate(site, field.tick, field.crew);
+      if (site.spirits !== undefined) {
+        if (
+          site.guard !== "drake" ||
+          site.danger !== "drake" ||
+          !Array.isArray(site.spirits) ||
+          (!site.hp && site.spirits.some((s) => s?.health))
+        )
+          throw Error("Invalid Basin brood");
+        orchardRules.frost.validate(site, field.tick, field.crew.length, "drake");
+      }
+    }
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
     if (pack) {
       const place = world.packs?.indexOf(pack) ?? -1;
