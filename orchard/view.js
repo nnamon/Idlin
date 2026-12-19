@@ -2391,19 +2391,7 @@ function paintHeroCast(c, age, x, y, zoom, targets, blend = "lighter") {
   } else if (c.spell === "frost") {
     pen.translate(cx, cy + 10);
     const r = (1 - (1 - phase) ** 3) * 66 + 20;
-    flare(0, 0, r, "#357ea582");
-    pen.scale(1, 0.54);
-    for (let i = 0; i < 48; i++) {
-      pen.rotate(Math.PI / 24);
-      const reach = r + Math.sin(i * 47 + c.at) * 4;
-      shard(reach, -9, reach - 1, 10, 5, "#2677c47a");
-      shard(reach, -8, reach, 10, 2, "#9bffff");
-      if (i % 3 === 0) {
-        const h = reach + 8 + Math.cos(i * 13) * 9 + phase * 15;
-        shard(reach - 13, -3, h, 5, 6, "#51acf0bd");
-        shard(reach - 6, -2, h, 5, 2, "#c3ffff");
-      }
-    }
+    pen.drawImage(groundBrush(true, false), -1.28 * r, -0.64 * r, 2.56 * r, 1.28 * r);
   } else {
     function bolt(a, b, d, e, seed) {
       const dx = d - a,
@@ -4520,52 +4508,91 @@ function restingDrake(pose, right) {
   }
   pen.drawImage(frame, -128, -153);
 }
-function guardianWarning(e, clock, fill, age) {
-  const cold = e.blast >= 10 && e.blast <= 15;
-  const leaves = e.blast < 10;
-  const rim = cold ? "#abf4ff" : leaves ? "#f7df80" : "#ffbf65";
-  const body = cold ? "#2750a9" : "#a21a29";
-  const alpha = e.windup ? 1 : 1 - age / 6;
-  for (const [x, y, r] of hazards[e.blast]) {
-    pen.save();
-    pen.translate(x, y);
-    const wash = pen.createRadialGradient(0, 0, 0, 0, 0, r);
-    wash.addColorStop(0, body + "28");
-    wash.addColorStop(0.8, body + "75");
-    wash.addColorStop(1, body + "b3");
-    ellipse(0, 0, r, r, wash);
-    pen.strokeStyle = "#361d32b0";
-    pen.lineWidth = 6;
-    pen.stroke();
-    pen.strokeStyle = rim;
-    pen.lineWidth = 2;
-    pen.stroke();
-    pen.beginPath();
-    pen.arc(0, 0, r - 4, -Math.PI / 2, (fill * 2 - 0.5) * Math.PI);
-    pen.lineWidth = 6;
-    pen.stroke();
-    for (let k = 0; k < 29; k++) {
-      const theta = 2.4 * k,
-        life = (clock * 0.08 + k * 0.387) % 1;
-      const radial = e.windup ? r - 8 - life * 9 : r * (((k * 17) % 29) / 29) ** 0.5;
-      const a = Math.cos(theta) * radial,
-        b = Math.sin(theta) * radial;
-      const height = (e.windup ? fill * 16 : 58) * (1 - life * 0.6);
-      pen.globalAlpha = alpha * (1 - life * 0.65);
-      pen.fillStyle = k % 3 ? rim : body;
-      pen.beginPath();
-      pen.moveTo(a - 4, b);
-      pen.quadraticCurveTo(
-        a - 3,
-        b - height * 0.6,
-        a + Math.sin(theta) * height * 0.45,
-        b - height,
-      );
-      pen.lineTo(a + 4, b);
-      pen.fill();
-    }
-    pen.restore();
+// Build a broken edge from overlapping dabs. The centre of the outer
+// brush band marks the last dangerous step. Leave the Basin eye bare.
+const groundPaint = new Map();
+function groundBrush(cold, eye) {
+  const key = Number(cold) + 2 * Number(eye);
+  if (groundPaint.has(key)) return groundPaint.get(key);
+  const tile = document.createElement("canvas");
+  tile.width = tile.height = 256;
+  const ctx = tile.getContext("2d");
+  ctx.translate(128, 128);
+  const shade = cold ? "#233342" : "#592c24";
+  const light = cold ? "#f0f5dc" : "#f5b36c";
+  const stipple = (x, y, w, h, ink, opacity) => {
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, ink);
+    g.addColorStop(1, ink + "00");
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(w, h);
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  for (let k = 0; k < 320; k++) {
+    const a = k * 2.39996;
+    const r = k < 156 ? 98 + 7 * Math.sin(k * 32) : 94 * Math.sqrt((k - 156) / 164);
+    const x = Math.cos(a) * r,
+      y = Math.sin(a) * r;
+    stipple(x, y, 17, 13, shade, 0.23 + 0.13 * Math.cos(a * 5));
+    if (k < 156) stipple(x, y, 12, 9, light, 0.56 + 0.36 * Math.sin(k));
   }
+  for (let k = 0; k < 24; k++) {
+    ctx.save();
+    ctx.rotate(k * 2.4);
+    const end = 94 + 6 * Math.cos(k * 73);
+    ctx.beginPath();
+    ctx.moveTo(end, 0);
+    ctx.lineTo(end - 10, 4);
+    ctx.lineTo(end - 14, 2);
+    ctx.lineTo(end - 24 - 18 * Math.sin(k * 8), 7);
+    ctx.lineTo(end - 14, 0);
+    ctx.lineTo(end - 10, 2);
+    ctx.globalAlpha = 0.38 + 0.24 * Math.sin(k * 13);
+    ctx.fillStyle = light;
+    ctx.fill();
+    ctx.restore();
+  }
+  if (eye) {
+    const cut = ctx.createRadialGradient(0, 0, 36, 0, 0, 43);
+    cut.addColorStop(0, "#000");
+    cut.addColorStop(1, "#0000");
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fillStyle = cut;
+    ctx.fillRect(-50, -50, 100, 100);
+  }
+  groundPaint.set(key, tile);
+  return tile;
+}
+function groundWarning(e, clock, fill, age, overlap) {
+  const cold = (e.blast >= 10 && e.blast <= 15) || (!e.blast && [1, 3].includes(regionIndex(town)));
+  const brush = groundBrush(cold, e.blast === 2);
+  const r = huntRadius(e);
+  const patches = hazards[e.blast] ?? [e.blast >= 4 ? [0, 0, ...reaperAxes(e.blast)] : [0, 0, r]];
+  pen.save();
+  pen.translate(e.tx, e.ty);
+  const alpha =
+    (e.windup ? 0.62 + 0.38 * fill : 1 - age / 6) * (e.boss ? 1 : 0.86 / (1 + overlap * 0.46));
+  for (const [x, y, rx, ry = rx / 2] of patches) {
+    pen.globalAlpha = alpha;
+    pen.drawImage(brush, x - 1.28 * rx, y - 1.28 * ry, 2.56 * rx, 2.56 * ry);
+    const count = e.boss ? 36 : 15;
+    for (let k = 0; k < count; k++) {
+      const a = k * 2.39996 + e.tx;
+      const p = (clock * 0.078 + k * 0.38197) % 1;
+      const d = (e.blast === 2 && k % 3 === 0 ? 0.41 : 0.94) + 0.04 * Math.cos(k * 9);
+      const u = x + Math.cos(a) * rx * d,
+        v = y + Math.sin(a) * ry * d;
+      const rise = (e.windup ? 4 + 12 * fill : 32) * p;
+      pen.globalAlpha = alpha * (1 - p);
+      pen.fillStyle = cold ? "#d1e4e3" : k % 3 ? "#ffc47a" : "#dc7141";
+      pen.fillRect(u + Math.sin(k + p * 4) * 3, v - rise, 2 + fill, 2 + rise * 0.24);
+    }
+  }
+  pen.restore();
 }
 function paintHunt(camera, fraction) {
   const region = regionIndex(town);
@@ -4579,79 +4606,22 @@ function paintHunt(camera, fraction) {
   visible = [];
   silks.length = 0;
   if (!transit) {
+    const warnings = [];
     for (const [j, e] of foes.entries()) {
       const fall = clock - e.fall;
       if (!e.health && fall >= 11) continue;
       const x = px(e),
         y = py(e);
       const age = clock - e.swing;
-      const radius = huntRadius(e);
       if (e.health && (e.windup || age < 6)) {
-        const fill = e.windup ? 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)) : 1;
-        pen.save();
-        pen.translate(e.tx, e.ty);
-        if (hazards[e.blast]) {
-          pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
-          guardianWarning(e, clock, fill, age);
-        } else {
-          if (e.blast >= 4) {
-            const [rx, ry] = reaperAxes(e.blast);
-            pen.scale(rx / radius, ry / radius);
-          }
-          pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
-          if (e.blast === 2) {
-            pen.beginPath();
-            pen.arc(0, 0, radius, 0, Math.PI * 2);
-            pen.moveTo(82, 0);
-            pen.arc(0, 0, 82, 0, Math.PI * 2, true);
-            const fire = pen.createRadialGradient(0, 0, 82, 0, 0, radius);
-            fire.addColorStop(0, "#ffbc46a8");
-            fire.addColorStop(0.12, "#ed552683");
-            fire.addColorStop(0.68, "#82112a66");
-            fire.addColorStop(1, "#ff672691");
-            pen.fillStyle = fire;
-            pen.fill("evenodd");
-            pen.strokeStyle = "#ffe7a2";
-            pen.lineWidth = 4;
-            pen.stroke();
-          } else ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
-          pen.lineWidth = 3;
-          pen.strokeStyle = "#ff894f";
-          pen.stroke();
-          pen.globalCompositeOperation = "lighter";
-          pen.beginPath();
-          pen.arc(0, 0, radius, -Math.PI / 2, Math.PI * (2 * fill - 0.5));
-          pen.lineWidth = e.boss ? 8 : 4;
-          pen.strokeStyle = "#ff503cba";
-          pen.stroke();
-          if (e.blast) {
-            // Sparks rise from the edge that will burn. Keep the safe eye clear.
-            const count = e.blast === 3 ? 104 : 72;
-            for (let k = 0; k < count; k++) {
-              const a = k * 2.39996;
-              const life = (clock * 0.104 + k * 0.38197) % 1;
-              const distance =
-                (e.blast === 2 && k % 3 === 0 ? 90 : radius - 9) + 8 * Math.sin(k * 44 + life * 2);
-              const u = Math.cos(a) * distance,
-                v = Math.sin(a) * distance;
-              const height = (e.windup ? 11 + fill * 23 : 62) * (1 + 0.43 * Math.sin(k * 3));
-              pen.globalAlpha = (1 - life) * (e.windup ? 0.76 : 1 - age / 6);
-              pen.beginPath();
-              pen.moveTo(u, v - height * life);
-              pen.quadraticCurveTo(
-                u + 5,
-                v - height * life - 4,
-                u + Math.sin(k + life) * 7,
-                v - height * (life + 0.36),
-              );
-              pen.strokeStyle = k % 3 ? "#ff741c" : "#ffca64";
-              pen.lineWidth = 2 + 4 * (1 - life);
-              pen.stroke();
-            }
-          }
-          if (!e.windup && e.blast !== 2) breachLight(0, 0, radius * 1.4, "#ff693ac9");
-        }
-        pen.restore();
+        const fill = e.windup
+          ? Math.max(0, 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)))
+          : 1;
+        const overlap = warnings.filter(
+          (w) => groundDistance2(w.tx - e.tx, w.ty - e.ty) < huntRadius(e) ** 2,
+        ).length;
+        groundWarning(e, clock, fill, age, overlap);
+        warnings.push(e);
       }
       figures.push({ x, y, e, j });
     }
@@ -4679,11 +4649,11 @@ function paintHunt(camera, fraction) {
           [x, y],
           [h.x, h.y],
         ]) {
-          breachLight(a, b - 24, 50, "#46e4ceaf");
-          ellipse(a, b, 24 + pulse * 3, 7 + pulse, "#41cdca48");
-          pen.strokeStyle = "#9ffbea";
-          pen.lineWidth = 3;
-          pen.stroke();
+          pen.save();
+          pen.translate(a, b);
+          pen.scale(1, 0.48);
+          breachLight(0, 0, 35 + pulse * 3, "#a2d9bda8");
+          pen.restore();
         }
         pen.restore();
       }

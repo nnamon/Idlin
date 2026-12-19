@@ -193,6 +193,14 @@ for (const count of [15, 100]) {
       const frame = r.unpackWorld(r.packWorld(t, true), names, [], true);
       assert.equal(frame.hunt.foes.find((e) => e.boss).blast, 2);
       // Isolate the ring on impact. The eye and the far bank are safe.
+      const locked = { blast: 2, tx: 0, ty: 0 };
+      for (const [depth, hit] of [
+        [40, false],
+        [41, true],
+        [107, true],
+        [108, false],
+      ])
+        assert.equal(r.inStrike({ x: 0, y: depth }, locked), hit);
       for (const distance of [0, 140, 265]) {
         const probe = r.unpackWorld(r.packWorld(t), names);
         const dragon = probe.hunt.foes.find((e) => e.boss);

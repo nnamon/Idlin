@@ -3358,10 +3358,16 @@ const hazards = {
   ],
 };
 const guardianStart = [7, 10, 4, 13, 16, 10];
+// A stride into the depth of the painting covers half as many pixels.
+for (const patches of Object.values(hazards))
+  for (const patch of patches) patch[1] = Math.round(patch[1] / 2);
+function groundDistance2(dx, dy) {
+  return dx * dx + 4 * dy * dy;
+}
 function inStrike(h, e, margin = 0) {
   if (hazards[e.blast])
     return hazards[e.blast].some(
-      ([x, y, r]) => (h.x - e.tx - x) ** 2 + (h.y - e.ty - y) ** 2 <= (r + margin) ** 2,
+      ([x, y, r]) => groundDistance2(h.x - e.tx - x, h.y - e.ty - y) <= (r + margin) ** 2,
     );
   if (e.blast >= 4) {
     const [rx, ry] = reaperAxes(e.blast);
@@ -3372,8 +3378,8 @@ function inStrike(h, e, margin = 0) {
       ((rx + margin) * (ry + margin)) ** 2
     );
   }
-  const d = Math.hypot(h.x - e.tx, h.y - e.ty);
-  return d <= huntRadius(e) + margin && (e.blast !== 2 || d >= 82 - margin);
+  const d = groundDistance2(h.x - e.tx, h.y - e.ty);
+  return d <= (huntRadius(e) + margin) ** 2 && (e.blast !== 2 || d >= (82 - margin) ** 2);
 }
 // Try short exits first. Simulate the step so a wall or the lock cannot
 // trap a guard trying to leave overlapping warnings.
@@ -3557,7 +3563,7 @@ function runHunt(town, arrivals) {
         const dx = h.x - danger.tx,
           dy = h.y - danger.ty;
         if (danger.blast >= 4) dodgeCluster(town, h, danger, id);
-        else if (danger.blast === 2 && gap(h, { x: danger.tx, y: danger.ty }) < 145)
+        else if (danger.blast === 2 && groundDistance2(dx, dy) < 145 ** 2)
           roam(town, h, danger.tx, danger.ty, 14);
         else if (regionIndex(town) === 0 && h.x > 966 && h.x < 1390)
           roam(town, h, dx < 0 ? 945 : 1450, 607, 16);
