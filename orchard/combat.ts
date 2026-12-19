@@ -44,6 +44,27 @@ export function award(target: Target, at: number, name: string, serial: number, 
   target.contacts.push({ at, name, serial, rare });
 }
 
+// Reconstruct each drop from its award so a viewer joining mid-flight
+// sees the same arc. The second hop has a quarter of the initial height.
+export function dropPose(contact: Contact, clock: number, slot: number) {
+  const age = clock - contact.at;
+  if (!contact.serial || age < 0 || age >= lifetime) return;
+  const flight = 8 + (contact.serial % 3);
+  const first = Math.min(1, age / flight);
+  const hop = Math.max(0, Math.min(1, (age - flight) / (flight / 2)));
+  const height = (contact.rare ? 65 : 39) + (contact.serial % 5) * 3;
+  const rise = height * (4 * first * (1 - first) + hop * (1 - hop));
+  const angle = slot * 2.4;
+  const radius = Math.min(82, 21 + 12 * Math.sqrt(slot));
+  const spread = (first * 2 + hop) / 3;
+  return {
+    x: Math.cos(angle) * radius * spread,
+    y: Math.sin(angle) * radius * 0.29 * spread,
+    rise,
+    alpha: Math.min(1, (lifetime - age) / 5),
+  };
+}
+
 export function expire(target: Target, tick: number) {
   const list = target.contacts;
   if (!list || tick - list[0]!.at < lifetime) return;

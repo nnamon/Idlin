@@ -2331,13 +2331,12 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
       pen.stroke();
     }
   }
-  let magic = 0,
-    rare = 0,
+  let drops = 0,
     hit = 0;
   for (const c of contacts) {
     if (c.serial) {
-      if (c.rare) rare++;
-      else magic++;
+      const pose = orchardRules.combat.dropPose(c, clock, drops++);
+      if (pose) drawDrop(c.rare, pose, (ground - y) * zoom);
       continue;
     }
     const age = clock - c.at;
@@ -2401,41 +2400,38 @@ function combatMark(enemy, clock, x, y, ground, maximum, zoom, engaged, shell = 
     pen.fillText(text, 0, level);
     pen.restore();
   }
-  if (rare || magic) {
-    pen.translate(0, (ground - y) * zoom + 14);
-    const groups = [
-      [rare, "#ffcf69", "M-10 -5 L-5 -10 H5 L10 -5 L0 9 Z"],
-      [magic, "#98d9ff", "M0 -10 L7 0 L0 9 L-7 0 Z"],
-    ];
-    pen.font = "bold 20px Georgia";
-    pen.textBaseline = "middle";
-    pen.textAlign = "left";
-    const span = (n) => (n ? 27 + (n > 1 ? pen.measureText("×" + n).width : 0) : 0);
-    let left = -(span(magic) + span(rare)) / 2;
-    reserveCombatMark(0, -left + 2, 14);
-    for (const [n, colour, path] of groups) {
-      if (!n) continue;
-      pen.save();
-      pen.translate(left + 12, 0);
-      pen.lineJoin = "round";
-      pen.strokeStyle = ink;
-      pen.lineWidth = 4;
-      pen.fillStyle = colour;
-      const stone = new Path2D(path);
-      pen.stroke(stone);
-      pen.fill(stone);
-      pen.strokeStyle = "#38404b";
-      pen.lineWidth = 1.4;
-      pen.stroke(new Path2D(colour === "#ffcf69" ? "M-9 -5 H9 M-4 -5 L0 8 L4 -5" : "M0 -9 V8"));
-      if (n > 1) {
-        pen.strokeStyle = ink;
-        pen.lineWidth = 4;
-        pen.strokeText("×" + n, 12, 0);
-        pen.fillText("×" + n, 12, 0);
-      }
-      pen.restore();
-      left += span(n);
+  pen.restore();
+}
+function drawDrop(rare, pose, ground) {
+  const gem = casting(rare ? "gold drop" : "blue drop", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    const bright = rare ? "#ffda5b" : "#75deff";
+    const shade = rare ? "#b65419" : "#3255a0";
+    for (let i = -4; i <= 4; i++) {
+      const x = i * 10;
+      const top = -46 + Math.abs(i) * 6;
+      const bottom = 51 - Math.abs(i) * 15;
+      pull(x, top - 12, x, bottom + 11, 18, "#302133");
+      pull(x, top, x, bottom, 14, i < 1 ? bright : shade);
     }
+    pull(-39, -8, 42, -15, 10, "#fff5c9");
+    pull(-23, -16, 0, -48, 12, "#fffce8");
+    pull(-26, -5, 0, 48, 8, shade);
+    pull(1, 43, 20, -11, 7, bright);
+  });
+  pen.save();
+  pen.globalAlpha *= pose.alpha;
+  pen.translate(pose.x, ground + 9 + pose.y);
+  const size = rare ? 25 : 18;
+  ellipse(0, 3, size * 0.45, 3, "#271d2980");
+  pen.translate(0, -pose.rise);
+  reserveCombatMark(0, size / 2, size / 2);
+  pen.rotate(pose.rise * 0.047);
+  pen.drawImage(gem, -size / 2, -size / 2, size, size);
+  if (rare) {
+    const glow = 4 + pose.rise * 0.17;
+    ellipse(-4, -4, glow, 1, "#ffed9e");
+    ellipse(-4, -4, 1, glow, "#ffffea");
   }
   pen.restore();
 }

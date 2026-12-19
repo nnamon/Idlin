@@ -328,6 +328,9 @@ a swing for up to ten ticks and lets the hunter finish it. Larger packs
 interrupt the swing entirely. Ranged hunters stay clear. Snare or
 earning the pack's extra rare roll prevents the blast.
 
+Each awarded item arcs out of the defeated pack and fades over two seconds.
+Gold marks rare or unique drops and blue marks magic drops.
+
 Two harts flank the northern herd on every lift at Orchard Lock. With up to
 22 hunters each hart takes six health from the front rank. Larger parties
 face two extra 24-health harts. A lone hunter keeps swing progress through

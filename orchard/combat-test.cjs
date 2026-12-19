@@ -8,6 +8,23 @@ const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padSta
 for (const rules of [require("./rules.ts"), bundle]) {
   const r = runtime.createRuntime(rules);
   {
+    const { dropPose, lifetime } = rules.combat;
+    const award = { serial: 12, at: 50, rare: true };
+    assert.equal(dropPose({ at: 50, damage: 3 }, 51, 0), undefined);
+    assert.equal(dropPose(award, 49, 0), undefined);
+    assert.equal(dropPose(award, 50 + lifetime, 0), undefined);
+    assert.equal(dropPose(award, 58, 0).rise, 0);
+    assert(dropPose(award, 60, 0).rise > 0);
+    assert(dropPose(award, 54, 0).rise > dropPose({ ...award, rare: false }, 54, 0).rise);
+    assert.deepEqual(
+      dropPose(award, 54.5, 2),
+      dropPose(JSON.parse(JSON.stringify(award)), 54.5, 2),
+    );
+    const points = Array.from({ length: 30 }, (_, i) => dropPose(award, 69, i));
+    assert(points.every((p) => p.alpha === 0.2 && p.rise === 0 && Math.abs(p.x) <= 82));
+    assert.equal(new Set(points.map((p) => p.x)).size, 30);
+  }
+  {
     const roster = Array.from({ length: 100 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
     const town = r.valley(roster, true);
     town.voyage = true;
