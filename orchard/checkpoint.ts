@@ -12,11 +12,11 @@ const shapes: Record<string, Shape> = {
     fx: "fieldHit[]",
     drops: "fieldDrop[]",
   }),
-  ranger: shape("x y px py next hit swing home rest prey haul face evade scraps path wager"),
+  ranger: shape("x y px py next hit swing home rest prey haul face evade scraps path wager primed"),
   prey: shape(
     "camp elite boss x y px py ax ay max health hit fall rootUntil next windup tx ty swing face phase blast",
   ),
-  fieldHit: shape("at owner target crit spell arcs twin ember", { links: "values" }),
+  fieldHit: shape("at owner target crit spell arcs twin ember forged", { links: "values" }),
   fieldDrop: shape("serial owner at x y elite taken roll kind"),
   town: shape(
     `lockCircuit tick oil iron fuel parts open raises glass lost shipments drive

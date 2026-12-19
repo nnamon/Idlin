@@ -919,6 +919,7 @@ function validateHunt(world, frame) {
       Math.abs(h.face) !== 1 ||
       !valid(h.haul, 4) ||
       !valid(h.scraps ?? 0, 24) ||
+      (h.primed !== undefined && typeof h.primed !== "boolean") ||
       typeof h.wager !== "boolean" ||
       typeof h.home !== "boolean"
     )
@@ -950,6 +951,7 @@ function validateHunt(world, frame) {
   for (const c of f.fx)
     if (
       !c ||
+      (c.forged !== undefined && c.forged !== true) ||
       !member(c.owner) ||
       !enemy(c.target) ||
       !valid(c.at, tick, tick - 9) ||

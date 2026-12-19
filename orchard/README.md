@@ -42,7 +42,9 @@ the next visit.
 
 Blue, gold and orange pillars mark magic, rare and unique items.
 A full bag turns new pickups into cloth when you bank. Existing items
-stay in your bag. Use `!ready N` to put on a stored item at the next
+stay in your bag. Bringing back any loot primes one Forge Burst. The
+next hit deals six extra damage to the target and nearby pack members.
+A charge lasts across travel until you strike or fall. Use `!ready N` to put on a stored item at the next
 return. You can also trade and change gear while travelling.
 
 ## Earlier voyages

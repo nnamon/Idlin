@@ -2314,7 +2314,7 @@ function reserveCombatMark(y, w, h) {
 }
 // Contact positions are world coordinates. Keep the brush widths and
 // minimum spell radius in broadcast pixels even at the valley overview.
-function paintHeroCast(c, age, x, y, zoom, targets) {
+function paintHeroCast(c, age, x, y, zoom, targets, blend = "lighter") {
   const at = (i) => {
     const p = targets?.[2 + i];
     return p ? [(p[0] - x) * zoom, (p[1] - y) * zoom] : [0, 0];
@@ -2324,7 +2324,7 @@ function paintHeroCast(c, age, x, y, zoom, targets) {
   const fade = 1 - phase * phase;
   pen.save();
   pen.globalAlpha *= fade;
-  pen.globalCompositeOperation = "lighter";
+  pen.globalCompositeOperation = blend;
   function flare(a, b, r, shade) {
     const glow = pen.createRadialGradient(a, b, 0, a, b, r);
     glow.addColorStop(0, shade);
@@ -4493,7 +4493,10 @@ function valleyView(fraction) {
   pen.imageSmoothingQuality = "high";
   drawBasinCity(valleyCamps[0], 0.36);
   pen.restore();
-  return { zoom: 0.56 };
+  return {
+    zoom: 0.56,
+    project: (u, v) => [valleyCamps[0][0] + (u - 847) * 0.36, valleyCamps[0][1] + (v - 526) * 0.36],
+  };
 }
 function paintHunt(camera, fraction) {
   const { party, foes, fx, drops, slain, basin } = town.hunt;
@@ -4576,13 +4579,38 @@ function paintHunt(camera, fraction) {
   }
   for (const [i, h] of party.entries()) {
     const m = town.crew[i];
-    const [x, y] = transit ? camera.project(...berth(m)) : [px(h), py(h)];
+    const aboard = transit || h.rest > 0;
+    const [home, v] = berth(m);
+    const visit = transit && h.primed ? hearthVisit(m, town.travel + fraction) : null;
+    const u = visit?.x ?? home;
+    const [x, y] = aboard ? camera.project(u, v) : [px(h), py(h)];
     const size = (party.length > 50 ? 0.81 : 1.08) * camera.zoom;
+    if (!transit && h.rest && m.life) {
+      const remaining = h.rest - clock;
+      const age = 12 + ((m.identity >>> 0) % 24) - remaining;
+      const pulse = remaining > 0 && town.open > 164 ? Math.min(age, remaining) : age;
+      if (pulse >= 0 && pulse < 6) {
+        pen.save();
+        pen.globalCompositeOperation = "lighter";
+        pen.globalAlpha = 1 - pulse / 6;
+        for (const [a, b] of [
+          [x, y],
+          [h.x, h.y],
+        ]) {
+          breachLight(a, b - 24, 50, "#46e4ceaf");
+          ellipse(a, b, 24 + pulse * 3, 7 + pulse, "#41cdca48");
+          pen.strokeStyle = "#9ffbea";
+          pen.lineWidth = 3;
+          pen.stroke();
+        }
+        pen.restore();
+      }
+    }
     visible.push({ member: m, left: x, base: y, size, guard: 0 });
-    figures.push({ x, y, m, h, size });
+    figures.push({ x, y, m, h, size, aboard, visit });
   }
   figures.sort((a, b) => a.y - b.y);
-  for (const { x, y, e, j, m, h, size } of figures) {
+  for (const { x, y, e, j, m, h, size, aboard, visit } of figures) {
     pen.save();
     pen.translate(x, y);
     if (e) {
@@ -4674,12 +4702,26 @@ function paintHunt(camera, fraction) {
         pen.fillText(name, 0, labelY);
       }
     } else {
-      const moving = !transit && (h.x !== h.px || h.y !== h.py);
+      const moving = aboard ? visit?.walk : h.x !== h.px || h.y !== h.py;
+      const face = visit?.face ?? h.face;
       const age = clock - h.swing;
-      const mode = !m.life ? 10 : transit ? 2 : age < 7 ? 1 : moving ? 0 : 2;
+      const smith = aboard && m.action === "Forging";
+      const mode = !m.life
+        ? 10
+        : aboard
+          ? moving
+            ? 3
+            : smith
+              ? 5
+              : 4
+          : age < 7
+            ? 1
+            : moving
+              ? 0
+              : 2;
       const outfit = costumes.get(m.name);
       const scale = atlas.scale[outfit] * 0.756 * size;
-      const style = transit
+      const style = aboard
         ? ""
         : m.school === "storm"
           ? "Bow"
@@ -4692,7 +4734,8 @@ function paintHunt(camera, fraction) {
         ? Math.min(1, (clock - m.fallenAt) / 10)
         : mode === 1
           ? 0.47 + age * 0.07
-          : ((clock + m.index * 11) % (moving ? 8 : 25)) / (moving ? 8 : 25);
+          : ((clock + m.index * 11) % (smith ? 10 : moving ? 8 : 25)) /
+            (smith ? 10 : moving ? 8 : 25);
       const pose = cycle[Math.round(phase * (cycle.length - 1))];
       ellipse(0, 0, 18 * size, 5 * size, "#11162575");
       if (m === selected) {
@@ -4701,16 +4744,31 @@ function paintHunt(camera, fraction) {
         pen.stroke();
       }
       pen.save();
-      pen.scale(scale * h.face, scale);
+      pen.scale(scale * face, scale);
       dressedPose(m, pose, mode, cycle, "", style);
       pen.restore();
-      if (transit && m.life && m.life < orchardRules.breach.vitality(m)) {
+      if (m.life && h.primed && (!aboard || smith)) {
+        pen.save();
+        pen.scale(face * size, size);
+        pen.globalCompositeOperation = "lighter";
+        const heat = smith ? 1 - Math.abs(phase - 0.6) : 0.5;
+        breachLight(17, -27, 13 + heat * 16, "#ff7317ac");
+        if (smith)
+          for (let p = 0; p < 8; p++) {
+            const t = (phase + 0.45 + p * 0.021) % 1;
+            pen.globalAlpha = 1 - t;
+            pen.fillStyle = "#ffcb68";
+            pen.fillRect(16 + (p - 3) * t * 9, -24 - ((p % 4) + 2) * 27 * t * (1 - t), 2, 4);
+          }
+        pen.restore();
+      }
+      if (aboard && m.life && m.life < orchardRules.breach.vitality(m)) {
         pen.save();
         pen.globalCompositeOperation = "lighter";
         breachLight(0, -18, 33, "#5affae83");
         pen.restore();
       }
-      if (!transit && m.life) {
+      if (!aboard && m.life) {
         const ratio = m.life / orchardRules.breach.vitality(m);
         if (ratio < 1 || h.evade > clock) {
           pen.fillStyle = "#171329";
@@ -4721,8 +4779,8 @@ function paintHunt(camera, fraction) {
       }
     }
     if (!transit && clock - (e ?? h).hit < 4) {
-      pen.globalCompositeOperation = "lighter";
-      pen.globalAlpha *= 1 - (clock - (e ?? h).hit) / 4;
+      pen.globalCompositeOperation = "screen";
+      pen.globalAlpha *= 0.65 * (1 - (clock - (e ?? h).hit) / 4);
       breachLight(0, -31, 49, e ? "#ffc452" : "#ff342d");
     }
     pen.restore();
@@ -4761,10 +4819,36 @@ function paintHunt(camera, fraction) {
         pen.globalAlpha = 1;
         pen.globalCompositeOperation = "source-over";
       }
+      if (c.forged) {
+        pen.save();
+        pen.translate(0, 29);
+        pen.globalCompositeOperation = "lighter";
+        const t = age / 9,
+          r = 125 * Math.sqrt(t);
+        const impacts = fx.filter((other) => other.forged && other.target === c.target).length;
+        pen.globalAlpha = ((1 - t) * 0.72) / Math.sqrt(impacts);
+        breachLight(0, 0, 70, "#fa490981");
+        pen.scale(1, 0.65);
+        for (let k = 0; k < 29; k++) {
+          const angle = k * 2.39996 + c.owner;
+          const reach = r * (0.65 + 0.35 * Math.sin(13 * k + c.owner));
+          const x = reach * Math.cos(angle),
+            y = reach * Math.sin(angle) - 47 * t * (1 - t);
+          pen.strokeStyle = k % 3 ? "#ff681b" : "#ffcb58";
+          pen.lineWidth = 1.5 + (k % 3);
+          pen.beginPath();
+          pen.moveTo(x * 0.7, y * 0.75);
+          pen.quadraticCurveTo(x * 0.91, y - 6, x, y);
+          pen.stroke();
+          pen.fillStyle = "#ffe090";
+          pen.fillRect(x, y, 2, 3);
+        }
+        pen.restore();
+      }
       if (c.spell) {
-        const overlap = fx.filter((hit) => hit.spell && hit.target === c.target).length;
-        pen.globalAlpha = 0.83 / Math.sqrt(overlap);
-        paintHeroCast(c, age, x, y, 1, points);
+        const overlap = fx.filter((hit) => hit.spell && gap(foes[hit.target], target) < 92).length;
+        pen.globalAlpha = 0.78 / Math.sqrt(overlap);
+        paintHeroCast(c, age, x, y, 1, points, "screen");
       }
       pen.restore();
     }
@@ -4808,7 +4892,8 @@ function paintHunt(camera, fraction) {
       " · " +
       selected.life +
       " HP" +
-      (transit || !selected.life ? "" : " · " + hero.haul + " carried");
+      (transit || !selected.life ? "" : " · " + hero.haul + " carried") +
+      (hero.primed ? " · Burst ready" : "");
     if (get("haul").textContent !== detail) get("haul").textContent = detail;
   }
   if (!orders.hidden) refreshOrders();

@@ -3107,6 +3107,7 @@ function beginHunt(town) {
       hit: -100,
       swing: -100,
       wager: false,
+      primed: town.hunt?.party[m.index]?.primed ?? false,
       home: false,
       rest: 0,
       prey: -1,
@@ -3220,6 +3221,7 @@ function roam(town, a, x, y, pace) {
 function fieldLoss(town, m, late) {
   m.deaths = (m.deaths ?? 0) + 1;
   delete m.readyGear;
+  town.hunt.party[m.index].primed = false;
   loot.lose(m, "carried");
   if (late || town.hunt.party[m.index].wager) loot.lose(m, "worn");
   m.life = 0;
@@ -3228,13 +3230,14 @@ function fieldLoss(town, m, late) {
   town.notice = [m.name, m.action];
 }
 function bankHunt(town, m, h) {
+  if (h.haul) h.primed = true;
+  h.haul = 0;
   loot.bank(m);
   loot.dressForDeparture(m);
   if (h.scraps) {
     town.stores ??= {};
     town.stores.Hemp = (town.stores.Hemp ?? 0) + h.scraps * 4;
     town.stores.Wool = (town.stores.Wool ?? 0) + h.scraps * 2;
-    if (!town.hunt.basin) town.notice = [m.name, "Salvaged " + h.scraps + " bundles"];
     h.scraps = 0;
   }
 }
@@ -3247,6 +3250,23 @@ function huntRadius(e) {
   if (e.blast === 3) return 192;
   return e.boss ? 145 : e.elite ? 94 : 69;
 }
+// The workshop and the gallery each have a hearth. Walk along the current deck.
+function hearthVisit(m, travel) {
+  const [home, level] = berth(m);
+  const hearth = level < 310 ? (home < 335 ? 247 : 457) : home < 455 ? 337 : 590;
+  const run = Math.max(6, Math.ceil(Math.abs(home - hearth) / 9));
+  const start = 4 + ((m.identity >>> 0) % (160 - 2 * run));
+  const age = travel - start;
+  const along = Math.max(0, Math.min(run, age, 2 * run + 26 - age));
+  const work = age >= run && age < run + 26;
+  const face = Math.sign(hearth - home) || 1;
+  return {
+    x: home + ((hearth - home) * along) / run,
+    walk: along > 0 && !work,
+    work,
+    face: age >= run + 26 ? -face : face,
+  };
+}
 function runHunt(town, arrivals) {
   const f = town.hunt,
     now = ++town.tick;
@@ -3258,7 +3278,16 @@ function runHunt(town, arrivals) {
         m.life = 1;
       }
       if (m.life) m.life = Math.min(orchardRules.breach.vitality(m), m.life + 1);
-      m.action = m.life < orchardRules.breach.vitality(m) ? "Healing" : "Aboard";
+      const visit = party[m.index].primed ? hearthVisit(m, town.travel + 1) : null;
+      m.action = !m.life
+        ? "Fallen"
+        : m.life < orchardRules.breach.vitality(m)
+          ? "Healing"
+          : visit?.work
+            ? "Forging"
+            : visit?.walk
+              ? "Walking"
+              : "Aboard";
     }
     if (++town.travel === 200) arriveHunt(town, arrivals);
     return;
@@ -3316,13 +3345,18 @@ function runHunt(town, arrivals) {
       if (!h.rest) {
         bankHunt(town, m, h);
         m.recall = false;
-        h.haul = 0;
         h.wager = false;
         h.rest = now + 12 + (id % 24);
-        m.action = "Recovering";
       }
       m.life = Math.min(orchardRules.breach.vitality(m), m.life + 4);
+      m.action =
+        m.life < orchardRules.breach.vitality(m)
+          ? "Healing"
+          : h.primed && now < h.rest
+            ? "Forging"
+            : "Aboard";
       if (now >= h.rest && town.open > 164) {
+        m.action = "Hunting";
         h.home = false;
         h.rest = 0;
         h.prey = -1;
@@ -3446,6 +3480,13 @@ function runHunt(town, arrivals) {
       e.windup = countdowns[k];
     });
     if (cast?.mark.spell === "frost") for (const e of group) e.rootUntil = pack.rootUntil;
+    const forged = h.primed;
+    if (forged) {
+      h.primed = false;
+      for (const enemy of group)
+        if (gap(foe, enemy) <= 125) enemy.health = Math.max(0, enemy.health - 6);
+      town.notice = [m.name, "Forge burst"];
+    }
     const hit = loot.resolveHit(m, now, 5 + Math.min(9, progression.damage(m)));
     foe.health = Math.max(0, foe.health - hit.damage - (cast?.bonus ?? 0));
     f.fx.push({
@@ -3454,6 +3495,7 @@ function runHunt(town, arrivals) {
       target: h.prey,
       crit: hit.crit,
       ...cast?.mark,
+      ...(forged ? { forged: true } : {}),
       links: group.map((e) => foes.indexOf(e)),
     });
     for (const [j, e] of group.entries()) {

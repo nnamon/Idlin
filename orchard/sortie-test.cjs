@@ -92,6 +92,8 @@ for (const count of [15, 100]) {
     pickup = false,
     encounter = false;
   let copy;
+  let charge = false,
+    burst = false;
   for (let i = 0; i < 1700; i++) {
     states.add(t.phase);
     const f = t.hunt;
@@ -100,6 +102,16 @@ for (const count of [15, 100]) {
       simultaneous = true;
     if (f.party.some((h) => h.evade >= t.tick && (h.px !== h.x || h.py !== h.y))) dodge = true;
     if (f.drops.some((d) => d.taken)) pickup = true;
+    if (!charge && f.party.some((h) => h.rest && h.primed)) {
+      const restored = r.unpackWorld(r.packWorld(t), crew);
+      assert(restored.hunt.party.some((h) => h.rest && h.primed));
+      charge = true;
+    }
+    const impact = f.fx.find((c) => c.forged && c.at === t.tick);
+    if (impact) {
+      assert.equal(f.party[impact.owner].primed, false);
+      burst = true;
+    }
     if (!copy && f.drops.some((d) => !d.taken) && f.fx.length) {
       copy = r.unpackWorld(r.packWorld(t), crew);
       const checkpoint = JSON.parse(r.packWorld(t));
@@ -116,7 +128,7 @@ for (const count of [15, 100]) {
     if (copy) r.stepVoyage(copy);
     r.stepVoyage(t);
   }
-  assert(simultaneous && dodge && pickup && encounter && copy);
+  assert(simultaneous && dodge && pickup && encounter && copy && charge && burst);
   assert.deepEqual([...states], ["landing", "travel"]);
   assert.equal(t.journeys, 1);
   assert.equal(t.open, 1497);
@@ -176,4 +188,37 @@ for (const count of [15, 100]) {
   assert.equal(bridges.size, 2);
   assert.deepEqual([...phases], [1, 2, 3]);
   assert.equal(r.packWorld(t) === r.packWorld(restored), true);
+}
+
+{
+  const t = r.valley(["Ember"], true, false, true);
+  t.voyage = t.enterHunt = true;
+  r.stepTown(t);
+  r.stepVoyage(t);
+  const hero = t.crew[0];
+  hero.zone = "edge";
+  hero.school = "storm";
+  const h = t.hunt.party[0];
+  const camp = t.hunt.foes.filter((e) => e.camp === (hero.identity >>> 0) % 2);
+  const [target, near, far] = camp;
+  Object.assign(h, {
+    x: 510,
+    y: 750,
+    prey: t.hunt.foes.indexOf(target),
+    next: 0,
+    primed: true,
+    home: false,
+  });
+  for (const [i, e] of camp.entries())
+    Object.assign(e, { x: 610 + i * 80, y: 750, health: 100, max: 100 });
+  const ordinary = r.unpackWorld(r.packWorld(t), ["Ember"]);
+  ordinary.hunt.party[0].primed = false;
+  r.stepVoyage(t);
+  r.stepVoyage(ordinary);
+  for (const e of [target, near, far]) {
+    const other = ordinary.hunt.foes[t.hunt.foes.indexOf(e)];
+    assert.equal(other.health - e.health, e === far ? 0 : 6);
+  }
+  assert.equal(h.primed, false);
+  assert(t.hunt.fx.some((hit) => hit.forged));
 }
