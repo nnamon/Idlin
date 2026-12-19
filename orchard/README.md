@@ -49,7 +49,8 @@ to keep swinging. Send `!risk` to check both choices. Fallen heroes miss
 the remaining rewards. Choosing the keep or Titan also stakes worn gear on
 survival. Automatic assignments and the outskirts protect gear. Survivors earn hunting experience and can bank
 one item every second outskirts kill, one per keep and three per Titan
-if they have room. Blue, gold and ember pillars mark magic, rare and
+if they have room. Titan drops go straight to the stash when the bag is full.
+Blue, gold and ember pillars mark magic, rare and
 unique drops. Expeditions already past the opening tick finish their
 original route.
 

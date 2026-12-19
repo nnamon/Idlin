@@ -122,4 +122,51 @@ for (const n of [15, 100]) {
   assert.equal(win.bands[2].hp, 0);
   assert.equal(win.effects.filter((e) => e.serial).length, 3 * n);
 }
+// A return trip earns its power and fills the bags through actual hunts.
+const trip = r.valley(names, true, false, true);
+trip.voyage = true;
+for (let attempt = 1; attempt <= 2; attempt++) {
+  while (!trip.expedition?.breach && trip.tick < 24000) r.stepVoyage(trip);
+  const fight = trip.expedition.breach;
+  if (attempt === 1) {
+    while (trip.expedition) r.stepVoyage(trip);
+    assert(fight.bands[2].hp > 0);
+    continue;
+  }
+  const before = r.packWorld(trip);
+  const restored = r.unpackWorld(before, names);
+  const start = trip.nextLoot;
+  while (!fight.end && fight.tick <= r.breach.limit) {
+    r.stepVoyage(trip);
+    r.stepVoyage(restored);
+  }
+  assert.equal(fight.bands[2].hp, 0);
+  assert.equal(r.packWorld(restored) === r.packWorld(trip), true);
+  const beams = fight.effects.filter((e) => e.zone === 2 && e.serial);
+  const winners = fight.party.filter((h) => h.zone === 2 && h.hp);
+  assert(winners.length);
+  assert.equal(beams.length, winners.length * 3);
+  assert.equal(new Set(beams.map((e) => e.serial)).size, beams.length);
+  const after = r.unpackWorld(r.packWorld(trip), names);
+  for (const e of beams) {
+    assert(e.serial >= start);
+    const piece = after.crew[e.index].loot.find((p) => p.id === e.serial);
+    assert.equal(piece.item.rarity, e.rarity);
+    assert.equal(piece.state, "stashed");
+  }
+  while (trip.expedition) {
+    r.stepVoyage(trip);
+    r.stepVoyage(after);
+  }
+  assert.equal(r.packWorld(after) === r.packWorld(trip), true);
+  const m = trip.crew[beams[0].index];
+  assert.equal(loot.load(m.loot), loot.capacity);
+  assert.equal(loot.drop(trip, m), undefined);
+  while (loot.stashed(m.loot) < loot.stashCapacity)
+    assert.notEqual(loot.drop(trip, m, true, "titan"), undefined);
+  const full = r.packWorld(trip);
+  assert.equal(loot.drop(trip, m, true, "titan"), undefined);
+  assert.equal(r.packWorld(trip) === full, true);
+  r.unpackWorld(full, names);
+}
 console.log("Basin risk, warning resume, deaths and Titan rewards passed");

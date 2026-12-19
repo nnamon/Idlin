@@ -212,9 +212,9 @@ function victory(town: Town, b: Battle, zone: number, group: Citizen[]) {
     progression.award(m, "hunting", zone === 2 ? 300 : zone === 1 ? 90 : 36);
     if (zone === 0 && h.wins % 2) continue;
     for (let n = 0; n < (zone === 2 ? 3 : 1); n++) {
-      if (loot.drop(town, m, zone > 0) === undefined) break;
+      if (loot.drop(town, m, zone > 0, zone === 2 ? "titan" : "hunt") === undefined) break;
       const piece = m.loot!.at(-1)!;
-      piece.state = "stored";
+      if (piece.state === "carried") piece.state = "stored";
       b.effects.push({
         at: b.tick,
         index: m.index,

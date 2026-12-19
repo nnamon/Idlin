@@ -1511,11 +1511,17 @@ function breachRing(x, y, r, phase, clock, opacity) {
   }
   pen.restore();
 }
-function breachPillar(x, y, kind, age) {
+const titanBeams = {
+  unique: [0, -7, 7],
+  rare: [-1, 1, -3, 3, -5, 5],
+  magic: [2, -2, 4, -4, 6, -6],
+};
+function breachPillar(x, y, kind, age, delay = 0) {
+  if (age < delay) return;
   const gold = kind === "rare",
     unique = kind === "unique";
   const colour = unique ? "#ff6738" : gold ? "#ffc332" : "#519aff";
-  const h = (unique ? 204 : gold ? 144 : 88) * Math.min(1, (age + 1) / 4);
+  const h = (unique ? 204 : gold ? 144 : 88) * Math.min(1, (age - delay + 1) / 4);
   pen.save();
   pen.translate(x, y);
   pen.globalAlpha *= Math.min(1, (36 - age) / 12);
@@ -1834,14 +1840,29 @@ function drawBreach(world, fraction) {
       }
     }
     const shown = new Set();
+    // A raid can bank 300 drops at once. Share beams within each rarity
+    // and let the dragon land before the treasure lights up.
+    const pillars = { magic: 0, rare: 0, unique: 0 };
     for (let k = b.effects.length - 1; k >= 0; k--) {
       const e = b.effects[k];
       if (e.zone !== zone) continue;
       const age = t - e.at;
       const [a, c] = positions[e.index];
       if (e.serial) {
+        if (boss) {
+          const slot = titanBeams[e.rarity][pillars[e.rarity]++];
+          if (slot !== undefined)
+            breachPillar(
+              x + slot * 23,
+              y + 62 - slot * slot + (slot % 2 === 0 ? 17 : 0),
+              e.rarity,
+              age,
+              9 + Math.abs(slot),
+            );
+          continue;
+        }
         const angle = e.serial * 2.39996;
-        const reach = (boss ? 125 : 70) * (0.38 + (0.62 * ((e.serial * 17) % 31)) / 31);
+        const reach = 70 * (0.38 + (0.62 * ((e.serial * 17) % 31)) / 31);
         breachPillar(
           x + Math.cos(angle) * reach,
           y + Math.sin(angle) * reach * 0.57,

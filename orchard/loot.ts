@@ -387,10 +387,16 @@ export function validate(town: Town, frame = false) {
   if (!frame && town.nextRoll === undefined && expected > 1) town.nextRoll = expected;
 }
 
-export function drop(town: Town, member: Member, rattled = false) {
+export function drop(
+  town: Town,
+  member: Member,
+  rattled = false,
+  source: "hunt" | "titan" = "hunt",
+) {
   member.loot ??= [];
   const pieces = member.loot;
-  if (load(pieces) >= capacity) return;
+  const overflow = load(pieces) >= capacity;
+  if (overflow && (source !== "titan" || stashed(pieces) >= stashCapacity)) return;
   const id = town.nextLoot ?? 1;
   const rollNumber = town.nextRoll ?? 1;
   const seed = member.identity ^ Math.imul(rollNumber, 0x9e3779b9);
@@ -446,7 +452,7 @@ export function drop(town: Town, member: Member, rattled = false) {
   pieces.push({
     id,
     item,
-    state: "carried",
+    state: overflow ? "stashed" : "carried",
     ...(item.rarity === "magic" ? { plain: true as const } : {}),
   });
   town.nextLoot = id + 1;
