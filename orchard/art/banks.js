@@ -1395,10 +1395,10 @@ function paintBanks(winter = false, reach = 0) {
       for (const trail of ridgeTrails.slice(0, 2)) lane("M" + trail.points.join("L"), 26);
       for (let i = 0; i < 90; i++) tree(rand(1190), 80 + rand(106), 45 + rand(76));
       for (const [x, y, r] of [
-        [1200, 553, 70],
-        [1330, 707, 95],
-        [968, 833, 65],
-        [1790, 630, 85],
+        [1125, 273, 70],
+        [1410, 875, 95],
+        [930, 880, 65],
+        [1830, 532, 85],
       ]) {
         crag(x, y, r, 48);
         for (let i = 0; i < 8; i++) tree(x - r + rand(2 * r), y + rand(16), 34 + rand(49));
@@ -1437,7 +1437,7 @@ function paintBanks(winter = false, reach = 0) {
     for (let index = 0; index < 19; index++) tree(1690 + rand(232), 270 + rand(48), 64 + rand(126));
     for (let index = 0; index < 9; index++) tree(1288 + rand(64), 266 + rand(39), 63 + rand(59));
     for (let index = 0; index < 17; index++) tree(1510 + rand(424), 935 + rand(82), 88 + rand(96));
-    for (let index = 0; index < 18; index++) tree(1540 + rand(321), 615 + rand(67), 51 + rand(58));
+    for (let index = 0; index < 18; index++) tree(1750 + rand(168), 600 + rand(126), 51 + rand(58));
   } else if (!reach)
     local(1394, 314, 0.61, () => {
       arch(0, 0, 145, 203);
@@ -1511,9 +1511,9 @@ function paintBanks(winter = false, reach = 0) {
   if (winter && reach !== 3)
     for (const [left, base] of [
       [1848, 772],
-      [1655, 824],
-      [1740, 819],
-      [936, 764],
+      [1695, 876],
+      [1780, 824],
+      [886, 911],
     ])
       tree(left, base, 62 + rand(58));
   const bridge = document.createElement("canvas");
