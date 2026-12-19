@@ -23,7 +23,7 @@ const {
   liftTrails,
   shelf,
 } = createRoutes();
-const { deckPoint, scheduleDeck, createDeck } = orchardRules.deck;
+const { deckPoint, scheduleDeck, createDeck, liftTicks } = orchardRules.deck;
 const layout = createDeck();
 const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
@@ -1212,9 +1212,6 @@ const {
   commissionWork,
   commissionRecord,
 } = orchardRules.benches.createBenches(layout, journeyTicks, fitGlass);
-function liftTicks(town) {
-  return town.winchDrum === "installed" ? 20 : 30;
-}
 const { createFreight, freightWork, freightRecord } = orchardRules.freight;
 const { assignFreight, staffAnvil, restoreFreight } = createFreight(layout, journeyTicks, [
   shops[4][0] - 20,

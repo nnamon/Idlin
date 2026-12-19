@@ -51,6 +51,23 @@ function checkCadence() {
     assert(trip.crew.some((m) => m.fighting));
     assert.equal(r.stepMillis(trip), 100);
   }
+  const deck = require("./deck.ts");
+  const lift = { phase: "landing", journeys: 2, raises: 3, open: 470, duration: 470 };
+  for (const winchDrum of ["stored", "installed"]) {
+    const steps = winchDrum === "installed" ? 20 : 30;
+    const deadline = 47000 - steps * 60;
+    for (let i = 0; i <= steps; i++) {
+      const frame = { ...lift, winchDrum, open: 470 - i };
+      assert.equal(r.stepMillis(frame), i < steps ? 40 : 100);
+      assert.equal(deck.floodMillis(frame) + 40 * i, deadline);
+    }
+  }
+  assert.equal(r.stepMillis({ ...lift, journeys: 3 }), 100);
+  const ice = { phase: "landing", earlyIce: 400, tick: 459 };
+  assert.equal(r.stepMillis(ice), 40);
+  assert.equal(r.stepMillis({ ...ice, tick: 460 }), 100);
+  assert.equal(r.stepMillis({ ...ice, crew: [{ fighting: true }] }), 100);
+  assert.equal(r.stepMillis({ ...ice, ferry: {} }), 100);
   const live = localClock(names, null, null, undefined, true);
   r.stepVoyage(town);
   mock.timers.enable({ apis: ["setInterval"] });
@@ -79,7 +96,7 @@ function checkCadence() {
           stage === "landing"
             ? town.packs[0].waiting
               ? 20
-              : town.raises === 1 && town.open && town.duration - town.open < 100
+              : town.open && town.duration - town.open < (town.raises === 1 ? 100 : 30)
                 ? 40
                 : 100
             : {
@@ -92,10 +109,11 @@ function checkCadence() {
                 travel: 24,
                 unloading: 24,
               }[stage];
-        if (stage === "landing" && town.open && town.raises === 1) {
-          floodAt ??= total + 41000;
+        if (!town.open) floodAt = undefined;
+        if (stage === "landing" && town.open) {
+          floodAt ??= total + town.open * 100 - (town.raises === 1 ? 6000 : 1800);
           assert.equal(total + require("./deck.ts").floodMillis(town), floodAt);
-          if (town.duration - town.open === 55) {
+          if (town.duration - town.open === 15) {
             const copy = localClock(names, live.snapshot(), null, undefined, true);
             copy.step();
             assert.equal(copy.playedMillis(), 40);

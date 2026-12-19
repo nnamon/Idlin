@@ -8,11 +8,13 @@ export type Direction = 1 | -1;
 export const pace = 4.6;
 
 type Clock = {
+  tick?: number;
+  winchDrum?: string;
   journeys?: number;
   raises?: number;
   duration?: number;
   phase?: string;
-  crew?: readonly { role: number; progress: number }[];
+  crew?: readonly { role: number; progress: number; fighting?: boolean }[];
   expedition?: unknown;
   ferry?: unknown;
   open?: number;
@@ -21,25 +23,30 @@ type Clock = {
   boar?: { group: { work?: { engaged?: boolean } | null }[] } | null;
 };
 
+export function liftTicks(world: Clock) {
+  return world.winchDrum === "installed" ? 20 : 30;
+}
+
 // The first lift takes 30 steps. At 5.2 units per step the next 70
 // still land on the 385-unit common bridge, before any pack can strike.
 const crossingMillis = 40;
-function bridgeSteps(world: Clock) {
+function crossingSteps(world: Clock) {
   if (
     world.phase !== "landing" ||
-    world.journeys !== 0 ||
-    world.raises !== 1 ||
+    world.journeys === undefined ||
+    world.journeys % 2 !== 0 ||
     !world.duration ||
     !world.open ||
     world.expedition ||
     world.ferry
   )
     return 0;
-  return Math.max(0, 100 - (world.duration - world.open));
+  const steps = world.journeys === 0 && world.raises === 1 ? 100 : liftTicks(world);
+  return Math.max(0, steps - (world.duration - world.open));
 }
 
 export function floodMillis(world: Clock) {
-  return (world.open ?? 0) * 100 - bridgeSteps(world) * (100 - crossingMillis);
+  return (world.open ?? 0) * 100 - crossingSteps(world) * (100 - crossingMillis);
 }
 
 // A Basin expedition can leave the parked city in a transfer phase.
@@ -52,7 +59,19 @@ export function stepMillis(world: Clock) {
     return world.crew?.some((m) => m.role < 2 && m.progress > 0) ? 18 : 24;
   }
   if (world.phase === "unloading") return 24;
-  if (bridgeSteps(world)) return crossingMillis;
+  if (crossingSteps(world)) return crossingMillis;
+  // The first file is still approaching the ice while the lift crew works.
+  if (
+    world.phase === "landing" &&
+    !world.open &&
+    !world.ferry &&
+    world.earlyIce != null &&
+    world.tick !== undefined &&
+    world.tick - world.earlyIce < 60 &&
+    !world.crew?.some((m) => m.fighting) &&
+    !world.boar?.group.some((m) => m.work?.engaged)
+  )
+    return crossingMillis;
   if (
     world.phase === "landing" &&
     !world.open &&
