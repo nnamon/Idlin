@@ -1216,7 +1216,7 @@ function glassShops(camera, fraction) {
         pen.globalAlpha = heat;
         ellipse(-2, -23, 25, 22, glow);
         pen.restore();
-        pen.drawImage(ironBundle, -8, -30, 16, 10);
+        pen.drawImage(ironBundle(), -8, -30, 16, 10);
         pen.save();
         pen.globalAlpha = heat;
         line(-7, -24, 4, -24, "#cd5429", 5);
@@ -2846,7 +2846,7 @@ function draw() {
         : "";
     if (!painted) dressedPose(member, pose, mode, cycle, parcel || drum, style, footing);
     if (member === town.freight?.porter && work?.carrying) {
-      pen.drawImage(ironBundle, (angle ? 9 : 15) - 10, pose[19] - 13, 20, 12);
+      pen.drawImage(ironBundle(), (angle ? 9 : 15) - 10, pose[19] - 13, 20, 12);
     }
     if (member === town.freight?.driver && work?.carrying && !fittingDrum) {
       const reach = smoothUnit((driveAge - 88) / 7);

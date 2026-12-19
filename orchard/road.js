@@ -153,11 +153,10 @@ function quayLift(fraction) {
   const rotation = (Math.floor(winchTurns(age) * 32) * Math.PI) / 16;
   bearing(pen, 0, 0, 10, rotation, 6);
   pen.rotate(rotation);
-  ellipse(7, 0, 2.6, 2.6, "#eec288");
+  bearing(pen, 7, 0, 2.8);
   pen.restore();
   ellipse(946, 237, 19, 3, "#23171d9c");
-  line(929, 236, 961, 236, "#342129", 4);
-  line(930, 235, 961, 235, "#b69059", 1.2);
+  strut(pen, 929, 236, 961, 236, 5, "oak");
   const lower = smoothUnit((age + 69) / 56),
     raise = smoothUnit(age / 47),
     slide = smoothUnit((age - 38) / 38),
@@ -166,7 +165,7 @@ function quayLift(fraction) {
   const across = 988 - 42 * slide * (1 - release),
     top = 148 + (988 - across) * 0.39;
   const hook = 185 + 88 * lower - 103 * raise + 29 * settle - 14 * release;
-  const length = hook - top;
+
   const swing =
     slide * (1 - slide) * 12 -
     Math.sin((age - 76) * 0.32) *
@@ -176,8 +175,15 @@ function quayLift(fraction) {
       1.4;
   const left = across + swing;
   for (const side of [-2, 2]) {
-    line(across + side, top, left + side, top + length, "#2f2729", 1.4);
-    line(across + side - 0.5, top, left + side - 0.5, top + length, "#a48b6e", 0.5);
+    winchLine(
+      pen,
+      across + side,
+      top,
+      (across + left) / 2 + side,
+      (top + hook) / 2,
+      left + side,
+      hook,
+    );
   }
   for (const [level, center] of [
     [top, across],
@@ -185,11 +191,15 @@ function quayLift(fraction) {
   ]) {
     bearing(pen, center, level, 5.5);
   }
-  pen.beginPath();
-  pen.arc(left, hook + 8, 3.8, -1.6, 0.44, false);
-  pen.strokeStyle = "#302831";
-  pen.lineWidth = 2.3;
-  pen.stroke();
+  const claw = casting("quayHook", (ink, dab, noise) => {
+    dab("M-13 -56 Q50 -44 44 10 Q41 47 4 53 L-24 47 -37 8 Q-9 42 11 25 Q38 -4 -11 -24Z", "#383039");
+    const pull = rake(ink, noise);
+    pull(-8, -47, 30, -27, 15, "#96755a");
+    pull(33, -24, 32, 19, 12, "#566461");
+    pull(-18, 37, 21, 34, 9, "#ad7042");
+    pull(-32, 12, -18, 34, 6, "#ebce97");
+  });
+  pen.drawImage(claw, left - 5, hook + 3, 10, 10);
   if (job?.state === "lifting" || job?.state === "loaded" || town.counterweight) {
     const carried = job?.state === "lifting",
       loaded = job?.state === "loaded";
@@ -197,10 +207,17 @@ function quayLift(fraction) {
       base = carried ? hook + 36 : loaded ? 309 : 235;
     if (carried || loaded)
       for (const side of [-1, 1]) {
-        line(center, hook + 8, center + side * 13, base - 14, "#35282a", 1.8);
-        line(center - 0.4, hook + 8, center + side * 13 - 0.4, base - 14, "#ce9556", 0.65);
+        winchLine(
+          pen,
+          center,
+          hook + 8,
+          center + side * 6.5,
+          (hook + base - 6) / 2,
+          center + side * 13,
+          base - 14,
+        );
       }
-    pen.drawImage(ironBundle, center - 17, base - 20, 34, 22);
+    pen.drawImage(ironBundle(), center - 17, base - 20, 34, 22);
     const fittingGovernor = job?.retrofit && !job.drum;
     if (fittingGovernor || town.governor === "installed") {
       const reach = fittingGovernor
@@ -208,12 +225,9 @@ function quayLift(fraction) {
         : 1;
       const edge = 932 + reach * 8;
       const seat = 228 - reach * 10 - 12 * reach * (1 - reach);
-      line(949, 223, edge, seat, "#281c23", 4);
-      line(949, 222, edge, seat - 1, "#ac7544", 1.7);
-      ellipse(949, 223, 2.6, 2.6, "#432528");
-      ellipse(948.6, 222.5, 1.3, 1.3, "#d1ab77");
-      ellipse(edge, seat, 5, 1.8, "#2e2026");
-      ellipse(edge, seat - 1, 4.7, 1, "#b49665");
+      strut(pen, 949, 223, edge, seat, 5);
+      bearing(pen, 949, 223, 3);
+      strut(pen, edge - 5, seat, edge + 5, seat, 4);
     }
     if ((fittingGovernor && job.state === "seated") || town.governor === "installed") {
       pen.save();
@@ -230,74 +244,40 @@ function quayLift(fraction) {
       level = base - 3;
     const beat = rivetingBeat(age);
     const seated = town.counterweight || beat >= 1 + 28 / 48 ? 2 : beat >= 28 / 48 ? 1 : 0;
-    line(center - 11, base, bolt, level + 2, "#32212a", 4);
-    line(center - 11, base - 1, bolt, level + 1, "#bd8954", 1.5);
-    ellipse(bolt, level + 1, 3.7, 2.4, "#44292a");
-    ellipse(bolt, level - 1 + seated * 0.5, 2.6, 1.9 - seated * 0.4, "#e0ae67");
-    ellipse(bolt - 0.6, level - 1.4 + seated * 0.5, 1.35, 0.52, "#fff2ba");
+    strut(pen, center - 11, base, bolt, level + 2, 5);
+    pen.save();
+    pen.translate(bolt, level + seated * 0.5);
+    pen.scale(1, 0.84 - seated * 0.14);
+    bearing(pen, 0, 0, 3.8);
+    pen.restore();
   }
 }
-function paintBundle() {
-  const layer = document.createElement("canvas");
-  layer.width = 102;
-  layer.height = 66;
-  const pen = layer.getContext("2d");
-  pen.scale(3, 3);
-  pen.translate(17, 20);
-  function line(left, base, right, top, tone, width) {
-    pen.beginPath();
-    pen.moveTo(left, base);
-    pen.lineTo(right, top);
-    pen.strokeStyle = tone;
-    pen.lineWidth = width;
-    pen.stroke();
-  }
-  function ellipse(left, base, wide, high, tone) {
-    pen.beginPath();
-    pen.ellipse(left, base, wide, high, 0, 0, Math.PI * 2);
-    pen.fillStyle = tone;
-    pen.fill();
-  }
-  const ingot = pen.createLinearGradient(-14, 0, 14, 0);
-  for (const [stop, tone] of [
-    [0, "#434750"],
-    [0.23, "#7a8683"],
-    [0.4, "#535f61"],
-    [0.77, "#2b3843"],
-    [1, "#423737"],
-  ])
-    ingot.addColorStop(stop, tone);
-  pen.fillStyle = "#33272a";
-  pen.fill(new Path2D("M-15 0V-15L-10 -18H15V-4L10 0Z"));
-  pen.fillStyle = "#aea189";
-  pen.fill(new Path2D("M-15 -15L-10 -18H15L10 -15Z"));
-  for (let layer = 0; layer < 3; layer++) {
-    const level = -3 - layer * 5;
-    pen.fillStyle = ingot;
-    pen.fillRect(-14, level - 1.8, 24, 3.6);
-    line(-14, level - 1.7, 9, level - 1.7, "#cad0b597", 0.7);
-    line(10, level - 1.7, 15, level - 4.7, "#805a42", 1);
-    for (let pit = 0; pit < 7; pit++)
-      ellipse(
-        -12 + pit * 3.2 + Math.sin(pit * 7 + layer),
-        level + Math.cos(pit + layer),
-        0.74,
-        0.36,
-        "#271b268a",
-      );
-  }
-  for (const side of [-10, 6]) {
-    line(side, -15, side, -1, "#4d3025", 3.5);
-    line(side, -15, side, -1, "#b87942", 2);
-    line(side - 1, -15, side - 1, -1, "#f9d28f", 0.7);
-    line(side, -15, side + 5, -18, "#ca975e", 2.4);
-    for (const level of [-12, -4]) ellipse(side, level, 0.7, 0.7, "#ffdaa0");
-  }
-  line(-15, -1, 10, -1, "#75432e", 2.4);
-  line(-15, -2, 10, -2, "#dba55d", 0.85);
-  return layer;
+function ironBundle() {
+  return casting("counterweight", (ink, _dab, noise) => {
+    ink.scale(3.65, 5.6);
+    const pull = rake(ink, noise);
+    pull(-16, 2, 12, 2, 15, "#342931");
+    pull(-12, -8, 16, -8, 3, "#a49479");
+    for (const y of [-5, 0, 5]) {
+      pull(-16, y, 12, y, 4.4, "#46525a");
+      pull(10, y + 1, 16, y - 2, 4.8, "#403438");
+      pull(10, y - 1, 16, y - 4, 1, "#97674a");
+      pull(-15, y - 1, 5, y - 1.4, 2, "#819088");
+      pull(-13, y - 1.9, -2, y - 2, 0.55, "#e2cf9e");
+      pull(1, y, 9, y + 0.6, 1.8, "#343344");
+      pull(-8, y + 1, -2, y, 1, "#805443");
+    }
+    for (const x of [-10, 6]) {
+      pull(x, -6, x + 5, -9, 2.5, "#ca995a");
+      pull(x, -7, x, 8, 4, "#57332a");
+      pull(x - 0.5, -7, x - 0.3, 7, 2.4, "#ad693a");
+      pull(x - 1, -6, x - 1, 2, 0.78, "#ffdd96");
+      pull(x - 1, 4, x + 1, 4, 1, "#dead69");
+    }
+    pull(-16, 8, 12, 8, 2.5, "#744530");
+    pull(-15, 7, 7, 7, 0.8, "#d4a566");
+  });
 }
-const ironBundle = paintBundle();
 function mereWorks(fraction, active) {
   const { path, disc, rod } = ironwork(pen);
   const clock = town.tick + fraction;
@@ -791,11 +771,15 @@ function soundTide(fraction) {
   }
   pen.save();
   pen.rotate(turn);
-  line(0, 7, 0, -22, "#39252b", 3.5);
-  line(0, 7, 0, -22, "#ffdf94", 1.9);
-  ellipse(0, -16, 2.6, 4, "#fff2c2");
-  ellipse(0, 0, 4, 4, "#342629");
-  ellipse(0, 0, 2.7, 2.7, "#ffd697");
+  const hand = casting("tideHand", (ink, _dab, noise) => {
+    const pull = rake(ink, noise);
+    pull(0, 33, 0, -56, 13, "#663d2a");
+    pull(-2, 29, -2, -53, 7, "#ebae5b");
+    pull(0, -57, 0, -23, 18, "#d69d51");
+    pull(-5, -37, 0, -58, 8, "#fff2be");
+  });
+  pen.drawImage(hand, -24, -24, 48, 48);
+  bearing(pen, 0, 0, 4);
   pen.restore();
   pen.translate(0, -64);
   const ringing = strike >= 0 && strike < 30;
@@ -808,17 +792,40 @@ function soundTide(fraction) {
     );
   pen.save();
   if (ringing) pen.rotate(-0.45 * Math.sin(strike * 0.62 - 0.4) * Math.exp(-strike * 0.14));
-  line(0, 6, 0, 18, "#583624", 1.5);
-  ellipse(0, 18, 2.1, 2.3, "#e5a652");
+  strut(pen, 0, 6, 0, 18, 2);
+  bearing(pen, 0, 18, 2.5);
   pen.restore();
-  const cast = pen.createLinearGradient(-12, 0, 12, 0);
-  ["#64392d", "#ffdc8d", "#c48a44", "#613827", "#392533"].forEach((tone, index) => {
-    cast.addColorStop(index / 4, tone);
+  const bell = casting("tideBell", (ink, dab, noise) => {
+    const pull = rake(ink, noise);
+    dab(
+      "M-55 29 Q-37 18 -34 -7 Q-31 -36 -5 -36 Q29 -38 34 -7 Q38 18 55 29 L37 35 -36 36Z",
+      "#573637",
+    );
+    // Follow the flare down from the crown. Verdigris collects above the lip.
+    for (const [x, colour] of [
+      [23, "#75442f"],
+      [9, "#9a562e"],
+      [-4, "#b67839"],
+      [-23, "#a36b3a"],
+      [-15, "#dba453"],
+    ]) {
+      pull(x * 0.6, -31, x, -6, 20, colour);
+      pull(x, -12, x * 1.55, 29, 21, colour);
+    }
+    pull(-20, -24, -8, -32, 7, "#f7cd7d");
+    pull(-17, -19, -19, 4, 9, "#ffe293");
+    pull(-24, 1, -32, 20, 5, "#eab358");
+    pull(27, -8, 35, 16, 9, "#514346");
+    pull(-39, 15, 28, 14, 6, "#603f30");
+    pull(1, 11, 36, 12, 5, "#507268");
+    pull(-39, 17, -9, 18, 4, "#eeb963");
+    pull(-56, 30, 56, 29, 12, "#67382b");
+    pull(-57, 26, 46, 25, 8, "#b98043");
+    pull(-52, 25, -6, 24, 5, "#ffe199");
+    pull(14, 24, 46, 25, 4, "#82805d");
+    pull(-33, 31, 20, 32, 3, "#ca9151");
   });
-  pen.fillStyle = cast;
-  pen.fill(new Path2D("M-13 15Q-8 13 -8 6Q-7 0 0 0Q7 0 8 6Q8 13 13 15Z"));
-  line(-13, 15, 13, 15, "#ffdf9a", 1.5);
-  line(-8, 11, 8, 11, "#723f2e", 1);
+  pen.drawImage(bell, -15, -7, 30, 30);
   pen.restore();
 }
 function gangwayExtension(travel) {
