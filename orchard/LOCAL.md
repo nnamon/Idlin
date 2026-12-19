@@ -599,10 +599,11 @@ stores. Mill barley on a previous visit for the flour. Wear the coat
 to cut three ticks off trail stagger, down to three ticks. It gives
 no protection from a lethal Basin hit. Send `!help starch` for the cost.
 
-Wear Hoist into the Basin. On a fifth wound it tears back to a magic coat
-with the same number and the line you kept. You turn home with 1 HP even
-if you chose Push. Another blow or missing departure still costs your gear.
-You can rig the coat again during travel.
+Wear Hoist into the Basin. On a lethal hit it tears back to a magic coat
+with the same number and the line you kept. In a breach you keep fighting
+at 1 HP. Finish the fight before the next hit.
+On a gathering expedition the fifth wound sends you home at 1 HP even
+if you chose Push. You can rig the coat again during travel.
 
 ### Hunt loot and crafted clothing
 

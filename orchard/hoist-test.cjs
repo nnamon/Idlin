@@ -168,7 +168,43 @@ function check(rules) {
   assert.equal(coat().state, "worn");
   assert.equal(rules.loot.fittings({ ...coat(), state: "stored" }).length, 1);
   assert.equal(scout().pendingHunting, xp);
-  return r.packWorld(t);
+  const gathering = r.packWorld(t);
+
+  // Take the same crafted coat to a Titan instead of gathering.
+  t = r.unpackWorld(start, names);
+  assert(order(cmd));
+  assert(order("wear 43"));
+  while (!t.expedition && t.tick < 30000) r.stepVoyage(t);
+  assert(t.expedition);
+  owner().zone = "titan";
+  owner().guarding = false;
+  const deaths = owner().deaths ?? 0;
+  r.stepVoyage(t);
+  const fighter = () => t.expedition.breach.party[owner().index];
+  while (coat().item.unique && !t.expedition.breach.end) r.stepVoyage(t);
+  assert.equal(fighter().hp, 1);
+  assert.equal(owner().deaths ?? 0, deaths);
+  assert.equal(coat().item.rarity, "magic");
+  assert.deepEqual(coat().item.lines, [lines[0]]);
+  const saved = r.packWorld(t);
+  const copy = r.unpackWorld(saved, names);
+  assert.equal(r.packWorld(copy), saved);
+  assert(
+    copy.expedition.crew[owner().index].loot.includes(
+      copy.crew[owner().index].loot.find((p) => p.id === 43),
+    ),
+  );
+  const publicFrame = r.packWorld(t, true);
+  r.unpackWorld(publicFrame, names, [], true);
+  while (t.expedition) {
+    r.stepVoyage(t);
+    r.stepVoyage(copy);
+  }
+  assert.equal(r.packWorld(t) === r.packWorld(copy), true);
+  assert.equal(owner().deaths, deaths + 1);
+  assert.equal(coat(), undefined);
+  assert(t.lastBasin.fallen.includes(who));
+  return gathering;
 }
 function bind(rules) {
   const r = createRuntime(rules),

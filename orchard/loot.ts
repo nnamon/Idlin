@@ -641,7 +641,7 @@ const rigging = {
     unique: "hoist",
     name: "Hoist",
     materials: { Hemp: 4, Wool: 2 },
-    effect: "Survive one lethal Basin hit and retreat.",
+    effect: "Survive one lethal Basin hit at 1 HP.",
   },
   bind: {
     unique: "bindweed",

@@ -1918,6 +1918,23 @@ function drawBreach(world, fraction) {
         breachLight(a, c - 15 - (t - h.fall) * 3, 46, "#ff3419e3");
         if (team.length <= 24 || selected === m)
           breachRing(a, c, 12 + (t - h.fall) * 1.8, 1, t, 1 - (t - h.fall) / 16);
+      } else if (h.hp === 1 && t - h.hit < 18) {
+        const lift = (t - h.hit) / 18;
+        pen.save();
+        pen.globalCompositeOperation = "lighter";
+        pen.globalAlpha = 1 - lift * lift;
+        pen.translate(a, c - 22 - 34 * lift);
+        breachLight(0, 0, 44, "#ffa31dc9");
+        pen.strokeStyle = "#ffec9f";
+        pen.lineWidth = 3;
+        for (const side of [-1, 1]) {
+          pen.beginPath();
+          pen.moveTo(0, 9);
+          pen.quadraticCurveTo(13 * side, -8, side * (19 + lift * 18), -17);
+          pen.stroke();
+        }
+        ellipse(0, 0, 3, 12, "#fff6db");
+        pen.restore();
       } else if (!dead && t - h.hit < 7)
         breachLight(a, c - 12, 24, h.guard === h.hit ? "#52dfff" : "#f13924");
       if (!dead && h.hp < h.max) {

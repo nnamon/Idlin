@@ -328,6 +328,7 @@ function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
     if (blocked) h.guard = b.tick;
     h.hit = b.tick;
     h.hp = Math.max(0, h.hp - (blocked ? Math.ceil(raw / 3) : raw));
+    if (!h.hp && loot.tearHoist(m)) h.hp = 1;
     if (!h.hp) {
       h.fall = b.tick;
       m.deaths = (m.deaths ?? 0) + 1;
