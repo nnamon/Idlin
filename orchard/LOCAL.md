@@ -435,6 +435,8 @@ plan runs.
   `!rule style musket if drones==1` to shoot them before they fire.
   At busy sower sites, try `!rule style bow if carts==1`. A Sword killing blow
   blows up the cart and wounds the attacker.
+  On trails, `!rule style bow if rare==1` keeps you outside the gold shockwave
+  from a leader with four or more escorts. The condition reads 0 in the Basin.
   For trail fights, put
   `!rule style musket if nova==1` above `!rule style bow if carts==1`
   and use `!else style match` to follow your weapon elsewhere.

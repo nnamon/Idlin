@@ -1,5 +1,5 @@
 import { canGuard, canRush, canSweep } from "./combat.ts";
-import { hazard } from "./frost.ts";
+import { hazard, leaderGrade } from "./frost.ts";
 import * as loot from "./loot.ts";
 import { type Actor, applied, checksPack, decide } from "./programs.ts";
 import { huntingLevel, parryLevel } from "./progression.ts";
@@ -73,6 +73,7 @@ function select(
       drill,
       reaper,
       sweep,
+      rare: Number(!!pack && !pack.rank && leaderGrade(pack) === "rare"),
       brood: Number(escort === "drake" || foe === "brood"),
       thorns: Number(foe === "thorns"),
       nova: Number(foe === "nova"),

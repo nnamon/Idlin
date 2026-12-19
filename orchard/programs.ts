@@ -42,6 +42,7 @@ const choices = {
 type Context = keyof typeof choices;
 const styleChecks = ["destination", "friends", "level", "drill", "reaper", "sweep"] as const;
 const packChecks = [
+  "rare",
   "nova",
   "carts",
   "drones",
@@ -218,7 +219,7 @@ export function help(c: string) {
   if (c === "packs")
     return {
       accepted: true,
-      help: "Briar delays nova and ward. Shoot carts and thorns. Sword avoids brood fire. Stop both casts on trails for an extra rare roll. Basin moths use ward too (!rule style briar if ward==1). Other hazards include drones, leech and haste.",
+      help: "Briar delays nova and ward. Shoot carts and thorns. Sword avoids brood fire. Stop both casts for an extra rare roll. Use !rule style bow if rare==1 against shockwaves. Basin moths use ward too. Other hazards include drones, leech and haste.",
       example: "!rule style musket if nova==1",
     };
   if (c === "stock")

@@ -105,6 +105,23 @@ function check(rules) {
     const advice = p.help("packs");
     assert.match(p.help("style").help, /!help packs/);
     assert((advice.help + " " + advice.example).length <= 280);
+    assert.match(advice.help, /bow if rare==1/);
+    const runner = { role: 5, direction: 1, progress: 0, load: 0, hold: 0 };
+    assert(p.edit(runner, "rule style bow if rare==1"));
+    assert(p.edit(runner, "rule style sword if rare==0"));
+    assert(p.edit(runner, "else style briar"));
+    rules.styles.trail(runner, 1, 1, 9, r.newPacks(2, 2, 9)[0]);
+    assert.equal(runner.basinStyle, "Sword");
+    const packs = r.newPacks(2, 2, 10);
+    assert.equal(packs[0].flankers.length, 4);
+    rules.styles.reopen({ crew: [runner], packs, tick: 2 });
+    assert.equal(runner.basinStyle, "Bow");
+    runner.progress = 30;
+    rules.styles.reopen({ crew: [runner], packs: r.newPacks(2, 2, 3), tick: 3 });
+    assert.equal(runner.basinStyle, "Bow");
+    const fieldScout = { site: { engine: "reaper", hp: 10 }, state: "out", style: "Bow", index: 0 };
+    rules.styles.basin({ crew: [runner], tick: 4, journeys: 0 }, [fieldScout], [fieldScout]);
+    assert.equal(fieldScout.style, "Sword");
     const groups = [
       ["haste", r.newPacks(0, 0, 2)[0]],
       ["nova", r.newPacks(1)[0]],
@@ -235,6 +252,26 @@ function check(rules) {
     assert(party.t.packs[0].spent);
     assert.equal(party.t.packs[0].flankers[0].cast, undefined);
     assert.doesNotMatch(r.packWorld(party.t, true), /haste==|"plans"|"applied"/);
+  }
+  {
+    const roster = Array.from({ length: 100 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+    const city = r.valley(roster, true);
+    city.voyage = true;
+    for (const m of city.crew) {
+      assert(p.edit(m, "rule style bow if rare==1"));
+      assert(p.edit(m, "else style sword"));
+    }
+    while (city.tick < 5200) r.stepVoyage(city);
+    const copy = r.unpackWorld(r.packWorld(city), roster);
+    assert.doesNotMatch(r.packWorld(copy, true), /rare==1/);
+    while (copy.tick < 5433) r.stepVoyage(copy);
+    const den = copy.packs[2];
+    assert.equal(den.flankers.length, 6);
+    assert(rules.frost.shockwave(den));
+    assert.equal(copy.tick, den.entry + rules.frost.shockDelay);
+    const party = copy.crew.filter((m) => m.role === 7 && m.fighting);
+    assert(party.length > 0);
+    assert(party.every((m) => m.basinStyle === "Bow" && m.knock !== copy.tick));
   }
   const base = run();
   base.advance(20070);
