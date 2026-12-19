@@ -274,10 +274,18 @@ function slam(b: Battle, zone: number, enemy: Band, group: Citizen[]) {
   enemy.slam = b.tick;
   const adds = enemy.flankers.filter((s) => s.health > 0).length;
   const power = zone === 2 ? 9 + enemy.phase * 3 + adds : zone === 1 ? 7 + adds + enemy.wave : 3;
+  const lightning = enemy.attack % 2 === 1;
+  const guards = group.filter((m) => {
+    const h = b.party[m.index]!;
+    return (h.blocking ?? m.guarding) && b.tick - h.strike >= warning(zone, enemy.phase);
+  });
+  // Count the defenders before anyone falls. Half the raid guarding gives full cover.
+  const cover =
+    zone === 2 && lightning ? Math.min(6, Math.ceil((12 * guards.length) / group.length)) : 0;
   for (const m of group) {
     const h = b.party[m.index]!;
-    const blocked = (h.blocking ?? m.guarding) && b.tick - h.strike >= warning(zone, enemy.phase);
-    const raw = loot.stagger(m, power, enemy.attack % 2 ? "lightning" : "fire");
+    const blocked = guards.includes(m);
+    const raw = loot.stagger(m, blocked ? power : power - cover, lightning ? "lightning" : "fire");
     delete h.blocking;
     if (blocked) h.guard = b.tick;
     h.hit = b.tick;

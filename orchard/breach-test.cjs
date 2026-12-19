@@ -188,4 +188,29 @@ for (let attempt = 1; attempt <= 2; attempt++) {
   assert.equal(r.packWorld(trip) === full, true);
   r.unpackWorld(full, names);
 }
+// Two guards can save a wounded attacker from lightning. Fire ignores cover.
+function volley(attack, guards) {
+  const squad = r.valley(names.slice(0, 4), true, false, true);
+  for (const m of squad.crew) {
+    m.zone = "titan";
+    m.school = "sun";
+    m.guarding = m.index < guards;
+  }
+  const fight = r.breach.start(squad.crew);
+  fight.tick = 80;
+  const king = fight.bands[2];
+  king.attack = attack;
+  king.charge = 1;
+  king.phase = 2;
+  for (const [i, h] of fight.party.entries()) h.strike = i < guards ? 50 : 80;
+  fight.party[3].hp = 18;
+  squad.tick = 81;
+  r.breach.step(squad, fight);
+  assert.equal(king.slam, 81);
+  assert.equal(fight.party.filter((h) => h.guard === 81).length, guards);
+  return fight.party[3];
+}
+assert.equal(volley(1, 0).hp, 0);
+assert.equal(volley(1, 2).hp, 3);
+assert.equal(volley(2, 2).hp, 0);
 console.log("Basin risk, warning resume, deaths and Titan rewards passed");

@@ -34,7 +34,9 @@ safe. Choose `!risk edge` to return before a regional leader.
 Use `!rule defence guard if hp<=35` and `!else defence press` for a
 personal threshold on both trails and Basin hunts. Rules can also check
 `friends` and `phase`. A regional leader counts as phase 2. The Ash King
-advances from 1 to 3. A choice locks when the warning starts.
+advances from 1 to 3, alternating fire rings and lightning sweeps. Green
+arcs mark guards who shield attacking allies from lightning. When half
+the party guards, attackers take up to six less damage. A choice locks when the warning starts.
 Use `!rules defence` to see the last decision.
 
 Cleave hits the target and the enemies beside it. After 25 casts Twin

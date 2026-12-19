@@ -1705,6 +1705,60 @@ function paintBreachLandscape() {
   }
   return layer;
 }
+// Each arc terminates on a real fighter. Sample the formation so a raid
+// stays legible even when the whole front rank takes the same blow.
+function titanSweep([headX, headY], targets, t, prep, age) {
+  if (!targets.length) return;
+  const hit = age >= 0;
+  pen.save();
+  pen.globalCompositeOperation = "lighter";
+  const power = hit ? 1 - age / 10 : 0.25 + prep * 0.65;
+  pen.globalAlpha = power;
+  breachLight(headX, headY, hit ? 88 : 40 + prep * 50, "#73aaff");
+  const count = Math.min(9, targets.length);
+  const cursor = Math.min(count - 1, Math.floor((age * count) / 7));
+  for (let k = 0; k < count; k++) {
+    const {
+      point: [a, c],
+    } = targets[Math.round((k * (targets.length - 1)) / Math.max(1, count - 1))];
+    const focus = hit && Math.abs(k - cursor) <= 1;
+    const width = focus ? 2.8 : hit ? 1.3 : 0.7;
+    pen.globalAlpha = power * (focus ? 1 : hit ? 0.7 : 0.45);
+    pen.beginPath();
+    pen.moveTo(headX, headY);
+    for (let j = 1; j <= 23; j++) {
+      const f = j / 23;
+      const spark = Math.sin(j * j * 7 + k * j * 3 + Math.floor(t * 2)) * Math.sin(f * Math.PI);
+      pen.lineTo(
+        headX + (a - headX) * f + spark * 15,
+        headY + (c - 16 - headY) * f - 42 * Math.sin(f * Math.PI) + spark * 9,
+      );
+    }
+    for (const [size, colour] of [
+      [9, "#492ffc55"],
+      [3, "#768dff"],
+      [1, "#dcffff"],
+    ]) {
+      pen.strokeStyle = colour;
+      pen.lineWidth = width * size;
+      pen.stroke();
+    }
+    breachLight(a, c - 16, focus ? 46 : 21, "#77adff");
+  }
+  for (const {
+    point: [a, c],
+    shield,
+  } of targets) {
+    if (!shield) continue;
+    pen.globalAlpha = power;
+    pen.lineWidth = 3;
+    pen.strokeStyle = "#66ffd9";
+    pen.beginPath();
+    pen.arc(a, c - 22, 21, Math.PI * 1.06, Math.PI * 1.94);
+    pen.stroke();
+  }
+  pen.restore();
+}
 function drawBreach(world, fraction) {
   const b = world.breach;
   const t = b.tick + fraction;
@@ -1735,12 +1789,14 @@ function drawBreach(world, fraction) {
     pen.scale(1, 0.65);
     breachLight(0, 0, radius * 1.65, shade);
     pen.restore();
-    if (wind) {
+    const sweep = boss && wind && enemy.attack % 2 === 1;
+    const swept = boss && enemy.attack % 2 === 0 && time >= 0 && time < 10;
+    if (wind && !sweep) {
       const prep = 1 - (enemy.charge - fraction) / warning;
       breachRing(x, y, radius * (1 - 0.65 * prep), enemy.phase, t, 0.36 + 0.58 * prep);
       breachLight(x, y - rise, 118, "#ff592a98");
     }
-    if (time >= 0 && time < 10)
+    if (!swept && time >= 0 && time < 10)
       breachRing(x, y, 24 + (radius * time) / 9, enemy.phase, t, 1 - time / 10);
     const body = {
       guard: boss ? "drake" : zone === 0 ? "widow" : "keeper",
@@ -1756,7 +1812,8 @@ function drawBreach(world, fraction) {
       rootUntil: enemy.rootUntil,
     };
     const targets = [];
-    drawGuard(pen, body, x, y, t, aimed, targets, boss ? 3.48 + enemy.phase * 0.19 : 1.55);
+    const mouth = sweep || swept ? [] : undefined;
+    drawGuard(pen, body, x, y, t, aimed, targets, boss ? 3.48 + enemy.phase * 0.19 : 1.55, mouth);
     for (const [j, m] of enemy.flankers.entries()) {
       const angle = boss
         ? ((j + 0.5) * Math.PI) / enemy.flankers.length
@@ -1838,6 +1895,16 @@ function drawBreach(world, fraction) {
         pen.fillStyle = h.hp * 3 < h.max ? "#ff7544" : "#91e8bb";
         pen.fillRect(a - 8, c + 3, (16 * h.hp) / h.max, 1.5);
       }
+    }
+    if (sweep || swept) {
+      const struck = team
+        .filter(({ h }) => (swept ? h.hit === enemy.slam : h.hp))
+        .map(({ h, i }) => ({
+          point: positions[i],
+          shield: swept ? h.guard === enemy.slam : h.blocking,
+        }))
+        .sort((a, b) => a.point[0] - b.point[0]);
+      titanSweep(mouth, struck, t, 1 - (enemy.charge - fraction) / warning, swept ? time : -1);
     }
     const shown = new Set();
     // A raid can bank 300 drops at once. Share beams within each rarity

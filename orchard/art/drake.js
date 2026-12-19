@@ -91,7 +91,7 @@ function neckStation(head, level, shoulder, base, t) {
   const dy = (high - level) * (1 - t) + (base - high) * t;
   return [drakeArc(head, bend, shoulder, t), drakeArc(level, high, base, t), Math.atan2(dy, dx)];
 }
-function paintDrake(ink, pose, elder, right) {
+function paintDrake(ink, pose, elder, right, mouth) {
   const { path, disc, rod, wash } = ironwork(ink);
   const { fall, coil, leap, reach, settle, recoil, fold, tuck, jaw, sway, lash } = pose;
   const { glance = 0, bank = 0, trail = 0 } = pose;
@@ -484,7 +484,14 @@ function paintDrake(ink, pose, elder, right) {
   leg(true, true);
   ink.save();
   ink.translate(head, level);
-  ink.rotate((right ? 1 : -1) * (0.12 + 0.18 * reach - 0.29 * coil - 0.17 * fall));
+  const tilt = (right ? 1 : -1) * (0.12 + 0.18 * reach - 0.29 * coil - 0.17 * fall);
+  ink.rotate(tilt);
+  if (mouth) {
+    const u = right ? 23 : -27 + glance * 9;
+    const v = 3 + jaw * 5 + (right ? 0 : glance * 6);
+    mouth[0] = head + u * Math.cos(tilt) - v * Math.sin(tilt);
+    mouth[1] = level + u * Math.sin(tilt) + v * Math.cos(tilt);
+  }
   const crest = wash(0, -20, 0, 2, bone, "#bf834d", "#4f302e");
   const mask = wash(-7, -13, -6, 5, edge, copper, dark);
   // The chin turns as one piece about the cheek. Only the soft palate opens out.

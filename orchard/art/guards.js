@@ -90,7 +90,7 @@ function drakeBrood(pack, left, base, clock, targets, facing, field) {
     pen.restore();
   }
 }
-function drawGuard(scene, pack, left, base, clock, aim = null, targets, growth = 1) {
+function drawGuard(scene, pack, left, base, clock, aim = null, targets, growth = 1, mouth) {
   const ink = guardSurface;
   function figure(rank, depth, fall, falling = false) {
     const drake = pack.guard === "drake";
@@ -109,7 +109,11 @@ function drawGuard(scene, pack, left, base, clock, aim = null, targets, growth =
       ironwork(scene).disc(0, 0, 44 * size, 6 * size, "#12162250");
       scene.globalAlpha = opacity;
       scene.translate(0, -pose.lift);
-      paintDrake(ink, pose, rank, pack.west);
+      paintDrake(ink, pose, rank, pack.west, mouth);
+      if (mouth) {
+        mouth[0] = pose.left + mouth[0] * size;
+        mouth[1] = pose.base - pose.lift + mouth[1] * size;
+      }
     } else if (pack.guard === "keeper") {
       pose = keeperBeat(pack, clock, aim, left, base, depth, fall, size, falling);
       scene.translate(pose.left, pose.base);
