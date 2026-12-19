@@ -318,10 +318,14 @@ key version if changing the fixed route table or incompatible world fields.
 
 ## Play
 
-A blue glow marks a magic leader as it takes the field. Packs with four or
-more escorts have a rare leader instead. Its gold warning closes over
+A blue glow marks a magic leader as it takes the field. The Sun Steps keeper
+with its ward moths and any leader with four or more escorts are rare.
+A gold warning closes over
 0.8 seconds before a shockwave interrupts nearby Sword users. Armour and
-fire resistance shorten the stagger. Ranged hunters stay clear. Snare or
+fire resistance shorten the stagger. With two moths the keeper needs both to cast.
+Silence one to stop the blast or both for the extra roll. The blast delays
+a swing for up to ten ticks and lets the hunter finish it. Larger packs
+interrupt the swing entirely. Ranged hunters stay clear. Snare or
 earning the pack's extra rare roll prevents the blast.
 
 Two harts flank the northern herd on every lift at Orchard Lock. With up to

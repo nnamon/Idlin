@@ -210,7 +210,7 @@ for (const raise of [false, true]) {
   while (steps.tick < 8190) {
     stepTown(steps);
     stepTown(saved);
-    if (steps.tick === 8026) {
+    if (steps.tick === 8036) {
       assert.equal(steps.packs[2].fall, steps.tick);
       assert.deepEqual(
         hunters.map((member) => member.load),

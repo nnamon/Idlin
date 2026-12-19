@@ -248,13 +248,15 @@ export const shockDelay = 8;
 export function leaderGrade(pack: Pack) {
   const escorts = pack.flankers ?? pack.spirits;
   if (!escorts?.length) return;
-  return escorts.length >= 4 ? "rare" : "magic";
+  return pack.guard === "keeper" || escorts.length >= 4 ? "rare" : "magic";
 }
 
 export function shockwave(pack: Pack & { snare?: number }) {
-  return (
-    pack.rank === 1 && leaderGrade(pack) === "rare" && pack.snare === undefined && !shattered(pack)
-  );
+  if (pack.rank !== 1 || pack.snare !== undefined || leaderGrade(pack) !== "rare") return false;
+  // A lone moth cannot power the keeper's blast. Silencing both earns the roll.
+  if (pack.guard === "keeper" && pack.spirits?.length === 2)
+    return pack.spirits.every((s) => s.cast !== undefined);
+  return !shattered(pack);
 }
 
 export function rewardNotice(pack: Pack) {

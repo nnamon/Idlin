@@ -803,11 +803,15 @@ function hunt(town, pack, place) {
     town.tick === pack.entry + orchardRules.frost.shockDelay &&
     orchardRules.frost.shockwave(pack)
   ) {
+    const smallFlight = pack.spirits?.length === 2;
     for (const hunter of hunters) {
       if (huntStyle(hunter)) continue;
       hunter.knock = town.tick;
-      hunter.stagger = hunter.stun = Math.max(hunter.stun || 0, roadStagger(hunter, 14, "fire"));
-      hunter.strike = 0;
+      hunter.stagger = hunter.stun = Math.max(
+        hunter.stun || 0,
+        roadStagger(hunter, smallFlight ? 10 : 14, "fire"),
+      );
+      if (!smallFlight) hunter.strike = 0;
     }
   }
   const lynx = place === 2 && !guard && town.journeys % 2;

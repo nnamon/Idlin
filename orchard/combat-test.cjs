@@ -365,6 +365,15 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const roster = require("./crew.cjs").readCrew().names;
     const garden = r.valley(roster, true);
     garden.voyage = true;
+    advance(garden, 9900);
+    const ranged = r.unpackWorld(r.packWorld(garden), roster);
+    for (const m of ranged.crew) assert(r.programs.edit(m, "rule style bow if rare==1"));
+    advance(ranged, 10744);
+    assert.equal(ranged.tick, ranged.packs[2].entry + rules.frost.shockDelay);
+    assert(rules.frost.shockwave(ranged.packs[2]));
+    const archers = ranged.crew.filter((m) => m.role === 7 && m.fighting);
+    assert.equal(archers.length, 2);
+    assert(archers.every((m) => m.basinStyle === "Bow" && m.knock !== ranged.tick));
     advance(garden, 10690);
     const pack = garden.packs[2];
     assert.equal(pack.guard, "keeper");
@@ -384,9 +393,27 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(first.aim, second.aim);
     assert.equal(garden.crew[first.aim].knock, garden.tick);
     assert.equal(second.cast, garden.tick);
-    advance(garden, 10769);
-    advance(resumed, 10769);
-    assert.equal(r.packWorld(garden), r.packWorld(resumed));
+    assert.equal(rules.frost.leaderGrade(pack), "rare");
+    advance(garden, 10750);
+    assert.equal(pack.entry + rules.frost.shockDelay, garden.tick + 1);
+    const windup = r.unpackWorld(r.packWorld(garden), roster);
+    const partial = r.unpackWorld(r.packWorld(garden), roster);
+    delete partial.packs[2].spirits[1].cast;
+    assert(!rules.frost.shattered(partial.packs[2]));
+    assert(!rules.frost.shockwave(partial.packs[2]));
+    r.stepVoyage(partial);
+    assert(!partial.crew.some((m) => m.knock === partial.tick));
+    r.stepVoyage(garden);
+    const struck = garden.crew.filter((m) => m.role === 7 && m.knock === garden.tick);
+    assert.equal(struck.length, 2);
+    assert(struck.every((m) => m.stun === 9));
+    const impact = r.unpackWorld(r.packWorld(garden), roster);
+    advance(garden, 10779);
+    for (const run of [windup, impact, resumed]) {
+      advance(run, 10779);
+      assert.equal(r.packWorld(garden), r.packWorld(run));
+    }
+
     assert(pack.spent);
     assert.equal(rules.frost.shattered(pack), false);
     const bad = JSON.parse(saved);
@@ -396,6 +423,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const keeper = old.packs[2];
     keeper.health += 12;
     delete keeper.spirits;
+    assert.equal(rules.frost.leaderGrade(keeper), undefined);
     assert.equal(r.unpackWorld(r.packWorld(old), roster).packs[2].spirits, undefined);
   }
   {

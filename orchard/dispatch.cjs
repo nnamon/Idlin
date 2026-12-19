@@ -50,6 +50,9 @@ for (const fitted of [true, false]) {
   const crossings = new Set();
   while (town.tick < 8100) {
     stepTown(town);
+    if (town.tick === town.packs[2].entry + 8) {
+      assert(pair.every((m) => m.knock === town.tick && m.stun === 9));
+    }
     const note = footingNote(town, follower);
     if (!note) continue;
     const remaining = follower.road.length - follower.progress;
@@ -59,7 +62,7 @@ for (const fitted of [true, false]) {
   }
   assert.deepEqual([...crossings], [1, -1]);
   assert.equal(town.packs[2].clearedAt, fitted ? 7918 : undefined);
-  assert.equal(town.packs[2].fall, fitted ? 8026 : 8031);
+  assert.equal(town.packs[2].fall, fitted ? 8036 : 8041);
 }
 for (const staffed of [true, false]) {
   const town = valley(viewers, true);
