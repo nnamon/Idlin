@@ -477,6 +477,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  validateHunt(world, frame);
   orchardRules.formations.validate(world);
   const seats = world.crew.map((m) => m.seat ?? m.index);
   if (
@@ -534,7 +535,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
   restoreBookings(world, plainCommission);
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
-  validateGarden(world);
+  if (!world.hunt) validateGarden(world);
   loot.validate(world, frame);
   orchardRules.jewels.bind(world);
   orchardRules.spotlight.validate(world, frame);
@@ -869,4 +870,107 @@ function openWorld(names, heroStart = false) {
     stepTown(world);
   }
   return { world, checkpoint };
+}
+function validateHunt(world, frame) {
+  const f = world.hunt;
+  const bad = () => {
+    throw Error("Invalid hunt checkpoint");
+  };
+  if (world.enterHunt !== undefined && (world.enterHunt !== true || f)) bad();
+  if (f === undefined) return;
+  const { tick, crew } = world;
+  const valid = (x, n, min = 0) => Number.isSafeInteger(x) && x >= min && x <= n;
+  const point = (a) =>
+    a && valid(a.x, 1920) && valid(a.y, 1080) && valid(a.px, 1920) && valid(a.py, 1080);
+  const member = (i) => valid(i, crew.length - 1);
+  if (
+    !f ||
+    !world.voyage ||
+    world.expedition ||
+    !["landing", "travel"].includes(world.phase) ||
+    (world.phase === "travel"
+      ? world.open !== 0 || !valid(world.travel, 199)
+      : !valid(world.open, 1500, 1)) ||
+    !Array.isArray(f.party) ||
+    f.party.length !== crew.length ||
+    !Array.isArray(f.foes) ||
+    f.foes.length !== 13 + 4 * Math.floor(crew.length / 12) ||
+    !Array.isArray(f.fx) ||
+    f.fx.length > 2 * crew.length ||
+    !Array.isArray(f.drops) ||
+    f.drops.length > f.foes.length * 4 ||
+    !valid(f.slain, tick * 50)
+  )
+    bad();
+  const enemy = (i) => valid(i, f.foes.length - 1);
+  for (const [i, h] of f.party.entries()) {
+    if (
+      !point(h) ||
+      !crew[i].school ||
+      !valid(crew[i].life, 200) ||
+      !valid(h.prey, f.foes.length - 1, -1) ||
+      !valid(h.path, 48) ||
+      !valid(h.next, tick + 20) ||
+      !valid(h.rest, tick + 40) ||
+      !valid(h.evade, tick + 4) ||
+      !valid(h.hit, tick, -100) ||
+      !valid(h.swing, tick, -100) ||
+      Math.abs(h.face) !== 1 ||
+      !valid(h.haul, 4) ||
+      !valid(h.scraps ?? 0, 24) ||
+      typeof h.wager !== "boolean" ||
+      typeof h.home !== "boolean"
+    )
+      bad();
+  }
+  for (const e of f.foes)
+    if (
+      !point(e) ||
+      !valid(e.camp, 3) ||
+      !valid(e.windup, e.boss ? 18 : 13) ||
+      !valid(e.health, e.max) ||
+      !valid(e.max, 10000, 1) ||
+      !valid(e.phase, 3, 1) ||
+      !valid(e.ax, 1920) ||
+      !valid(e.ay, 1080) ||
+      !valid(e.tx, 1920) ||
+      !valid(e.ty, 1080) ||
+      !valid(e.rootUntil, tick + 12) ||
+      !valid(e.next, tick + 80) ||
+      !valid(e.hit, tick, -100) ||
+      !valid(e.fall, tick, -100) ||
+      !valid(e.swing, tick, -100) ||
+      Math.abs(e.face) !== 1 ||
+      typeof e.elite !== "boolean" ||
+      typeof e.boss !== "boolean"
+    )
+      bad();
+  for (const c of f.fx)
+    if (
+      !c ||
+      !member(c.owner) ||
+      !enemy(c.target) ||
+      !valid(c.at, tick, tick - 9) ||
+      !Array.isArray(c.links) ||
+      c.links.length > 7 ||
+      c.links.some((i) => !enemy(i))
+    )
+      bad();
+  const serials = new Set(crew.flatMap((m) => (m.loot ?? []).map((p) => p.id)));
+  for (const d of f.drops) {
+    if (
+      !d ||
+      !member(d.owner) ||
+      !valid(d.at, tick, tick - 139) ||
+      !valid(d.x, 1920) ||
+      !valid(d.y, 1080) ||
+      typeof d.taken !== "boolean" ||
+      !["magic", "rare", "unique"].includes(d.kind) ||
+      !valid(d.serial, world.nextLoot - 1, 1) ||
+      (!d.taken && serials.has(d.serial)) ||
+      (!frame && !valid(d.roll, world.nextRoll - 1, 1))
+    )
+      bad();
+    serials.add(d.serial);
+  }
 }

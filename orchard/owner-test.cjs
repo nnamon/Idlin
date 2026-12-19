@@ -28,86 +28,10 @@ function checkCadence() {
   const r = require("./runtime.cjs");
   const town = r.valley(names, true);
   town.voyage = true;
-  const setup = { phase: "landing", packs: [{ waiting: true }] };
-  const repeat = { phase: "landing", duration: 470, open: 0, crew: [{ role: 5, progress: 0 }] };
-  assert.equal(r.stepMillis(repeat), 20);
-  for (const active of [{ progress: 1 }, { fighting: true }, { winding: true }])
-    assert.equal(
-      r.stepMillis({ ...repeat, crew: [...repeat.crew, { role: 6, progress: 0, ...active }] }),
-      100,
-    );
-  assert.equal(r.stepMillis(setup), 20);
-  assert.equal(r.stepMillis({ ...setup, ferry: {} }), 100);
-  assert.equal(r.stepMillis({ phase: "boarding", ferry: {} }), 32);
-  assert.equal(r.stepMillis({ ...setup, earlyIce: 1 }), 100);
-  assert.equal(r.stepMillis({ ...setup, open: 1 }), 100);
-  assert.equal(r.stepMillis({ ...setup, boar: { group: [{ work: { engaged: true } }] } }), 100);
-  assert.equal(r.stepMillis({ phase: "unloading", expedition: {} }), 100);
-  for (const count of [1, 5, 64, 100]) {
-    const trip = r.valley(
-      Array.from({ length: count }, (_, i) => "Demo" + (i + 1)),
-      true,
-    );
-    trip.voyage = true;
-    let crossing = 0;
-    while (!trip.crew.some((m) => m.fighting) && trip.tick < 1200) {
-      if (r.stepMillis(trip) === 40) crossing++;
-      r.stepVoyage(trip);
+  for (const phase of ["landing", "boarding", "travel", "unloading"])
+    for (const crew of [[], [{ school: "storm", progress: 20 }]]) {
+      assert.equal(r.stepMillis({ phase, crew }), 100);
     }
-    assert.equal(crossing, 100);
-    assert(trip.crew.some((m) => m.fighting));
-    assert.equal(r.stepMillis(trip), 100);
-  }
-  const deck = require("./deck.ts");
-  const quay = r.valley(names, true);
-  quay.voyage = true;
-  while (quay.tick < 6087) r.stepVoyage(quay);
-  assert.equal(r.stepMillis(quay), 100);
-  r.stepVoyage(quay);
-  assert.equal(quay.open, 94);
-  assert.equal(r.stepMillis(quay), 32);
-  for (const change of [
-    { open: 360 },
-    { drive: 0 },
-    { ferry: {} },
-    { expedition: {} },
-    { earlyIce: 1 },
-    { boar: { group: [{ work: { engaged: true } }] } },
-  ])
-    assert.equal(r.stepMillis({ ...quay, ...change }), 100);
-  assert.equal(r.stepMillis({ ...quay, open: 359 }), 32);
-  const scout = quay.crew.find((m) => m.role >= 5);
-  for (const key of ["load", "returnRoad", "work", "rescue", "progress", "fighting", "winding"]) {
-    const crew = quay.crew.map((m) => (m === scout ? { ...m, [key]: 1 } : m));
-    assert.equal(r.stepMillis({ ...quay, crew }), 100, key);
-  }
-  const restored = localClock(names, r.packWorld(quay), null, undefined, true);
-  const before = restored.playedMillis();
-  for (let i = 0; i < 94; i++) {
-    assert.equal(r.floodRisk(quay).crew.length, 0);
-    assert.equal(r.stepMillis(quay), 32);
-    restored.step();
-    r.stepVoyage(quay);
-  }
-  assert.equal(quay.phase, "boarding");
-  assert.equal(restored.playedMillis() - before, 94 * 32);
-  assert.equal(restored.snapshot() === r.packWorld(quay), true);
-  const lift = { phase: "landing", journeys: 2, raises: 3, open: 470, duration: 470 };
-  for (const winchDrum of ["stored", "installed"]) {
-    const steps = winchDrum === "installed" ? 20 : 30;
-    const deadline = 47000 - steps * 60;
-    for (let i = 0; i <= steps; i++) {
-      const frame = { ...lift, winchDrum, open: 470 - i };
-      assert.equal(r.stepMillis(frame), i < steps ? 40 : 100);
-      assert.equal(deck.floodMillis(frame) + 40 * i, deadline);
-    }
-  }
-  assert.equal(r.stepMillis({ ...lift, journeys: 3 }), 100);
-  const ice = { phase: "landing", earlyIce: 400, tick: 459 };
-  assert.equal(r.stepMillis(ice), 40);
-  assert.equal(r.stepMillis({ ...ice, tick: 460 }), 100);
-  assert.equal(r.stepMillis({ ...ice, crew: [{ fighting: true }] }), 100);
-  assert.equal(r.stepMillis({ ...ice, ferry: {} }), 100);
   const live = localClock(names, null, null, undefined, true);
   r.stepVoyage(town);
   mock.timers.enable({ apis: ["setInterval"] });
@@ -144,34 +68,18 @@ function checkCadence() {
         if (between && !resumedSetup) {
           const copy = localClock(names, live.snapshot(), null, undefined, true);
           copy.step();
-          assert.equal(copy.playedMillis(), 20);
+          assert.equal(copy.playedMillis(), 100);
           resumedSetup = true;
         }
-        const ms =
-          stage === "landing"
-            ? town.packs[0].waiting || between
-              ? 20
-              : town.open && town.duration - town.open < (town.raises === 1 ? 100 : 30)
-                ? 40
-                : 100
-            : {
-                boarding: town.ferry
-                  ? 32
-                  : town.crew.some((m) => m.role < 2 && m.progress > 0)
-                    ? 18
-                    : 24,
-                field: 100,
-                travel: 24,
-                unloading: 24,
-              }[stage];
+        const ms = 100;
         if (!town.open) floodAt = undefined;
         if (stage === "landing" && town.open) {
-          floodAt ??= total + town.open * 100 - (town.raises === 1 ? 6000 : 1800);
+          floodAt ??= total + town.open * 100;
           assert.equal(total + require("./deck.ts").floodMillis(town), floodAt);
           if (town.duration - town.open === 15) {
             const copy = localClock(names, live.snapshot(), null, undefined, true);
             copy.step();
-            assert.equal(copy.playedMillis(), 40);
+            assert.equal(copy.playedMillis(), 100);
           }
         }
         periods.add(ms);
@@ -182,14 +90,9 @@ function checkCadence() {
         total += ms;
         assert.equal(live.currentTick(), town.tick);
       }
-      if (stage === "landing") assert.deepEqual([...periods], [20, 40, 100]);
-      if (stage === "boarding") {
-        assert.deepEqual([...periods], [32, 18, 24]);
-        // 150 rescue steps, 162 finishing the haul and 166 on deck.
-        assert.equal(total - start, 11700);
-      }
+      assert.deepEqual([...periods], [100]);
       if (stage === "travel") {
-        assert.equal(total - start, 10320);
+        assert.equal(total - start, 43000);
         restart.stop();
         assert.equal(restart.snapshot(), live.snapshot());
       }

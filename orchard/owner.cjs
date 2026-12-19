@@ -31,6 +31,7 @@ function run(args) {
   const { names, binding } = crew;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const owner = openClock(names, file, fail, flags.includes("--voyage"), binding && crew);
+  if (flags.includes("--voyage") && flags.includes("--viewer")) owner.prepareHeroes(true);
   const dispatch = orderInput(
     crew,
     owner,

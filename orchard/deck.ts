@@ -38,24 +38,6 @@ export function liftTicks(world: Clock) {
   return world.winchDrum === "installed" ? 20 : 30;
 }
 
-// The first lift takes 30 steps. At 5.2 units per step the next 70
-// still land on the 385-unit common bridge, before any pack can strike.
-const crossingMillis = 40;
-function crossingSteps(world: Clock) {
-  if (
-    world.phase !== "landing" ||
-    world.journeys === undefined ||
-    world.journeys % 2 !== 0 ||
-    !world.duration ||
-    !world.open ||
-    world.expedition ||
-    world.ferry
-  )
-    return 0;
-  const steps = world.journeys === 0 && world.raises === 1 ? 100 : liftTicks(world);
-  return Math.max(0, steps - (world.duration - world.open));
-}
-
 export const dispatchCutoff = 360;
 
 // After dispatch closes, scouts who have unloaded cannot go out again.
@@ -81,58 +63,11 @@ export function safeAtQuay(world: Clock) {
   );
 }
 
-export function floodMillis(world: Clock) {
-  return (world.open ?? 0) * 100 - crossingSteps(world) * (100 - crossingMillis);
-}
-
-// A Basin expedition can leave the parked city in a transfer phase.
-export function stepMillis(world: Clock) {
-  if (world.expedition) return 100;
-  if (world.crew?.some((m) => m.school)) {
-    if (world.phase === "travel") return 14;
-    if (world.phase === "boarding" || world.phase === "unloading") return 14;
-    if (
-      world.phase === "landing" &&
-      !world.ferry &&
-      !world.crew.some((m) => m.fighting || m.winding)
-    ) {
-      return world.crew.some((m) => m.progress) ? 45 : 14;
-    }
-  }
-  if (world.phase === "travel") return 24;
-  if (world.phase === "boarding") {
-    if (world.ferry) return 32;
-    // Keep pickup and delivery on the same simulation ticks as saved voyages.
-    return world.crew?.some((m) => m.role < 2 && m.progress > 0) ? 18 : 24;
-  }
-  if (world.phase === "unloading") return 24;
-  if (crossingSteps(world)) return crossingMillis;
-  if (safeAtQuay(world)) return 32;
-  // The first file is still approaching the ice while the lift crew works.
-  if (
-    world.phase === "landing" &&
-    !world.open &&
-    !world.ferry &&
-    world.earlyIce != null &&
-    world.tick !== undefined &&
-    world.tick - world.earlyIce < 60 &&
-    !world.crew?.some((m) => m.fighting) &&
-    !world.boar?.group.some((m) => m.work?.engaged)
-  )
-    return crossingMillis;
-  if (
-    world.phase === "landing" &&
-    !world.open &&
-    !world.ferry &&
-    !world.earlyIce &&
-    (world.packs?.[0]?.waiting ||
-      (world.duration &&
-        world.crew?.some((m) => m.role >= 5) &&
-        !world.crew.some((m) => m.role >= 5 && (m.progress > 0 || m.fighting || m.winding)))) &&
-    !world.boar?.group.some((m) => m.work?.engaged)
-  )
-    return 20;
+export function stepMillis() {
   return 100;
+}
+export function floodMillis(world: Clock) {
+  return (world.open ?? 0) * stepMillis();
 }
 
 // Fill the widest remaining gaps between ranks. Later arrivals never move

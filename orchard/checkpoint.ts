@@ -6,12 +6,25 @@ function shape(fields: string, children: Record<string, string> = {}): Shape {
   return { scalars: fields.trim().split(/\s+/).filter(Boolean), children };
 }
 const shapes: Record<string, Shape> = {
+  hunt: shape("slain", {
+    party: "ranger[]",
+    foes: "prey[]",
+    fx: "fieldHit[]",
+    drops: "fieldDrop[]",
+  }),
+  ranger: shape("x y px py next hit swing home rest prey haul face evade scraps path wager"),
+  prey: shape(
+    "camp elite boss x y px py ax ay max health hit fall rootUntil next windup tx ty swing face phase",
+  ),
+  fieldHit: shape("at owner target crit spell arcs twin ember", { links: "values" }),
+  fieldDrop: shape("serial owner at x y elite taken roll kind"),
   town: shape(
     `lockCircuit tick oil iron fuel parts open raises glass lost shipments drive
     journeys phase travel setGlass standing dispatchGap voyage earlyIce hillBerth lakeBerth ridgeBerth duration nextLoot nextRoll kitVersion tailored woven jeweled floodTick
     docked extraOil counterweight reelBearing governor governorTick seedWheel meter winchDrum
-    drumTick capstan flywheel`,
+    drumTick capstan flywheel enterHunt`,
     {
+      hunt: "hunt",
       calls: "call[]",
       highlights: "event[]",
       rotation: "values",
@@ -252,6 +265,7 @@ function publicLayout(kind: string, hidden: string[]): Shape {
 }
 const broadcastShapes = {
   ...shapes,
+  fieldDrop: publicLayout("fieldDrop", ["roll"]),
   citizen: publicLayout("citizen", ["plans", "huntCondition", "fitRule", "readyGear"]),
   town: publicLayout("town", ["rotation", "nextRoll"]),
 };

@@ -15,6 +15,26 @@ function availableOrders(world, citizen) {
   function offer(id, label, apply) {
     choices.push({ id, label, apply });
   }
+  if (world.hunt) {
+    const next = citizen.school === "sun" ? "storm" : citizen.school === "storm" ? "frost" : "sun";
+    offer(
+      "style",
+      "Equip " + { sun: "Cleave", storm: "Chain Lightning", frost: "Frost Nova" }[next],
+      () => orchardRules.heroes.equip(citizen, "hero " + next),
+    );
+    const zone = citizen.zone === "edge" ? "keep" : citizen.zone === "keep" ? "titan" : "edge";
+    offer("trail", zone === "edge" ? "Hunt outskirts" : "Hunt " + zone + " · stake gear", () =>
+      orchardRules.breach.order(citizen, "risk " + zone),
+    );
+    offer("risk", citizen.guarding ? "Press the attack" : "Dodge ground attacks", () =>
+      orchardRules.breach.order(citizen, citizen.guarding ? "risk press" : "risk guard"),
+    );
+    if (world.phase === "landing" && citizen.life && !world.hunt.party[citizen.index].home)
+      offer("home", "Return to bank and heal", () => {
+        citizen.recall = true;
+      });
+    return choices;
+  }
   if (
     !citizen.fighting &&
     !citizen.rescue &&
@@ -306,7 +326,7 @@ function issueOrder(world, name, id) {
     return true;
   }
   const style = Object.keys(basinStyles).find((key) => key.toLowerCase() === id);
-  if (style) {
+  if (style && !world.hunt) {
     if (!availableOrders(world, citizen).some((choice) => choice.id === "style")) return false;
     citizen.basinStyle = style;
     world.notice = [name, "Equipped " + id];
@@ -315,7 +335,7 @@ function issueOrder(world, name, id) {
   const order = availableOrders(world, citizen).find((choice) => choice.id === id);
   if (!order) return false;
   order.apply();
-  const next = id === "trail" || id === "duty";
+  const next = !world.hunt && (id === "trail" || id === "duty");
   world.notice = [
     name,
     next

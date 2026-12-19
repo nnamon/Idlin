@@ -19,7 +19,7 @@ function preview(folder, withChat, live = true) {
     fs.renameSync(config + ".next", config);
   });
   const owner = openVoyage(crew.names, path.join(folder, "voyage.json"), fail, crew, true);
-  owner.prepareHeroes();
+  owner.prepareHeroes(true);
   const chat =
     withChat &&
     require("./local-chat.cjs").localChat(

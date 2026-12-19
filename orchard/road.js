@@ -1018,6 +1018,7 @@ function trackWake(odometer, speed, miles) {
 
 function roadProgress(world, fraction) {
   if (world.phase !== "travel") return 0;
+  if (world.hunt) return (world.travel + fraction) / 200;
   const time = (world.travel + fraction) / journeyTicks;
   // The detour already left the previous quay. Resume in open country.
   return world.lastBasin?.at === world.tick - world.travel ? (1 + time) / 2 : time;

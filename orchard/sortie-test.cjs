@@ -52,7 +52,7 @@ for (const n of [15, 100]) {
   assert(t.expedition);
   assert.equal(participants.size, n);
   assert.equal(hit.size, 2);
-  assert(active * 2 > elapsed);
+  assert(active >= 50000 && elapsed === 100 * (t.tick - 1));
   console.log(n, "heroes fought both waves in both pockets", active, "ms of combat in", elapsed);
 }
 const names = require("./crew.cjs").readCrew().names;
@@ -69,3 +69,56 @@ state.crew[1].destination = 1;
 r.assignments(state);
 assert(m.role < 5);
 assert.equal(state.crew[1].role, 6);
+
+for (const count of [15, 100]) {
+  const crew = Array.from({ length: count }, (_, i) => "Ranger" + i);
+  const clock = localClock(crew, null, null, undefined, true, undefined, undefined, true);
+  clock.prepareHeroes(true);
+  clock.step();
+  const hero = crew[0];
+  assert(clock.chat(hero, "!hero sun"));
+  assert(clock.chat(hero, "!risk titan"));
+  clock.step();
+  assert(clock.chat(hero, "!risk edge"));
+  assert.match(clock.inventory(hero, "!risk").hint, /staked until bank/);
+  assert(clock.chat(hero, "!home"));
+  clock.step();
+  assert.doesNotMatch(clock.inventory(hero, "!risk").hint, /staked until bank/);
+  assert(!clock.chat(hero, "!press"));
+  let t = r.unpackWorld(clock.snapshot(), crew);
+  const states = new Set();
+  let simultaneous = false,
+    dodge = false,
+    pickup = false,
+    encounter = false;
+  let copy;
+  for (let i = 0; i < 1700; i++) {
+    states.add(t.phase);
+    const f = t.hunt;
+    assert.equal(r.stepMillis(t), 100);
+    if (f.party.some((h) => h.home) && t.crew.some((m) => m.action === "Fighting"))
+      simultaneous = true;
+    if (f.party.some((h) => h.evade >= t.tick && (h.px !== h.x || h.py !== h.y))) dodge = true;
+    if (f.drops.some((d) => d.taken)) pickup = true;
+    if (!copy && f.drops.some((d) => !d.taken) && f.fx.length) {
+      copy = r.unpackWorld(r.packWorld(t), crew);
+      const checkpoint = JSON.parse(r.packWorld(t));
+      checkpoint.town.hunt.fx[0].target = -1;
+      assert.throws(() => r.unpackWorld(JSON.stringify(checkpoint), crew), /Invalid hunt/);
+      const frame = r.unpackWorld(r.packWorld(t, true), crew, [], true);
+      assert(frame.hunt.drops.every((d) => d.roll === undefined));
+    }
+    if (t.phase === "travel") {
+      assert(f.slain > 0);
+      encounter = true;
+      assert(t.travel < 200);
+    }
+    if (copy) r.stepVoyage(copy);
+    r.stepVoyage(t);
+  }
+  assert(simultaneous && dodge && pickup && encounter && copy);
+  assert.deepEqual([...states], ["landing", "travel"]);
+  assert.equal(t.journeys, 1);
+  assert.equal(t.open, 1497);
+  assert.equal(r.packWorld(t) === r.packWorld(copy), true);
+}

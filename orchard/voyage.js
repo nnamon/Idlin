@@ -315,6 +315,14 @@ function basinDue(town) {
   return town.journeys % 6 === 0;
 }
 function stepVoyage(town, arrivals) {
+  if (town.enterHunt && town.tick === 1 && !town.expedition) beginHunt(town);
+  if (town.hunt) {
+    runHunt(town, arrivals);
+    orchardRules.spotlight.advance(town, (i) =>
+      town.crew[i].action === "Fighting" ? "fight" : town.crew[i].life < 20 ? "danger" : "quiet",
+    );
+    return;
+  }
   if (town.expedition) {
     town.tick++;
     expireRoadContacts(town);

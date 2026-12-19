@@ -311,8 +311,12 @@ In a voyage, send `!hero` to see your equipped skill and rank. Choose
 `!hero sun` to cleave nearby enemies, `!hero storm` to chain lightning
 or `!hero frost` to delay attacks. Each school keeps its own practice.
 
+In the live preview, each region lasts 150 seconds. The city walks for
+20 seconds between regions. Send `!home` to return and bank early.
+A full bag turns further pickups into cloth on your next return. Worn
+gear and unbanked loot are lost if you miss lift-off.
 Send `!risk` to check your current hunt before you change orders.
-`!risk edge` skips regional leaders. In Alder Basin, `!risk keep` and
+`!risk edge` skips regional leaders. On live hunts and in Alder Basin, `!risk keep` and
 `!risk titan` put worn gear at stake. Changing orders after the fight
 starts leaves that wager in place. To guard warnings at 35 HP or less,
 send `!rule defence guard if hp<=35`. Check it with `!rules defence`.

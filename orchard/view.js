@@ -216,7 +216,13 @@ let town = stream
 if (stream) delete stream.initial;
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
-if (voyageMode && !stream) orchardRules.breach.prepare(town.crew);
+if (voyageMode && !stream) {
+  town.voyage = true;
+  if (town.tick === 1 && !town.enterHunt)
+    for (const m of town.crew) if (m.index % 3 === 0) m.school = "sun";
+  orchardRules.breach.prepare(town.crew);
+  if (!town.hunt) town.enterHunt = true;
+}
 if (voyageMode) loadBasinGround();
 const costumes = new Map(town.crew.map((member) => [member.name, member.look.face]));
 const people = atlas.rows.map((rows, index) => get("people" + index));
@@ -2418,7 +2424,7 @@ function paintHeroCast(c, age, x, y, zoom, targets) {
     bolt(cx + 33, cy - 135 + phase * 45, cx, cy, c.at);
     let a = cx,
       b = cy;
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < 7; i++)
       if (c.arcs & (1 << i)) {
         const [d, e] = at(i);
         bolt(a, b, d, e, c.at + i);
@@ -2706,7 +2712,15 @@ function draw() {
   }
   const fraction = elapsed / 100,
     clock = town.tick + fraction;
+  if (town.hunt) {
+    pen.globalCompositeOperation = "source-over";
+    pen.globalAlpha = 1;
+  }
   const camera = roadView(fraction);
+  if (town.hunt) {
+    if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
+    return paintHunt(camera, fraction);
+  }
   if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
   for (const member of town.crew) {
     if (!member.icePoint || member.fighting || member.chilled !== member.knock) continue;
@@ -3464,20 +3478,15 @@ function receiveWorld(snapshot) {
 function frame(now) {
   if (!playing) return;
   if (stream) {
-    elapsed = Math.min(
-      99.99,
-      (Math.max(0, now - receivedAt) * 100) / orchardRules.deck.stepMillis(town),
-    );
+    elapsed = Math.min(99.99, Math.max(0, now - receivedAt));
     draw();
     if (pendingFittings && performance.now() - now < 13 && pendingFittings.next().done)
       pendingFittings = null;
     request = requestAnimationFrame(frame);
     return;
   }
-  // Painters sample a step on a 0–100 scale. Carry real milliseconds
-  // across phase changes before converting the remaining fraction.
-  let period = orchardRules.deck.stepMillis(town);
-  let budget = (elapsed * period) / 100 + (last ? Math.min(200, now - last) : 0);
+  const period = orchardRules.deck.stepMillis();
+  let budget = elapsed + (last ? Math.min(200, now - last) : 0);
   last = now;
   while (budget >= period) {
     budget -= period;
@@ -3488,9 +3497,8 @@ function frame(now) {
       if (field !== town.expedition) checkpoint();
     } else stepTown(town);
     if (town.tick % 100 === 0) checkpoint();
-    period = orchardRules.deck.stepMillis(town);
   }
-  elapsed = (budget * 100) / period;
+  elapsed = budget;
   draw();
   if (basinMode && town.tick >= basinDeadline) playing = false;
   else request = requestAnimationFrame(frame);
@@ -4471,3 +4479,255 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   warmFittings();
   if (playing) request = requestAnimationFrame(frame);
 });
+function paintHunt(camera, fraction) {
+  const { party, foes, fx, drops, slain } = town.hunt;
+  const clock = town.tick + fraction;
+  const transit = town.phase === "travel";
+  const px = (a) => a.px + (a.x - a.px) * fraction;
+  const py = (a) => a.py + (a.y - a.py) * fraction;
+  const figures = [];
+  visible = [];
+  silks.length = 0;
+  if (!transit) {
+    for (const [j, e] of foes.entries()) {
+      const fall = clock - e.fall;
+      if (!e.health && fall >= 11) continue;
+      const x = px(e),
+        y = py(e);
+      const age = clock - e.swing;
+      const radius = huntRadius(e);
+      if (e.health && (e.windup || age < 6)) {
+        const fill = e.windup ? 1 - (e.windup - fraction) / (e.boss ? 18 : 10 + (j % 4)) : 1;
+        pen.save();
+        pen.translate(e.tx, e.ty);
+        pen.globalAlpha = e.windup ? 1 : 1 - age / 6;
+        ellipse(0, 0, radius, radius, e.boss ? "#c2264059" : "#bb262529");
+        pen.lineWidth = 3;
+        pen.strokeStyle = "#ff894f";
+        pen.stroke();
+        pen.globalCompositeOperation = "lighter";
+        pen.beginPath();
+        pen.arc(0, 0, radius, -Math.PI / 2, Math.PI * (2 * fill - 0.5));
+        pen.lineWidth = e.boss ? 8 : 4;
+        pen.strokeStyle = "#ff503cba";
+        pen.stroke();
+        if (!e.windup) breachLight(0, 0, radius * 1.4, "#ff693ac9");
+        pen.restore();
+      }
+      figures.push({ x, y, e, j });
+    }
+    for (const d of drops) if (!d.taken) breachPillar(d.x, d.y, d.kind, Math.min(23, clock - d.at));
+  }
+  for (const [i, h] of party.entries()) {
+    const m = town.crew[i];
+    const [x, y] = transit ? camera.project(...berth(m)) : [px(h), py(h)];
+    const size = (party.length > 50 ? 0.81 : 1.08) * camera.zoom;
+    visible.push({ member: m, left: x, base: y, size, guard: 0 });
+    figures.push({ x, y, m, h, size });
+  }
+  figures.sort((a, b) => a.y - b.y);
+  for (const { x, y, e, j, m, h, size } of figures) {
+    pen.save();
+    pen.translate(x, y);
+    if (e) {
+      const age = clock - e.swing;
+      const fall = clock - e.fall;
+      const run = e.x !== e.px || e.y !== e.py;
+      const pose = !e.health ? 4 : e.windup ? 2 : age < 6 ? 1 : run ? 0 : 3;
+      const beat = !e.health
+        ? Math.min(1, fall / 10)
+        : e.windup
+          ? 1 - (e.windup - fraction) / (e.boss ? 18 : 13)
+          : age < 6
+            ? age / 6
+            : ((clock + j * 7) % 15) / 15;
+      const scale = e.boss ? 2.15 : e.elite ? 1.36 : 0.84;
+      if (!e.health) pen.globalAlpha = 1 - smoothUnit(fall / 11);
+      ellipse(0, 0, 37 * scale, 8 * scale, "#18122068");
+      pen.save();
+      pen.scale(-e.face * scale, scale);
+      if (e.boss || e.camp === 2) {
+        const cell = Math.round(beat * 31);
+        pen.drawImage(
+          cats,
+          (cell % 16) * 172,
+          ((e.elite ? 10 : 0) + pose * 2 + (cell >> 4)) * 122,
+          172,
+          122,
+          -89,
+          -99,
+          172,
+          122,
+        );
+      } else {
+        const kind = e.camp === 1 ? 4 + (j % 2) : 2 * (town.journeys % 2) + (j % 2);
+        const cycle = atlas.harts[kind * 5 + pose];
+        const [sx, sy, w, height, dx, dy] = cycle[Math.round(beat * (cycle.length - 1))];
+        pen.drawImage(beasts, sx, sy, w, height, dx, dy, w, height);
+      }
+      pen.restore();
+      if (e.rootUntil > clock) {
+        pen.save();
+        pen.globalCompositeOperation = "lighter";
+        breachLight(0, -24, 52 * scale, "#54bdff90");
+        pen.restore();
+      }
+      if (e.health && (e.elite || e.health < e.max)) {
+        const width = e.boss ? 178 : e.elite ? 90 : 45;
+        pen.fillStyle = "#1d1720";
+        pen.fillRect(-width / 2, 10, width, 7);
+        pen.fillStyle = e.elite ? "#ffbc4e" : "#ff6550";
+        pen.fillRect(2 - width / 2, 12, ((width - 4) * e.health) / e.max, 3);
+      }
+      if (e.boss && e.health) {
+        pen.textAlign = "center";
+        pen.font = "bold 17px Georgia";
+        pen.fillStyle = "#fff3c7";
+        pen.strokeStyle = "#221422";
+        pen.lineWidth = 4;
+        const name =
+          (town.journeys % 2 ? "Rimefang" : "Cindermaw") + "  " + ["", "I", "II", "III"][e.phase];
+        pen.strokeText(name, 0, -131);
+        pen.fillText(name, 0, -131);
+      }
+    } else {
+      const moving = !transit && (h.x !== h.px || h.y !== h.py);
+      const age = clock - h.swing;
+      const mode = !m.life ? 10 : transit ? 2 : age < 7 ? 1 : moving ? 0 : 2;
+      const outfit = costumes.get(m.name);
+      const scale = atlas.scale[outfit] * 0.756 * size;
+      const style = transit
+        ? ""
+        : m.school === "storm"
+          ? "Bow"
+          : m.school === "frost"
+            ? "Briar"
+            : "";
+      const frames = atlas.frames[outfit][mode + atlas.modes];
+      const cycle = mode === 1 && style ? sortieCycle(frames, style) : frames;
+      const phase = !m.life
+        ? Math.min(1, (clock - m.fallenAt) / 10)
+        : mode === 1
+          ? 0.47 + age * 0.07
+          : ((clock + m.index * 11) % (moving ? 8 : 25)) / (moving ? 8 : 25);
+      const pose = cycle[Math.round(phase * (cycle.length - 1))];
+      ellipse(0, 0, 18 * size, 5 * size, "#11162575");
+      if (m === selected) {
+        pen.lineWidth = 2;
+        pen.strokeStyle = "#ffd678";
+        pen.stroke();
+      }
+      pen.save();
+      pen.scale(scale * h.face, scale);
+      dressedPose(m, pose, mode, cycle, "", style);
+      pen.restore();
+      if (transit && m.life && m.life < orchardRules.breach.vitality(m)) {
+        pen.save();
+        pen.globalCompositeOperation = "lighter";
+        breachLight(0, -18, 33, "#5affae83");
+        pen.restore();
+      }
+      if (!transit && m.life) {
+        const ratio = m.life / orchardRules.breach.vitality(m);
+        if (ratio < 1 || h.evade > clock) {
+          pen.fillStyle = "#171329";
+          pen.fillRect(-16, -68 * size, 32, 5);
+          pen.fillStyle = h.evade > clock ? "#72ecff" : ratio < 0.35 ? "#ff5446" : "#b9e576";
+          pen.fillRect(-15, 1 - 68 * size, 30 * ratio, 3);
+        }
+      }
+    }
+    if (!transit && clock - (e ?? h).hit < 4) {
+      pen.globalCompositeOperation = "lighter";
+      pen.globalAlpha *= 1 - (clock - (e ?? h).hit) / 4;
+      breachLight(0, -31, 49, e ? "#ffc452" : "#ff342d");
+    }
+    pen.restore();
+  }
+  if (!transit)
+    for (const c of fx) {
+      const target = foes[c.target];
+      const age = clock - c.at;
+      if (age >= 9) continue;
+      const x = px(target),
+        y = py(target) - 29;
+      const start = visible[c.owner];
+      const points = [null, null, ...c.links.map((i) => [px(foes[i]), py(foes[i]) - 29])];
+      pen.save();
+      pen.translate(x, y);
+      if (age < 5) {
+        pen.globalCompositeOperation = "lighter";
+        pen.globalAlpha = 1 - age / 5;
+        const colour =
+          c.spell === "sun"
+            ? "#ff9229"
+            : c.spell === "storm"
+              ? "#b398ff"
+              : c.spell
+                ? "#65e8ff"
+                : "#ffdd9c";
+        const u = start.left - x,
+          v = start.base - y - 32;
+        pen.beginPath();
+        pen.moveTo(u, v);
+        pen.quadraticCurveTo(u / 2, v / 2 - 26, 0, 0);
+        pen.strokeStyle = colour;
+        pen.lineWidth = c.spell ? 5 : 1.5;
+        pen.stroke();
+        breachLight(u, v, c.spell ? 31 : 12, colour);
+        pen.globalAlpha = 1;
+        pen.globalCompositeOperation = "source-over";
+      }
+      if (c.spell) {
+        const overlap = fx.filter((hit) => hit.spell && hit.target === c.target).length;
+        pen.globalAlpha = 0.83 / Math.sqrt(overlap);
+        paintHeroCast(c, age, x, y, 1, points);
+      }
+      pen.restore();
+    }
+  clockSlip(
+    transit ? "The High Road" : regionNames[regionIndex(town)],
+    transit ? "Arrival" : "Lift-off",
+    100 * (transit ? 200 - town.travel : town.open),
+  );
+  counter("subject", [null, town.notice[0]]);
+  counter("job", [null, town.notice[1]]);
+  const titan = foes.find((e) => e.boss);
+  counter("tank", ["crew", town.crew.filter((m) => m.life).length + "/" + party.length, "Alive"]);
+  if (transit || !titan) counter("cost");
+  else
+    counter("cost", [
+      null,
+      titan.health ? "Titan " + Math.ceil((100 * titan.health) / titan.max) + "%" : "Titan down",
+    ]);
+  counter("shield-status", ["fight", slain + " slain"]);
+  get("shield-status").hidden = false;
+  get("follow").hidden = get("pin").hidden = !selected;
+  if (selected) {
+    const unit = visible.find((o) => o.member === selected);
+    get("pin").style.transform =
+      "translate(-50%,-100%) translate(" +
+      unit.left / 19.2 +
+      "cqw," +
+      (unit.base - 78 * unit.size) / 19.2 +
+      "cqw)";
+    get("name").textContent = citizenLabel(selected.name);
+    showLikeness(selected);
+    get("haul").hidden = false;
+    const hero = party[selected.index];
+    const warning = !transit && selected.life && hero.wager ? "Gear at stake" : "";
+    const name = citizenLabel(selected.name);
+    if (get("current-name").textContent !== name) get("current-name").textContent = name;
+    if (get("danger").textContent !== warning) get("danger").textContent = warning;
+    activityTag(get("activity"), selected.action, transit ? "crew" : hero.home ? "back" : "fight");
+    const detail =
+      selected.school +
+      " · " +
+      selected.life +
+      " HP" +
+      (transit || !selected.life ? "" : " · " + hero.haul + " carried");
+    if (get("haul").textContent !== detail) get("haul").textContent = detail;
+  }
+  if (!orders.hidden) refreshOrders();
+  broadcastCrew?.(town, null);
+}

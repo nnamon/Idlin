@@ -89,10 +89,6 @@ function localClock(
     timer = setInterval(() => {
       try {
         step();
-        if (timer && period !== stepMillis(town)) {
-          stopTimer();
-          startTimer();
-        }
       } catch (error) {
         stopTimer();
         onError(error);
@@ -122,9 +118,12 @@ function localClock(
   }
   return {
     snapshot,
-    prepareHeroes() {
+    prepareHeroes(frontier = false) {
       writable();
+      if (frontier && saved == null && town.tick === 1 && !town.enterHunt)
+        for (const m of town.crew) if (m.index % 3 === 0) m.school = "sun";
       breach.prepare(town.crew);
+      if (frontier && !town.hunt) town.enterHunt = true;
     },
     currentTick: () => town.tick,
     playedMillis: () => played,
@@ -216,11 +215,23 @@ function localClock(
       if (member && message === "!risk")
         return {
           accepted: true,
-          hint: breach.describe(
-            member,
-            town.expedition?.breach,
-            !town.expedition && town.phase === "landing",
-          ),
+          hint: town.hunt
+            ? member.life +
+              " HP · " +
+              member.action +
+              " · " +
+              (member.zone ?? "auto") +
+              " · " +
+              (member.guarding === false ? "press" : member.guarding ? "dodge" : "auto defence") +
+              (town.hunt.party[member.index].wager && town.phase === "landing" && member.life
+                ? " · gear staked until bank"
+                : "") +
+              ". !risk edge, keep or titan. Keep and Titan stake gear. !risk guard dodges, !risk press attacks. !home banks. Miss lift-off and lose gear."
+            : breach.describe(
+                member,
+                town.expedition?.breach,
+                !town.expedition && town.phase === "landing",
+              ),
         };
       if (member && message === "!hero") return { accepted: true, hint: heroes.describe(member) };
       if (member && /^!status(?: |$)/.test(message))

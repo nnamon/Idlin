@@ -18,8 +18,7 @@ const start = roadMotion(0, 1),
   stop = roadMotion(1, 1);
 assert.equal(start.miles, 0);
 assert.equal(stop.miles, 2940);
-// The shorter route preserves the old ground speed in real time.
-assert.equal(stop.miles * 32, 3920 * require("./deck.ts").stepMillis({ phase: "travel" }));
+assert.equal(require("./deck.ts").stepMillis({ phase: "travel" }), 100);
 assert.equal(stop.odometer, roadMotion(0, 2).odometer);
 assert.equal(roadMotion(0.5, 1).miles, 1470);
 for (const t of [0.01, 0.1, 0.2, 0.5, 0.8, 0.9, 0.99]) {

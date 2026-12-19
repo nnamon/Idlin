@@ -6,8 +6,7 @@
 In a repository checkout, build the ignored artwork in `orchard/dist/` once
 before opening the page (see [Build and verify](#build-and-verify)). Then open
 `orchard/index.html` directly in a desktop Chromium browser for the six-stop
-circuit, or [index.html?voyage](index.html?voyage) to include Alder Basin
-detours. The page runs one local world with the 15 citizens from
+circuit, or [index.html?voyage](index.html?voyage) for the live hunt. The page runs one local world with the 15 citizens from
 `content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
 server or its saves. Ordinary hunts run the shared Tactics VM.
 
@@ -18,6 +17,32 @@ to two other foes at first and up to six at rank five. Frostbinders delay
 the pack's attacks for five to nine ticks. Overlapping freezes share one
 window. Each skill triggers on a trail or Basin hit, with 32 ticks between
 casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
+
+## Live hunts
+
+The Docker preview and the voyage viewer run at ten ticks per second.
+A region stays open for 150 seconds. The city then walks for 20 seconds.
+Heroes hunt independently and return to recover or bank what they picked up.
+Send `!home` to recall your hero or `!hunt first` to bank after each pickup.
+The clock at the top shows time to lift-off. Anyone too far from the gate
+loses carried and worn items.
+
+Choose `!risk edge` for one of the two outskirts camps, `!risk keep` for
+elites or `!risk titan` to hunt the local boss. Keep and Titan put worn
+gear at stake until you bank. `!risk guard` moves out of marked attacks.
+`!risk press` keeps attacking and leaves less time to get home.
+`!rule defence guard if hp<=35` sets your own threshold.
+
+Blue, gold and orange pillars mark magic, rare and unique items.
+A full bag turns new pickups into cloth when you bank. Existing items
+stay in your bag. Use `!ready N` to put on a stored item at the next
+return. You can also trade and change gear while travelling.
+
+## Earlier voyages
+
+A voyage already in progress finishes its current stop before switching
+at the next arrival. The following rules describe that route and the
+original recordings.
 
 The voyage starts each regional hunt with a powered crossing. Unless you
 choose quay work or a specific trail, your hero joins one of the two
@@ -581,24 +606,7 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
 from the repository root. For an initial crew of 1–100 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
-runs while its input stays open. Quiet lift setup takes 20 ms per step.
-Between lifts this pace resumes once the last scout is back and any
-rescue has ended.
-New cities with at least 24 scouts start with fuel and fittings for one lift.
-The last six scouts work at court while the front ranks cross. The workshops
-supply the next lift and the drive.
-At Orchard Lock the first lift and bridge approach take 100 steps at
-40 ms each. Later dry lifts take 30 steps at the same speed, or 20 with
-the new drum. The flood clock includes the shorter lift time. When scouts
-leave early on ice, the first 60 approach steps take 40 ms each.
-Once dispatch closes and all scouts have unloaded, the corner clock reads
-“Scouts home”. With the drive ready, crews of six or more spend 32 ms per
-step on the remaining flood ticks. Rescues and early ice keep their usual pace.
-Boarding and unloading take 24 ms per step. While the last oil and iron
-carriers finish their rounds, boarding takes 18 ms per step. During a ferry rescue,
-boarding stays at 32 ms per step. Travel takes 430 steps at 24 ms each
-(10.32 seconds). Combat and Alder Basin run at ten ticks
-per second. The owner reads one
+runs while its input stays open. The owner advances once per 100 ms across every phase. Add `--viewer` to start the live hunt. The owner reads one
 JSON object per line. For example, during an ordinary stop,
 
 ```json

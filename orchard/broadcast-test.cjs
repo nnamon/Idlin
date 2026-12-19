@@ -219,65 +219,69 @@ async function check() {
     }
     await stop();
     const crossing = openVoyage(names, file, undefined, binding);
-    for (let t = JSON.parse(crossing.snapshot()).town.tick; t < 4484; t++) crossing.step();
+
+    // An old save finishes its current crossing before the first open hunt.
+    let entered = false;
+    for (let i = 0; i < 8000; i++) {
+      crossing.step();
+      if (i % 50 === 0 && JSON.parse(crossing.frame()).town.hunt) {
+        entered = true;
+        break;
+      }
+    }
+    assert(entered);
+    for (let i = 0; i < 280; i++) crossing.step();
     crossing.stop();
     await start();
-    await page.waitForFunction(() => window.built && town.expedition && visible.length === 15);
-    if (chat) assert.match(await page.locator("#name").innerText(), /^Rowan/);
-    await page.waitForFunction(() => town.tick > 4488);
+    await page.waitForFunction(() => window.built && town.hunt?.slain > 0 && visible.length === 15);
     await page.keyboard.press("/");
     await page.locator("#query").fill(chat ? "Rowan" : first.name);
     await page.keyboard.press("Enter");
-    assert.equal(await page.locator("#current-name").innerText(), chat ? "Rowan" : first.name);
     assert.equal(await page.evaluate(() => selected?.name), first.name);
     await page.screenshot({ path: "orchard/dist/broadcast-siege.jpg", quality: 95 });
-    await page.keyboard.press("i");
     const fieldTick = await page.evaluate(() => town.tick);
     await page.waitForFunction((t) => town.tick > t + 3, fieldTick);
-    const manifest = page.locator("#orders.inventory");
-    assert.ok(await manifest.isVisible());
-    assert.match(await manifest.innerText(), /Banked[\s\S]*Pears/);
-    assert.equal(await manifest.locator("button").count(), 0);
-    await page.getByRole("button", { name: "Resource sites" }).click();
-    await page.waitForFunction(() => showingSites);
-    assert.ok(await manifest.isHidden());
-    await page.keyboard.press("Escape");
-    assert.equal(await page.evaluate(() => showingSites), false);
-    await stop();
-    const returnTrip = openVoyage(names, file, undefined, binding);
-    for (let t = JSON.parse(returnTrip.snapshot()).town.tick; t < 4840; t++) returnTrip.step();
-    returnTrip.stop();
-    await start();
-    await page.waitForFunction(() => window.built && town.tick >= 4840 && town.expedition);
-    await page.waitForFunction(
-      () => selected && get("name").textContent === citizenLabel(selected.name),
-    );
-    assert.equal(await page.locator("#name .glyph,#name .life").count(), 0);
-    await page.waitForFunction(() => town.tick >= 4936 && !town.expedition && !circuitControls);
-    assert.equal(await page.locator("#name").getAttribute("data-icon"), null);
-    assert.equal(await page.locator("#name .glyph").count(), 0);
-    await page.getByRole("button", { name: "Inventory" }).click();
+    assert.ok(await page.evaluate(() => town.hunt.party.some((p) => p.swing > 0)));
+    await page.keyboard.press("i");
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
     assert.equal(await page.evaluate(() => selected?.name), first.name);
-    assert.ok(await page.evaluate(() => town.lastBasin.stock > 0));
-    const receipt = page.locator("#orders dl").filter({ hasText: "Last Basin" });
-    assert.match(await receipt.innerText(), /Pears/);
-    const panel = await page.locator("#orders.inventory").innerText();
-    assert.match(panel, /Sword/);
-    assert.doesNotMatch(panel, /—/);
-    assert.ok(await receipt.locator("canvas").count());
-    assert.ok(await page.evaluate(() => selected.basinReceipt.Pears > 0));
     await page.screenshot({ path: "orchard/dist/broadcast-home.jpg", quality: 95 });
     await page.getByRole("button", { name: "Show skills" }).click();
-    const xp = await page.evaluate(() => selected.xp.hauling);
+    const xp = await page.evaluate(() => selected.xp.hunting);
     assert.ok(xp > 0);
     assert.ok((await page.locator("#orders .trades").innerText()).includes(xp + " / "));
     await page.getByRole("button", { name: "Show equipment" }).click();
     if (chat) {
+      await stop();
+      const trip = openVoyage(names, file, undefined, binding);
+      for (let i = 0; i < 1600 && JSON.parse(trip.frame()).town.phase !== "travel"; i++)
+        trip.step();
+      trip.stop();
+      await start();
+      await page.waitForFunction(
+        () => window.built && town.hunt && town.phase === "travel" && selected,
+      );
       const donor = await page.evaluate(() =>
-        town.crew.find((m) => m.loot?.some((p) => p.state === "stored")),
+        town.crew.find((m) => m !== selected && m.loot?.some((p) => p.state === "stored")),
       );
       const piece = donor.loot.find((p) => p.state === "stored");
+      const spare = await page.evaluate(
+        () =>
+          selected.loot?.find(
+            (p) => p.state === "stored" && ["magic", "rare", "unique"].includes(p.item.rarity),
+          )?.id,
+      );
+      if (spare) {
+        owner.stdin.write(
+          JSON.stringify({ ...order, id: "stash-gift", text: "!stash " + spare }) + "\n",
+        );
+        await page.waitForFunction(
+          (id) => selected.loot.some((p) => p.id === id && p.state === "stashed"),
+          spare,
+        );
+      }
+      await page.keyboard.press("i");
+      await page.locator("#orders.inventory").waitFor({ state: "visible" });
       const from = { ...order, account: "adapter:" + names.indexOf(donor.name) };
       owner.stdin.write(
         JSON.stringify({ ...from, id: "gift", text: "!give " + piece.id + " Rowan" }) + "\n",
@@ -289,14 +293,14 @@ async function check() {
       await page.getByRole("button", { name: "Inspect loot" }).click();
       const reward = page.locator("#orders .reward");
       assert.match(await reward.innerText(), /Stored/);
-      assert.equal(await reward.locator("button").count(), 0);
+      assert.equal(await reward.locator('button:not([aria-label="Next item"])').count(), 0);
       owner.stdin.write(
         JSON.stringify({ ...order, id: "put-on", text: "!wear " + piece.id }) + "\n",
       );
       await page.waitForFunction(() =>
         document.querySelector("#orders .reward small")?.textContent.includes("worn"),
       );
-      assert.equal(await reward.locator("button").count(), 0);
+      assert.equal(await reward.locator('button:not([aria-label="Next item"])').count(), 0);
       await page.screenshot({ path: "orchard/dist/broadcast-loot.jpg", quality: 95 });
     }
     assert.deepEqual(errors, []);
