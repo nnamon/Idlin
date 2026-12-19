@@ -579,7 +579,8 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       const stop = circuit[regionIndex(world, Number(!!ahead))];
       const slot = (ahead ? world.ahead : world.packs).indexOf(pack);
       const site =
-        slot === 0 && (stop.engine === "reaper" || stop.engine === "sower")
+        slot === 0 &&
+        (stop.engine === "reaper" || stop.engine === "sower" || stop.engine === "dredger")
           ? stop.engine
           : slot === 0 && stop.id === "mere"
             ? "mere"

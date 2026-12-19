@@ -442,6 +442,46 @@ for (const rules of [require("./rules.ts"), bundle]) {
     assert.equal(r.packWorld(melee), r.packWorld(resumed));
   }
   {
+    const roster = require("./crew.cjs").readCrew().names;
+    const hunt = r.valley(roster, true);
+    hunt.voyage = true;
+    advance(hunt, 11961);
+    const dredger = hunt.packs[0];
+    assert.equal(dredger.engine, "dredger");
+    assert.equal(rules.frost.hazard(dredger), "drones");
+    assert.equal(dredger.health, 27);
+    const legacy = JSON.parse(r.packWorld(hunt));
+    const shell = legacy.town.packs[0];
+    shell.health += 12;
+    delete shell.flankers;
+    assert(!r.unpackWorld(JSON.stringify(legacy), roster).packs[0].flankers);
+    advance(hunt, 12116);
+    // Two five-point hits break the first six-point drone. Four pass through.
+    assert.equal(dredger.health, 23);
+    assert.deepEqual(
+      dredger.flankers.map((f) => [f.health, f.windup]),
+      [
+        [0, 2],
+        [6, 8],
+      ],
+    );
+    const state = r.packWorld(hunt);
+    const invalid = JSON.parse(state);
+    invalid.town.packs[0].flankers[1].aim = roster.length;
+    assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster), /Invalid/);
+    const resumed = r.unpackWorld(state, roster);
+    const bare = r.unpackWorld(state, roster);
+    bare.crew[6].grip = 0;
+    for (const t of [hunt, resumed, bare]) advance(t, 12124);
+    assert.equal(bare.crew[6].chilled, 12124);
+    assert.equal(bare.crew[6].stun, 11);
+    assert.equal(resumed.crew[6].stun, 0);
+    assert.equal(dredger.flankers[1].cast, 12124);
+    for (const t of [hunt, resumed]) advance(t, 12150);
+    assert(!rules.frost.shattered(dredger));
+    assert.equal(r.packWorld(hunt), r.packWorld(resumed));
+  }
+  {
     const crowd = Array.from({ length: 100 }, (_, i) => "Demo" + (i + 1));
     assert.deepEqual(
       [9, 10, 22, 23, 30, 31].map((n) => rules.frost.drones(n).length),

@@ -373,7 +373,13 @@ trace the squad’s aim before it fires. Lightning protection cuts the stun.
 Use `!rule style briar if drones==1` to delay each drone you hit.
 Destroy the squad before the first shot for an extra rare roll on the core.
 
-At the dredger stop in Rimewater, two lynxes hunt with the silver elder.
+At the return stop in Rimewater, two frost drones guard the dredger.
+Damage left over after breaking a drone carries into the shell.
+Ice sparks trace each shot. Cleats block it and cold resistance shortens
+the chill. The same Briar rule delays these drones. Stop both shots for
+an extra rare roll on the core.
+
+On the southern trail, two lynxes hunt with the silver elder.
 Each bite can restore two health to the attacking cat. Cleats block the
 bite. Kill both without letting either heal for an extra rare roll on the elder.
 

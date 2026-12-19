@@ -75,7 +75,7 @@ export function hazard(pack?: Pack) {
   if (!pack || pack.rank) return;
   if (pack.spirits?.some((s) => s.health)) return pack.guard === "drake" ? "brood" : "ward";
   if (!pack.flankers?.some((s) => s.health)) return;
-  if (pack.engine === "reaper") return "drones";
+  if (pack.engine === "reaper" || pack.engine === "dredger") return "drones";
   if (pack.engine === "sower") return "carts";
   if (pack.leech) return "leech";
   if (pack.thorns) return "thorns";
@@ -165,7 +165,8 @@ export function advance<T extends Hunter>(
     }
     spirit.cast = tick;
     spirit.windup = reeds ? 16 : moths ? 38 : pack.engine ? 36 : pack.flankers ? 24 : 34;
-    if (((pack.spirits && !moths) || pack.leech) && target.grip) continue;
+    if (((pack.spirits && !moths) || pack.leech || pack.engine === "dredger") && target.grip)
+      continue;
     if (pack.leech && spirit.health < spirit.max) {
       spirit.health = Math.min(spirit.max, spirit.health + 2);
       spirit.fed = tick;
@@ -248,7 +249,17 @@ export function validate(
   pack: Pack,
   tick: number,
   seats: number,
-  site?: "keeper" | "drake" | "mere" | "ridge" | "den" | "orchard" | "shelf" | "reaper" | "sower",
+  site?:
+    | "keeper"
+    | "drake"
+    | "mere"
+    | "ridge"
+    | "den"
+    | "orchard"
+    | "shelf"
+    | "reaper"
+    | "sower"
+    | "dredger",
 ) {
   const valid = (n: number, max: number) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   const pair = pack.spirits ?? pack.flankers;
@@ -270,7 +281,8 @@ export function validate(
       (pair.length === 4 || pair.length === 6);
     const flight =
       moths && !herd && Array.isArray(pair) && (pair.length === 4 || pair.length === 6);
-    const machine = (site === "reaper" || site === "sower") && pack.engine === site;
+    const machine =
+      (site === "reaper" || site === "sower" || site === "dredger") && pack.engine === site;
     if (
       (herd
         ? (!machine &&

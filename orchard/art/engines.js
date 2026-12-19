@@ -390,44 +390,58 @@ const dronePositions = [
 ];
 function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
   const powder = pack.engine === "sower";
-  const body = casting(powder ? "powder cart" : "shock drone", (ink, _dab, noise) => {
-    const pull = rake(ink, noise);
-    for (let i = 0; i < 18; i++) {
-      const x = i * 5 - 43,
-        y = -23 + Math.abs(x) * 0.38;
-      pull(x, y, x + 4, 22, 11, "#392d30");
-      pull(x, y, x, 11, 8, ["#8e4f30", "#624539", "#855136", "#625346"][i % 4]);
-      pull(x - 2, y - 3, x - 3, y + 5 + noise() * 10, 5, "#cc955d");
-    }
-    for (const y of [-3, 13]) {
-      pull(-49, y, 52, y - 4, 11, "#413834");
-      pull(-47, y - 4, 40, y - 7, 4, "#9d9276");
-    }
-    if (powder) {
-      for (const [cx, cy] of [
-        [-21, -16],
-        [18, -18],
-        [0, -29],
-      ]) {
-        for (let i = -4; i <= 4; i++) {
-          const x = cx + i * 4;
-          const tip = cy - 18 + Math.abs(i) * 3 + noise() * 3;
-          pull(cx + i * 2, cy + 11, x, tip, 7, i > 1 ? "#70352a" : i < 0 ? "#c16a32" : "#9c472b");
-          pull(x, tip, cx + i * 3, cy, 3, i < 1 ? "#ffca61" : "#f78532");
+  const ice = pack.engine === "dredger";
+  const body = casting(
+    ice ? "ice drone" : powder ? "powder cart" : "shock drone",
+    (ink, _dab, noise) => {
+      const pull = rake(ink, noise);
+      for (let i = 0; i < 18; i++) {
+        const x = i * 5 - 43,
+          y = -23 + Math.abs(x) * 0.38;
+        pull(x, y, x + 4, 22, 11, "#392d30");
+        pull(x, y, x, 11, 8, ["#8e4f30", "#624539", "#855136", "#625346"][i % 4]);
+        pull(x - 2, y - 3, x - 3, y + 5 + noise() * 10, 5, "#cc955d");
+      }
+      for (const y of [-3, 13]) {
+        pull(-49, y, 52, y - 4, 11, "#413834");
+        pull(-47, y - 4, 40, y - 7, 4, "#9d9276");
+      }
+      if (powder) {
+        for (const [cx, cy] of [
+          [-21, -16],
+          [18, -18],
+          [0, -29],
+        ]) {
+          for (let i = -4; i <= 4; i++) {
+            const x = cx + i * 4;
+            const tip = cy - 18 + Math.abs(i) * 3 + noise() * 3;
+            pull(cx + i * 2, cy + 11, x, tip, 7, i > 1 ? "#70352a" : i < 0 ? "#c16a32" : "#9c472b");
+            pull(x, tip, cx + i * 3, cy, 3, i < 1 ? "#ffca61" : "#f78532");
+          }
+          pull(cx - 7, cy - 18, cx + 5, cy - 20, 6, "#563b31");
+          pull(cx - 4, cy - 20, cx - 10, cy - 29, 4, "#efd78a");
         }
-        pull(cx - 7, cy - 18, cx + 5, cy - 20, 6, "#563b31");
-        pull(cx - 4, cy - 20, cx - 10, cy - 29, 4, "#efd78a");
+        return;
       }
-      return;
-    }
-    for (const x of [-19, 16]) {
-      pull(x, -13, x - 6, -44, 13, "#434348");
-      for (let i = 0; i < 4; i++) {
-        const y = -19 - i * 7;
-        pull(x - 14, y, x + 4, y - 2, 6, i % 2 ? "#8b8872" : "#c7b68e");
+      if (ice) {
+        for (let i = -5; i <= 5; i++) {
+          const x = i * 6;
+          const tip = -50 + noise() * 18 + Math.abs(x) * 0.35;
+          pull(x, -6, x * 1.4 - 6, tip, 10, "#315467");
+          pull(x - 2, -9, x * 1.4 - 8, tip, 6, i % 2 ? "#83c0c4" : "#5694a5");
+          pull(x * 1.4 - 10, tip, x - 4, tip + 12, 3, "#e1f8ec");
+        }
+        return;
       }
-    }
-  });
+      for (const x of [-19, 16]) {
+        pull(x, -13, x - 6, -44, 13, "#434348");
+        for (let i = 0; i < 4; i++) {
+          const y = -19 - i * 7;
+          pull(x - 14, y, x + 4, y - 2, 6, i % 2 ? "#8b8872" : "#c7b68e");
+        }
+      }
+    },
+  );
   for (const [i, drone] of pack.flankers.entries()) {
     const age = clock - (drone.fall ?? Infinity);
     const fall = smoothUnit(age / 9);
@@ -508,7 +522,7 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
       lamp.addColorStop(1, "#167ce700");
       ellipse(x, height - 17, 36, 36, lamp);
       const victim = town.crew[drone.aim];
-      if (pack.flankers.length > 2 && charge && victim?.fighting) {
+      if ((ice || pack.flankers.length > 2) && charge && victim?.fighting) {
         const [tx, ty] = shorePoint(victim, victim.progress);
         pen.save();
         pen.globalAlpha *= charge;
@@ -528,7 +542,23 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing) {
         }
         pen.restore();
       }
-      if (since < 4 && victim?.fighting && victim.knock === drone.cast) {
+      if (ice && since < 6 && victim?.fighting) {
+        const [tx, ty] = shorePoint(victim, victim.progress);
+        const t = smoothUnit(since / 3);
+        const px = x + (tx * facing - x) * t;
+        const py = height - 17 + (ty - height - 7) * t;
+        pen.globalAlpha *= 1 - smoothUnit((since - 3) / 3);
+        for (let n = 0; n < 14; n++) {
+          const radius = (2 + Math.max(0, since - 2) * 6) * (0.6 + 0.4 * Math.sin(11 * n));
+          ellipse(
+            px + radius * Math.cos(n * 5),
+            py + radius * Math.sin(n * 5),
+            3,
+            2,
+            n % 2 ? "#85dcff" : "#ecffff",
+          );
+        }
+      } else if (!ice && since < 4 && victim?.fighting && victim.knock === drone.cast) {
         const [tx, ty] = shorePoint(victim, victim.progress);
         let px = x,
           py = height - 17;

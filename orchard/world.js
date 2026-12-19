@@ -538,7 +538,7 @@ function newPacks(journeys = 0, age = journeys, hunters, southHunters = 0, lockC
   }
   if (engine) packs[0].engine = engine;
   if (engine === "reaper") packs[0].flankers = orchardRules.frost.drones(hunters ?? 0);
-  if (engine === "sower") packs[0].flankers = orchardRules.frost.brood(0);
+  if (engine === "sower" || engine === "dredger") packs[0].flankers = orchardRules.frost.brood(0);
   if (guard) packs[2].guard = guard;
   if (guard === "keeper") packs[2].spirits = orchardRules.frost.gardenFlight(southHunters);
   if (guard === "drake") packs[2].spirits = orchardRules.frost.brood(0);
@@ -772,6 +772,10 @@ function hunt(town, pack, place) {
     hunters,
     town.tick,
     (target, ticks) => {
+      if (pack.engine === "dredger") {
+        target.chilled = town.tick;
+        return roadStagger(target, ticks, "cold");
+      }
       if (pack.nova) {
         if (huntStyle(target)) return 0;
         target.chilled = town.tick;
@@ -906,7 +910,14 @@ function hunt(town, pack, place) {
       strike.damage +
       progression.aimedShot(member, impact?.style, pack, town.tick) +
       progression.counterShot(member, impact?.style, pack, town.tick);
-    const removed = beforeHit - Math.max(0, victim.health);
+    // The ice drones draw from the dredger's shell. A crushing blow
+    // carries through the coupling, leaving the leader to take the last hit.
+    const spill =
+      escort && pack.engine === "dredger" && victim.health < 0
+        ? Math.min(pack.health - 1, -victim.health)
+        : 0;
+    if (spill) pack.health -= spill;
+    const removed = beforeHit - Math.max(0, victim.health) + spill;
     const contact = orchardRules.combat.impact(
       pack,
       town.tick,
