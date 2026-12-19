@@ -101,12 +101,7 @@ function castPart(ink, { engine, stage }, running = null) {
     face(0, -1, 13, 15, "green");
     ink.translate(0, -1);
     ink.scale(0.87, 1);
-    for (let i = 0; i < 8; i++) {
-      face(0, -9, 2.8, 4, "bore");
-      if ([0, 3, 4].includes(i)) face(0, -9, 1.8, 2.9);
-      face(0, -14, 0.9, 0.8);
-      ink.rotate(Math.PI / 4);
-    }
+    seedPockets(ink);
     face(0, 0, 5, 5);
     face(0, 0, 2.4, 2.5, "bore");
   } else {
@@ -130,4 +125,13 @@ function castPart(ink, { engine, stage }, running = null) {
     strut(ink, 0, -11, 0, -17, 5);
   }
   ink.restore();
+}
+
+function seedPockets(ink) {
+  for (let i = 0; i < 8; i++) {
+    fittingBoss(ink, 0, -9, 2.8, 4, "bore");
+    if ([0, 3, 4].includes(i)) fittingBoss(ink, 0, -9, 1.8, 2.9, "brass");
+    fittingBoss(ink, 0, -14, 0.9, 0.8, "brass");
+    ink.rotate(Math.PI / 4);
+  }
 }

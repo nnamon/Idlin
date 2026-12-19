@@ -37,8 +37,7 @@ function orangery() {
     });
     return gradient;
   };
-  const bronze = (left, right) =>
-    wash(left, right, "#392c30", "#895035", "#ca935c", "#865339", "#482e2a", "#88623e");
+
   const arch = "M208 275V232Q210 210 234 196Q259 210 261 232V275Z";
   mark(arch, "#19262a", 6);
   mark(arch, "#a28358", 1.4);
@@ -174,103 +173,73 @@ function orangery() {
   dab(1, 1, 33, 5, "#141c2780");
   for (const side of [-1, 1]) {
     const left = side * 10;
-    mark(`M${left} 0v-51`, "#231d21", 5);
-    mark(`M${left - 1} 0v-51`, "#c69258", 1.6);
+
+    strut(brush, left, 0, left, -51, 5);
   }
-  mark("M-14 -22H14L10 -6H-10Z", bronze(-14, 14));
-  for (let index = -10; index <= 10; index += 3) mark(`M${index} -20v13`, "#522926", 0.8);
-  for (const level of [-49, -21, -16, -7]) {
-    dab(0, level, 14, 2.5, "#271f24");
-    dab(0, level - 1, 14, 1.8, bronze(-14, 14));
-    dab(-5, level - 0.15, 3.6, 0.48, "#eec48c");
-  }
-  mark("M0 -57V-22", "#171d27", 4);
-  for (let level = -53; level < -23; level += 3) mark(`M-2 ${level}l4 -1`, "#baa277", 1);
-  mark("M-12 -52Q-2 -53 0 -61Q4 -54 12 -52Z", bronze(-12, 12));
-  dab(0, -61, 2.3, 3, "#ecd490");
+  for (let x = -12; x <= 12; x += 3) strut(brush, x, -22, x * 0.78, -6, 4, "oak");
+  for (const y of [-49, -21, -16, -7]) fittingBoss(brush, 0, y, 15, 2.8, "brass");
+  strut(brush, 0, -57, 0, -22, 5);
+  for (let y = -53; y < -23; y += 3) strut(brush, -2, y, 2, y - 1, 1.5);
+  fittingBoss(brush, 0, -54, 12, 4, "brass");
+  fittingBoss(brush, 0, -59, 4, 5, "iron");
   brush.restore();
-  const pipe = "M232 281V291Q232 296 237 296Q245 296 245 303V337Q245 341 240 341H234";
-  mark(pipe, "#241d20", 4.7);
-  mark(pipe, "#8d5437", 3.5);
-  mark(pipe, "#b1774b", 1.6);
-  mark("M231 282V291Q231 297 237 297Q244 297 244 303V336", "#dfb77d", 0.65);
-  mark(
-    "M242 306H248V333H242Z",
-    wash(242, 248, "#231a21", "#905132", "#d19556", "#633526", "#352426"),
-  );
-  mark("M243 308H247V331H243Z", wash(243, 247, "#193535", "#487474", "#162329"));
-  for (const level of [302, 306, 308, 331, 333, 337]) {
-    dab(245, level, 4.36, 1.32, "#342533");
-    dab(245, level - 0.55, 4.36, 0.75, "#a86844");
-    dab(243, level - 0.82, 1.14, 0.55, "#ebc89c");
-  }
-  dab(234, 341, 1.62, 4.23, "#442d21");
-  dab(233.6, 340, 1, 3.2, "#c18d55");
+  strut(brush, 232, 281, 232, 296, 5);
+  pressGlass(brush, 245, 296);
   return layer;
 }
+
+function pressGlass(ink, x, top) {
+  strut(ink, 232, top, x, top, 4);
+  strut(ink, x, top, x, 341, 5);
+  strut(ink, x, 341, 232, 341, 4);
+  for (const y of [top, 341, 306, 309, 331, 334]) fittingBoss(ink, x, y, 4.7, 1.6, "brass");
+  fittingBoss(ink, x, 320, 3, 12, "green");
+  strut(ink, x - 1, 310, x - 1, 330, 0.85);
+}
 function showSeedWheel(fraction) {
-  const { path, rod, disc, wash } = ironwork(pen);
   const operator = town.crew.find((member) => member.garden && member.work?.tendingResin);
   const turn = operator ? (operator.work.resinAge + fraction) / 39 : 0;
   const phase = 2 * Math.PI * (turn - Math.sin(2 * Math.PI * turn) / (2 * Math.PI));
-  const joint = "M232 290Q220 290 220 300V332Q220 341 232 341";
-  path(joint, "#211b23", 5);
-  path(joint, "#935236", 3.5);
-  path(joint, "#d6a065", 1);
-  path("M216 305H224V334H216Z", "#291e23");
-  path("M217 306H223V333H217Z", wash(217, 0, 223, 0, "#14222b", "#547367", "#203639"));
-  for (const base of [305, 308, 331, 334]) {
-    disc(220, base, 5, 1.5, "#482c26");
-    disc(220, base - 0.7, 4.6, 1, wash(215, 0, 225, 0, "#7c4932", "#ebc988", "#8c5236", "#49242a"));
-  }
-  rod(218.5, 310, 218.5, 328, 0.68, "#d3f1d5a0");
+
+  pressGlass(pen, 220, 290);
+  fittingBoss(pen, 232, 243, 13.5, 13.5, "brass");
+  fittingBoss(pen, 232, 242, 12, 12, "green");
   pen.save();
   pen.translate(232, 242);
-  disc(0, 1.6, 13.5, 13.5, "#211a21");
-  disc(0, 0, 12.7, 12.7, wash(-10, -10, 8, 10, "#efd295", "#815839", "#36262a"));
-  disc(0, 0, 11.4, 11.4, wash(-5, -11, 7, 11, "#97b6a0", "#507872", "#1d3336"));
-  path("M-12 0A12 12 0 0 1 4 -11.32", "#fbe2af", 0.8);
   pen.rotate(phase);
-  for (let pocket = 0; pocket < 8; pocket++) {
-    const slot = "M0 -10Q-4.5 -7.5 0 -4Q4.5 -7.5 0 -10Z";
-    path(slot, "#d2b770", 0.83);
-    path(slot, "#201c23");
-    if ([0, 3, 4].includes(pocket)) disc(0, -7, 1.27, 1.98, "#ecaf57");
-    pen.rotate(Math.PI / 4);
-  }
+  pen.scale(0.75, 0.75);
+  seedPockets(pen);
   pen.restore();
-  disc(232, 242, 4.1, 4.1, "#35262b");
-  disc(232, 242, 3.3, 3.3, wash(230, 239, 235, 245, "#ffda98", "#b0693c", "#593026"));
-  disc(232, 242, 1.4, 1.4, "#402831");
+  fittingBoss(pen, 232, 242, 4, 4, "brass");
+  fittingBoss(pen, 232, 242, 1.7, 1.7, "bore");
 }
 function showResinMeter(fraction) {
-  const { path, rod, disc, wash } = ironwork(pen);
   const worker =
     town.phase === "travel" &&
     town.crew.find((m) => m.distill && m.work?.resinAge >= 0 && m.work.resinAge < 53);
   const age = worker ? worker.work.resinAge + fraction : 0;
-  const bronze = wash(224, 0, 240, 0, "#46272a", "#c58b52", "#ebc894", "#75402b", "#382733");
-  path("M232 293V301M226 301H238M226 301V331M238 301V331", "#291e25", 4);
-  path("M232 293V301M226 301H238M226 301V331M238 301V331", bronze, 2);
+
+  strut(pen, 232, 293, 232, 301, 4);
+  strut(pen, 226, 301, 238, 301, 4);
   for (const [i, x] of [226, 238].entries()) {
     const fill = smoothUnit((age - 7 - i * 12) / 15) * (1 - smoothUnit((age - 39 - i * 5) / 8));
-    path(`M${x - 3} 308h6v18h-6Z`, "#202731");
+
+    strut(pen, x, 301, x, 331, 4);
+    fittingBoss(pen, x, 317, 3.5, 11, "green");
     if (fill > 0) {
-      pen.fillStyle = wash(x - 2, 0, x + 2, 0, "#80311c", "#ffb746", "#9f4529");
+      pen.fillStyle = "#c16b31";
       pen.fillRect(x - 2, 325 - 16 * fill, 4, 16 * fill);
-      disc(x, 325 - 16 * fill, 2, 0.75, "#ffe2a2");
+      pen.fillStyle = "#ffd681";
+      pen.fillRect(x - 1, 325 - 16 * fill, 1, 16 * fill);
+      fittingBoss(pen, x, 325 - 16 * fill, 2, 1, "brass");
     }
-    rod(x - 1.4, 309, x - 1.4, 324, 0.62, "#d8f6f1bc");
-    for (const y of [308, 325]) {
-      disc(x, y, 4, 1.6, "#241922");
-      disc(x, y - 0.65, 3.7, 1.1, bronze);
-    }
+    for (const y of [308, 325]) fittingBoss(pen, x, y, 4, 1.6, "brass");
   }
-  disc(232, 301, 5.6, 5.6, "#40272a");
-  disc(232, 301, 4.8, 4.8, bronze);
-  disc(232, 301, 3.7, 3.7, "#233532");
+  fittingBoss(pen, 232, 301, 5.6, 5.6, "brass");
+  fittingBoss(pen, 232, 301, 4, 4, "bore");
   const angle = 2 * Math.PI * smoothUnit(age / 52);
-  rod(232, 301, 232 + 3 * Math.sin(angle), 301 - 3 * Math.cos(angle), 1.2, "#ffd793");
+  strut(pen, 232, 301, 232 + 3 * Math.sin(angle), 301 - 3 * Math.cos(angle), 1.4);
+  fittingBoss(pen, 232 + 3 * Math.sin(angle), 301 - 3 * Math.cos(angle), 1.3, 1.3, "brass");
 }
 let gardenLayer;
 function showGarden(camera, fraction) {
@@ -286,13 +255,10 @@ function showGarden(camera, fraction) {
     town.stores?.Pears != null ||
     town.crew.some((m) => m.bottling || m.cordial || m.work?.bottled)
   ) {
-    const { path, rod } = ironwork(pen);
-    path("M219 277H245L247 281H217Z", "#372421");
-    rod(218, 279, 246, 279, 1.1, "#c69258");
+    strut(pen, 219, 279, 245, 279, 5, "oak");
     for (const x of [226, 238]) {
-      rod(x, 256, x, 260, 3.6, "#302326");
-      rod(x - 0.6, 256, x - 0.6, 260, 1, "#e1b376");
-      rod(x - 2, 256, x + 2, 256, 1.8, "#a66139");
+      strut(pen, x, 256, x, 261, 4);
+      fittingBoss(pen, x, 256, 3, 1.5, "brass");
     }
   }
   for (const [home, center, sign] of [
@@ -341,22 +307,13 @@ function showGarden(camera, fraction) {
     const hub = 286 - 50 * scale;
     const age = (work?.resinAge ?? -20) + fraction;
     const lift = 18 * (1 - smoothUnit((age + 9) / 9) + smoothUnit((age - 39) / 8));
-    line(axle, hub - 18, axle, hub, "#382928", 3);
-    line(axle - 0.6, hub - 18, axle - 0.6, hub, "#b78651", 0.9);
-    line(axle, hub - 18, 232 - sign * 10, 235, "#5d402f", 2);
+    strut(pen, axle, hub - 18, axle, hub, 3.5);
+    strut(pen, axle, hub - 18, 232 - sign * 10, 235, 2.5);
     pen.translate(axle, hub - lift);
     pen.scale(sign, 1);
     pen.rotate(turn * Math.PI * 2);
-    ellipse(0, 0, 7.5, 7.5, "#30262a");
-    pen.strokeStyle = "#d59c5d";
-    pen.lineWidth = 1.5;
-    pen.stroke();
-    for (let spoke = 0; spoke < 6; spoke++) {
-      line(0, 0, 7, 0, "#af7f4a", 1);
-      pen.rotate(Math.PI / 3);
-    }
-    ellipse(0, 0, 2, 2, "#eabd80");
-    ellipse(7 * scale, 0, 1.5, 1.5, "#fff2c0");
+    bearing(pen, 0, 0, 8.5, 0, 6);
+    fittingBoss(pen, 7 * scale, 0, 1.5, 1.5, "brass");
     pen.restore();
   }
   for (let index = 0; index < (town.balm?.length || 0); index++) {
