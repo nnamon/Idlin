@@ -21,6 +21,34 @@ for (const rules of [require("./rules.ts"), bundle]) {
       assert(r.programs.edit(member, "rule style briar if ward==1"));
     for (const member of swords.crew)
       assert(r.programs.edit(member, "rule style musket if drones==1"));
+    const melee = r.valley(roster, true);
+    melee.voyage = true;
+    const oak = (city) => city.expedition.sites.find((s) => s.id === "bog-oak");
+    for (const m of swords.crew) assert(r.programs.edit(m, "rule style musket if carts==1"));
+    while (!melee.expedition) {
+      assert(melee.tick < 5000);
+      r.stepVoyage(melee);
+    }
+    assert.equal(oak(melee).flankers.length, 2);
+    let beforeBlast;
+    while (!oak(melee).flankers.some((cart) => cart.cast)) {
+      assert(melee.expedition.tick < 400);
+      beforeBlast = melee.expedition.crew.map((m) => m.wounds);
+      r.stepVoyage(melee);
+    }
+    const blast = melee.expedition.tick;
+    const wounded = melee.expedition.crew.filter(
+      (m) => m.site === oak(melee) && m.state === "hurt" && m.beat === 0,
+    );
+    assert.equal(wounded.length, 1);
+    assert.equal(wounded[0].wounds, beforeBlast[wounded[0].index] + 1);
+    const resumed = r.unpackWorld(r.packWorld(melee), roster);
+    for (let i = 0; i < 40; i++) {
+      r.stepVoyage(melee);
+      r.stepVoyage(resumed);
+    }
+    assert.equal(r.packWorld(melee), r.packWorld(resumed));
+    assert(oak(melee).flankers.every((cart) => cart.cast >= blast && cart.cast === cart.fall));
     const copper = (city) => city.expedition.sites.find((s) => s.id === "copper");
     const silver = (city) => city.expedition.sites.find((site) => site.id === "silver");
     const amber = (city) => city.expedition.sites.find((site) => site.id === "amber");
@@ -89,6 +117,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
     const invalid = JSON.parse(r.packWorld(town));
     invalid.town.expedition.sites.find((s) => s.id === "silver").spirits[0].castAim = 100;
     assert.throws(() => r.unpackWorld(JSON.stringify(invalid), roster));
+    assert(
+      swords.expedition.crew
+        .filter((m) => m.site === oak(swords))
+        .every((m) => m.style === "Musket"),
+    );
     const mine = copper(town);
     while (!field.shots.some((s) => s.site === mine && s.spirit === 0)) {
       assert(field.tick < 340);
@@ -146,6 +179,7 @@ for (const rules of [require("./rules.ts"), bundle]) {
         .filter((m) => m.site === copper(swords))
         .every((m) => m.style === "Musket"),
     );
+    assert(oak(swords).flankers.every((cart) => !cart.health && cart.cast === undefined));
     assert(copper(swords).flankers.every((s) => !s.health && s.cast === undefined));
     assert.equal(r.packWorld(warned), r.packWorld(town));
     assert.equal(r.packWorld(flash), r.packWorld(town));

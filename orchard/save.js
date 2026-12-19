@@ -552,7 +552,9 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       if (site.spirits !== undefined || site.flankers !== undefined) {
         if (
           (site.flankers !== undefined
-            ? site.engine !== "reaper" || site.danger !== site.engine || site.spirits !== undefined
+            ? (site.engine !== "reaper" && site.engine !== "sower") ||
+              site.danger !== site.engine ||
+              site.spirits !== undefined
             : (site.guard !== "drake" && site.guard !== "keeper") || site.danger !== site.guard) ||
           !Array.isArray(escorts) ||
           escorts.length !== 2 ||
@@ -561,7 +563,8 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
           throw Error("Invalid Basin escorts");
         orchardRules.frost.validate(site, field.tick, field.crew.length, site.engine ?? site.guard);
         for (const spirit of escorts) {
-          if (site.guard !== "drake" && spirit.cast !== undefined) {
+          if (site.engine === "sower" && spirit.windup) throw Error("Unexpected powder windup");
+          if ((site.guard === "keeper" || site.engine === "reaper") && spirit.cast !== undefined) {
             if (!Number.isSafeInteger(spirit.castAim) || !field.crew[spirit.castAim])
               throw Error("Invalid escort target");
           } else if (spirit.castAim !== undefined) throw Error("Unexpected escort target");

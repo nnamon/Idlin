@@ -384,6 +384,7 @@ function stepVoyage(town, arrivals) {
   for (const site of field.sites) {
     if (field.crew.filter((m) => m.site === site).length < 4) continue;
     if (site.engine === "reaper") site.flankers = orchardRules.frost.drones(4);
+    else if (site.engine === "sower") site.flankers = orchardRules.frost.brood(0);
     else if (site.guard === "drake" || site.guard === "keeper")
       site.spirits = orchardRules.frost.brood(0);
   }

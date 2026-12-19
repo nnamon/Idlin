@@ -519,6 +519,9 @@ guard the drake. Each wounds the first scout to shoot it. Use
 At Silver, Tin and Quartz, parties of four or more face two moths beside
 the keeper. Amber sparks gather on the scout about to take a wound. Use
 `!rule style briar if ward==1` to give the party longer to kill the moths.
+At Bog Oak, Resin and Pitch, four or more scouts draw two powder carts.
+A Sword kill sets off a cart and wounds the attacker. Ranged kills disarm it.
+Use `!rule style bow if carts==1` to switch before the fight.
 At Copper, Slate and Lead, parties of four or more face two shock drones.
 Blue sparks point to the scout each one will wound. Briar delays the discharge.
 Use `!rule style musket if drones==1` to try to destroy them first.

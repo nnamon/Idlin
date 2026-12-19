@@ -217,7 +217,15 @@ function basinHit(
     young.hit = tick;
     if (!young.health) young.fall = tick;
     orchardRules.combat.impact(site, tick, name, crit, dealt, young.health).spirit = slot;
-    if (site.guard === "keeper" || site.flankers) {
+    if (site.engine === "sower") {
+      if (!young.health && style === "Sword") {
+        const attacker = world.crew.find((m) => m.name === name);
+        if (attacker?.site === site && attacker.state === "fight") {
+          young.cast = tick;
+          orchardRules.basinCombat.wound(world, attacker, loseFieldKit);
+        }
+      }
+    } else if (site.guard === "keeper" || site.flankers) {
       if (style === "Briar" && young.windup)
         young.windup = Math.min(60, young.windup + (hold ?? 5));
     } else if (style !== "Sword" && young.cast === undefined) {
@@ -512,6 +520,7 @@ function stepBasin(world, town) {
       basinHit(site, style, tick, name, crit, damage, hold, slot, world),
   );
   for (const site of world.sites) {
+    if (site.engine === "sower") continue;
     const escorts = site.flankers ?? (site.guard === "keeper" ? site.spirits : undefined);
     if (!escorts?.some((s) => s.health)) continue;
     const fighters = world.crew.filter((m) => m.site === site && m.state === "fight");

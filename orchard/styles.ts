@@ -76,7 +76,7 @@ function select(
       brood: Number(escort === "drake" || foe === "brood"),
       thorns: Number(foe === "thorns"),
       nova: Number(foe === "nova"),
-      carts: Number(foe === "carts"),
+      carts: Number(escort === "sower" || foe === "carts"),
       drones: Number(escort === "reaper" || foe === "drones"),
       ward: Number(escort === "keeper" || foe === "ward"),
       leech: Number(foe === "leech"),

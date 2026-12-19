@@ -462,12 +462,14 @@ function engineEscorts(pack, left, base, clock, remaining, targets, facing, fiel
     const since = clock - (drone.cast ?? -100);
     if (powder) {
       if (age < 0 || since < 11) {
-        const fuse = orchardRules.frost.retreatThreshold(
-          pack,
-          i,
-          drone.cast ?? town.tick,
-          loot.huntTier(town.journeys),
-        );
+        const fuse = field
+          ? 0
+          : orchardRules.frost.retreatThreshold(
+              pack,
+              i,
+              drone.cast ?? town.tick,
+              loot.huntTier(town.journeys),
+            );
         const hot =
           age >= 0
             ? 1 - since / 11
