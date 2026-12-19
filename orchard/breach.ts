@@ -107,7 +107,8 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
     current = m.life ? "Trail · " + m.life + " HP. " : "Fallen until next landing. ";
   }
   const pieces = m.loot ?? [];
-  const room = loot.capacity - loot.load(pieces) + loot.stashCapacity - loot.stashed(pieces);
+  const free = loot.capacity - loot.load(pieces);
+  const room = free + loot.stashCapacity - loot.stashed(pieces);
   const space =
     room >= 3
       ? ""
@@ -122,6 +123,7 @@ export function describe(m: Citizen, battle?: Battle, onTrail = false) {
     " · " +
     (m.guarding ? "guard" : "press") +
     "." +
+    (!free && room ? " Trail bag full. Check !bag." : "") +
     space +
     " !risk edge skips leaders. !risk keep or !risk titan stakes worn gear. !risk guard, !risk press or !risk auto. !help defence. !ready N equips at departure."
   );

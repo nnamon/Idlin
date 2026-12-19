@@ -870,7 +870,12 @@ export function order(town: Town, member: Member, command: string) {
     member.readyGear = id;
     return true;
   }
-  if (town.expedition || (town.phase !== "travel" && !command.startsWith("salvage "))) return false;
+  const onHunt = town.phase === "landing" || town.phase === "boarding";
+  if (
+    town.expedition ||
+    (town.phase !== "travel" && !(onHunt && /^(stash|salvage) /.test(command)))
+  )
+    return false;
   const accept = /^accept ([1-9][0-9]*)$/.exec(command);
   if (accept) {
     for (const donor of town.crew) {
@@ -917,7 +922,7 @@ export function order(town: Town, member: Member, command: string) {
     return true;
   }
   if (verb === "stash" || verb === "take") {
-    if (transfer(member.loot, piece) !== verb) return false;
+    if (member.readyGear === piece.id || transfer(member.loot, piece) !== verb) return false;
     piece.state = verb === "stash" ? "stashed" : "stored";
     return true;
   }
@@ -1155,14 +1160,9 @@ export function inventory(
   if (/^!stock(?: |$)/.test(message)) return stockReply(town, member.stash ?? 0, message);
   const pieces = (member.loot ?? []).filter((p) => !lost || p.state !== "worn");
   const serial = /^!item ([1-9][0-9]*)$/.exec(message);
-  const label = (p: Piece) =>
-    "#" +
-    p.id +
-    " " +
-    title(p.item) +
-    " (" +
-    (p.id === member.readyGear ? "next hunt" : p.offer ? "offered" : p.state) +
-    ")";
+  const status = (p: Piece) =>
+    p.id === member.readyGear ? "next hunt" : p.offer ? "offered" : p.state;
+  const label = (p: Piece) => "#" + p.id + " " + title(p.item) + " (" + status(p) + ")";
   if (serial) {
     const piece = pieces.find((p) => p.id === Number(serial[1]));
     if (!piece) return { accepted: false, hint: "No such item in your gear. Try !bag." };
@@ -1185,15 +1185,28 @@ export function inventory(
     "Bag " + load(pieces) + "/" + capacity + " · Stash " + stashed(pieces) + "/" + stashCapacity;
   if (!pieces.length)
     return { accepted: true, help: header + " · No gear yet.", example: "!help hunt" };
-  const rows = pieces.sort((a, b) => a.id - b.id).slice((page - 1) * 3, page * 3);
-  return {
-    accepted: true,
-    help:
-      [header, "Page " + page + "/" + pages, ...rows.map(label)].join(" · ") +
-      (page < pages ? ". Next page with !bag " + (page + 1) : "") +
-      ". Inspect with",
-    example: "!item " + rows[0]!.id,
-  };
+  pieces.sort((a, b) => a.id - b.id);
+  const rows = pieces.slice((page - 1) * 3, page * 3);
+  let warning = "";
+  if (load(pieces) >= capacity) {
+    const spare = pieces.find(
+      (p) => p.state === "stored" && !p.offer && p.id !== member.readyGear && isRolled(p.item),
+    );
+    warning = !spare
+      ? "Full. No trail drops."
+      : stashed(pieces) < stashCapacity
+        ? "Full. !stash " + spare.id + " frees a slot."
+        : "Full. !salvage N destroys stored gear.";
+  }
+  const example = "!item " + rows[0]!.id;
+  const pageText = (labels: string[]) =>
+    [header, warning, "Page " + page + "/" + pages, ...labels].filter(Boolean).join(" · ") +
+    (page < pages ? ". Next !bag " + (page + 1) : "") +
+    ". Inspect with";
+  let help = pageText(rows.map(label));
+  if (help.length + 1 + example.length > 280)
+    help = pageText(rows.map((p) => "#" + p.id + " " + status(p)));
+  return { accepted: true, help, example };
 }
 
 type Stat = {

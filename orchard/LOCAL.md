@@ -666,10 +666,12 @@ upgrade, taking off the tawny mantle before the clasp closes makes
 a separate silver mantle for one glass. Without glass, you keep the
 fur for a later crossing.
 
-During travel outside the Basin, `!stash 39` moves a stored hunt item
-to one of twelve places aboard. Use `!store 39` first if you wear it.
-An offered piece must stay in the bag. A stashed piece keeps its number
-and rolls through a fall or missed departure. It gives no bonuses.
+Regional drops need bag space. When the bag fills, check `!bag` for a
+spare you can move. During hunts, boarding or travel, `!stash 39` moves
+a stored hunt item to one of twelve places aboard. Offered and queued
+pieces stay put. Use `!store 39` during travel first if you wear it.
+A stashed piece keeps its number and rolls through a fall or missed
+departure. It gives no bonuses.
 Use `!take 39` to put it back in a free bag place before wearing,
 giving or discarding it. The Loot card shows both counts.
 

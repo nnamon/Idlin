@@ -376,6 +376,10 @@ function orderInput(crew, owner, output = {}) {
               : "Equipping #" +
                 message.slice(7) +
                 " at departure. !ready cancel to keep your gear.";
+        else if (typeof message === "string" && message.startsWith("!stash "))
+          response.hint = accepted
+            ? "Stashed #" + message.slice(7) + ". One more bag slot for drops."
+            : "On hunts, boarding or travel choose a stored hunt item from !bag. Check for offers, queued gear or a full stash.";
         else if (typeof message === "string" && message.startsWith("!salvage "))
           response.hint = accepted
             ? "Salvaged #" + message.slice(9) + " for 4 city Hemp and 2 Wool."
