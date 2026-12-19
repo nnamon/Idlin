@@ -49,14 +49,16 @@ function passCountry(miles, west, east, fraction) {
     lighter(clock, true);
   }
   bankWeather(terrain, clock, packs);
-  if (winter) snowMill(packs[1], clock, true, terrain);
-  else gateWater(packs[1], clock, paths === slagTrails, paths === hillTrails);
-  if (terrain === 1) pen.translate(0, ridgeRise);
-  if (paths === lakeTrails) pen.translate(mereBerth, 0);
-  if (paths === hillTrails) pen.translate(...stepsBerth);
-  if (paths === slagTrails) pen.translate(calderBerth, 0);
-  for (const index of [0, 2])
-    clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
+  if (!town.hunt) {
+    if (winter) snowMill(packs[1], clock, true, terrain);
+    else gateWater(packs[1], clock, paths === slagTrails, paths === hillTrails);
+    if (terrain === 1) pen.translate(0, ridgeRise);
+    if (paths === lakeTrails) pen.translate(mereBerth, 0);
+    if (paths === hillTrails) pen.translate(...stepsBerth);
+    if (paths === slagTrails) pen.translate(calderBerth, 0);
+    for (const index of [0, 2])
+      clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
+  }
   if (opacity < 1) {
     pen.resetTransform();
     pen.globalAlpha = 1 - opacity;

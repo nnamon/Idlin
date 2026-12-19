@@ -149,10 +149,18 @@ for (const count of [15, 100]) {
   while (t.journeys < 6 && t.tick < 10300) {
     r.stepVoyage(t);
     if (restored) r.stepVoyage(restored);
-    if (t.journeys === 2)
-      for (const a of [...t.hunt.party, ...t.hunt.foes]) {
-        assert(a.x <= 747 || a.x >= 1002 || a.y <= 658 || a.y >= 919, "inside the ore hoist");
-      }
+    for (const a of [...t.hunt.party, ...t.hunt.foes, ...t.hunt.drops]) {
+      const { x, y } = a;
+      if (t.journeys === 0 && x > 966 && x < 1390) assert(y >= 563 && y <= 647, "off the lock");
+      if (t.journeys === 1) assert(x <= 1135 || x >= 1256 || y <= 657 || y >= 753, "in the firs");
+      if (t.journeys === 2)
+        assert(x <= 747 || x >= 1002 || y <= 658 || y >= 919, "inside the ore hoist");
+      if (t.journeys === 3)
+        assert(x <= 302 || x >= 648 || y <= 402 || y >= 519, "on the ice shelf");
+      if (t.journeys === 4) assert(x >= 1370 || y >= 876, "on the cypress terrace");
+      if (t.journeys === 5 && x > 975 && x < 1170)
+        assert(Math.min(Math.abs(y - 482), Math.abs(y - 594)) <= 19, "off the span");
+    }
     if (t.open <= 300 && t.phase === "landing")
       for (const d of t.hunt.drops)
         if (d.at === t.tick) {

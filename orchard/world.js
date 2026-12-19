@@ -3043,15 +3043,15 @@ const huntingGrounds = [
   [
     [810, 726],
     [802, 902],
-    [1380, 874],
-    [420, 756],
-    [1580, 620],
+    [1360, 793],
+    [450, 757],
+    [1500, 690],
   ],
   [
     [1270, 568],
     [1350, 780],
     [664, 662],
-    [502, 846],
+    [524, 775],
     [1650, 354],
   ],
   [
@@ -3059,13 +3059,13 @@ const huntingGrounds = [
     [1345, 743],
     [937, 713],
     [530, 691],
-    [413, 338],
+    [472, 363],
   ],
   [
     [1160, 877],
     [1460, 906],
     [703, 975],
-    [300, 519],
+    [555, 918],
     [1540, 597],
   ],
   [
@@ -3121,8 +3121,10 @@ function beginHunt(town) {
     const count = (camp === 3 ? 4 : 3) + Math.floor(party.length / 12);
     for (let k = 0; k < count; k++) {
       const [a, b] = point;
-      const u = a + ((k * 79 + 13 * camp) % 193) - 80,
-        v = b + ((k * 51 + camp * 17) % 123) - 65;
+      // Scatter around the camp without consuming the loot sequence.
+      const seed = Math.imul(1 + k + camp * 41 + town.journeys * 103, 0x9e3779b1) >>> 0;
+      const u = a + (seed % 203) - 101,
+        v = b + ((seed >>> 13) % 109) - 54;
       const boss = camp === 3 && k === 0;
       const elite = camp >= 2 && k === 0;
       const max =
@@ -3150,7 +3152,7 @@ function beginHunt(town) {
         tx: u,
         ty: v,
         swing: -100,
-        face: -1,
+        face: seed & 128 ? 1 : -1,
         phase: 1,
       });
       const enemy = foes.at(-1);
@@ -3168,57 +3170,107 @@ function gap(a, b) {
 // before walking along the wheels, in either direction.
 const hulls = [
   [0, 947, 544],
-  [0, 946, 706],
-  [0, 1430, 539],
+  [0, 990, 710],
+  [0, 1430, 546],
   [897, 1920, 525],
-  [399, 1338, 876],
+  [399, 1370, 876],
   [0, 946, 706],
 ];
-// Ground bounds are in the same 1920 by 1080 coordinates as the painted props.
-// At Calder the north path connects both sides of the hoist.
+// Walkable clearings in painting coordinates, including the ends of
+// the crossings. A step across a terrace edge can slide along it.
+const clearings = [
+  [
+    [486, 710, 550, 897],
+    [710, 966, 550, 711],
+    [966, 1390, 563, 647],
+    [1390, 1660, 372, 660],
+  ],
+  [
+    [352, 687, 710, 804],
+    [687, 990, 710, 939],
+    [990, 1522, 642, 831],
+    [1522, 1630, 628, 746],
+  ],
+  [
+    [411, 747, 546, 824],
+    [747, 1430, 546, 896],
+    [1430, 1520, 373, 744],
+    [1520, 1670, 373, 548],
+  ],
+  [
+    [234, 773, 330, 698],
+    [773, 897, 409, 770],
+    [897, 1710, 525, 770],
+  ],
+  [
+    [487, 1370, 876, 991],
+    [1370, 1672, 522, 986],
+  ],
+  [
+    [298, 530, 338, 822],
+    [530, 975, 552, 822],
+    [955, 975, 463, 552],
+    [975, 1170, 463, 501],
+    [975, 1170, 575, 613],
+    [1170, 1690, 327, 829],
+  ],
+];
+const obstacles = [
+  [],
+  [
+    [1135, 1256, 657, 753],
+    [869, 981, 849, 949],
+  ],
+  [[747, 1002, 658, 919]],
+  [[302, 648, 402, 519]],
+  [[993, 1097, 919, 968]],
+  [
+    [605, 793, 639, 735],
+    [1190, 1302, 666, 753],
+  ],
+];
 function clearGround(region, a) {
-  if (region === 2) {
-    if (a.x > 747 && a.x < 1002 && a.y > 658 && a.y < 919) {
-      if (a.px <= 747) a.x = 747;
-      else if (a.px >= 1002) a.x = 1002;
-      else a.y = a.py >= 919 ? 919 : 658;
-    }
-    if (a.x > 1500 && a.y > 744) {
-      if (a.px <= 1500) a.x = 1500;
-      else a.y = 744;
-    }
-    a.x = Math.min(a.x, 1710);
-    if (a.x < 365 && a.y > 820) {
-      if (a.px >= 365) a.x = 365;
-      else a.y = 820;
-    }
-  } else if (region === 1) {
-    if (a.x < 642 && a.y > 811) {
-      if (a.px >= 642) a.x = 642;
-      else a.y = 811;
-    }
-    a.x = Math.max(310, Math.min(1680, a.x));
-    if (a.x > 1030) a.y = Math.max(524, a.y);
-    a.y = Math.min(964, a.y);
-  } else if (region === 0) {
-    if (a.x < 966 && a.x > 710 && a.y > 711) {
-      if (a.px <= 710) a.x = 710;
-      else a.y = 711;
-    }
-    if (a.x >= 1390) {
-      a.x = Math.min(1670, a.x);
-      a.y = Math.max(337, a.y);
-    }
-  } else if (region === 3) {
-    a.y = Math.min(a.y, 777);
-    a.x = Math.max(220, a.x);
-  } else if (region === 4) {
-    a.x = Math.min(1665, Math.max(262, a.x));
-    if (a.x < 365 && a.y > 744) {
-      if (a.px >= 365) a.x = 365;
-      else a.y = 744;
+  let best = Infinity,
+    u,
+    v;
+  for (const [l, r, t, b] of clearings[region]) {
+    const x = Math.max(l, Math.min(r, a.x)),
+      y = Math.max(t, Math.min(b, a.y));
+    const distance = (x - a.x) ** 2 + (y - a.y) ** 2;
+    if (distance < best) {
+      best = distance;
+      u = x;
+      v = y;
     }
   }
+  a.x = u;
+  a.y = v;
+  for (const [l, r, t, b] of obstacles[region]) {
+    if (a.x <= l || a.x >= r || a.y <= t || a.y >= b) continue;
+    if (a.px <= l) a.x = l;
+    else if (a.px >= r) a.x = r;
+    else if (a.py <= t) a.y = t;
+    else if (a.py >= b) a.y = b;
+    else a.x = a.x - l < r - a.x ? l : r;
+  }
+}
+function skirt(region, a, x, y) {
+  for (const [l, r, t, b] of obstacles[region]) {
+    const across = (a.x <= l && x > l) || (a.x >= r && x < r);
+    const along = (a.y <= t && y > t) || (a.y >= b && y < b);
+    if (across && a.y > t && a.y < b) {
+      const above =
+        region === 2 ||
+        (region === 1 && l === 869) ||
+        Math.abs(a.y - t) + Math.abs(y - t) <= Math.abs(a.y - b) + Math.abs(y - b);
+      return [a.x <= l ? l - 5 : r + 5, above ? t - 8 : b + 8];
+    }
+    if (along && a.x > l && a.x < r) {
+      const left = Math.abs(a.x - l) + Math.abs(x - l) <= Math.abs(a.x - r) + Math.abs(x - r);
+      return [left ? l - 8 : r + 8, a.y <= t ? t - 5 : b + 5];
+    }
+  }
+  return [x, y];
 }
 function roam(town, a, x, y, pace) {
   // The lock has one walkable crossing. Approach its nearer end first.
@@ -3257,15 +3309,7 @@ function roam(town, a, x, y, pace) {
     x = a.x <= left ? left : right;
     y = floor + 12;
   } else if (a.x > left && a.x < right && y < floor) y = floor;
-  if (
-    region === 2 &&
-    ((a.x <= 747 && x >= 1002) || (a.x >= 1002 && x <= 747)) &&
-    a.y > 658 &&
-    a.y < 919
-  ) {
-    x = a.x <= 747 ? 735 : 1014;
-    y = 634;
-  }
+  [x, y] = skirt(region, a, x, y);
   const dx = x - a.x,
     dy = y - a.y;
   const step = Math.min(1, pace / Math.max(1, Math.round(Math.hypot(dx, dy))));

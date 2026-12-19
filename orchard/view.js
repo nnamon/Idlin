@@ -265,7 +265,7 @@ function crossing(clock) {
     ellipse(across, level, 9 + 8 * Math.cos(clock * 0.046 + index), 0.7, "#fff4cd66");
   }
   const approaching = roadProgress(town, clock - town.tick) > 0.5;
-  if (!((town.journeys + Number(approaching)) % 2))
+  if (!town.hunt && !((town.journeys + Number(approaching)) % 2))
     showAbbey((approaching ? town.ahead : town.packs)[1], clock, terrainIndex(Number(approaching)));
   drawLift(clock, liftProgress(clock));
 }
@@ -4594,6 +4594,18 @@ function groundWarning(e, clock, fill, age, overlap) {
   }
   pen.restore();
 }
+function contactShadow(x, y, width) {
+  pen.save();
+  pen.translate(x, y);
+  pen.scale(width, width * 0.31);
+  const shade = pen.createRadialGradient(0, 0, 0, 0, 0, 1);
+  shade.addColorStop(0, "#1a1423a8");
+  shade.addColorStop(0.55, "#1f1b2866");
+  shade.addColorStop(1, "#251d2900");
+  pen.fillStyle = shade;
+  pen.fillRect(-1, -1, 2, 2);
+  pen.restore();
+}
 function paintHunt(camera, fraction) {
   const region = regionIndex(town);
   const works = regionIndex(town) === 2;
@@ -4626,8 +4638,10 @@ function paintHunt(camera, fraction) {
       figures.push({ x, y, e, j });
     }
     for (const d of drops)
-      if (!d.taken)
+      if (!d.taken) {
+        contactShadow(d.x, d.y, 19);
         breachPillar(d.x, d.y, d.kind, Math.min(23, clock - d.at), (d.serial % 5) * 0.64);
+      }
   }
   for (const [i, h] of party.entries()) {
     const m = town.crew[i];
@@ -4754,18 +4768,9 @@ function paintHunt(camera, fraction) {
         pen.restore();
       }
   }
-  figures.sort(
-    (a, b) =>
-      Number(!a.e) - Number(!b.e) ||
-      Number(a.m === selected) - Number(b.m === selected) ||
-      a.y - b.y,
-  );
-  let painted = false;
+  figures.sort((a, b) => Number(a.m === selected) - Number(b.m === selected) || a.y - b.y);
+  casts();
   for (const { x, y, e, j, m, h, size, aboard, visit } of figures) {
-    if (!e && !painted) {
-      casts();
-      painted = true;
-    }
     pen.save();
     pen.translate(x, y);
     if (e) {
@@ -4780,9 +4785,10 @@ function paintHunt(camera, fraction) {
           : age < 6
             ? age / 6
             : ((clock + j * 7) % 15) / 15;
-      const scale = (e.boss ? 2.15 : e.elite ? 1.36 : 0.84) * (basin ? 0.64 : 1);
+      const scale =
+        (e.boss ? 2.15 : e.elite ? 1.36 : 0.74 + ((j * 37) % 21) / 100) * (basin ? 0.64 : 1);
       if (!e.health) pen.globalAlpha = 1 - smoothUnit(fall / 11);
-      ellipse(0, 0, 37 * scale, 8 * scale, "#18122068");
+      contactShadow(0, 0, 46 * scale);
       pen.save();
       pen.scale(-e.face * scale, scale);
       const winter = region === 1 || (region === 5 && !basin);
@@ -5037,12 +5043,7 @@ function paintHunt(camera, fraction) {
       const beat =
         party.length > 50 && m !== selected && m.life ? Math.round(phase * 10) / 10 : phase;
       const pose = cycle[Math.round(beat * (cycle.length - 1))];
-      ellipse(0, 0, 18 * size, 5 * size, "#11162575");
-      if (m === selected) {
-        pen.lineWidth = 2;
-        pen.strokeStyle = "#ffd678";
-        pen.stroke();
-      }
+      contactShadow(0, 0, 23 * size);
       pen.save();
       pen.scale(scale * face, scale);
       dressedPose(m, pose, mode, cycle, "", style);
