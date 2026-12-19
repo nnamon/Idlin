@@ -335,7 +335,11 @@ The two-stop timing route keeps its original single-file encounter.
 The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
 the Sun Steps and Rimewater again. At Rimewater the city stops below a
 frozen ridge. The northern party climbs to the herd, the middle party
-hunts lynx and the southern trail loops past the mill.
+operates the mill and the western party hunts lynxes. With more than 20
+citizens, the den hunters take the sled track as soon as the first scout
+opens the ice shelf. Without an early crossing they leave when the lift
+starts. Parties of up to 22 send one hunter every two ticks. Larger
+parties leave four ticks apart to give returning hunters room.
 Two lynxes pounce seven ticks apart in the west den. Cold resistance reduces
 stagger. Briar delays a pounce. With six or more hunters the cats have 24
 health each. Drop them within a second of each other for an extra rare roll on the elder.

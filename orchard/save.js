@@ -578,6 +578,17 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       const ahead = world.ahead?.includes(pack);
       const stop = circuit[regionIndex(world, Number(!!ahead))];
       const slot = (ahead ? world.ahead : world.packs).indexOf(pack);
+      if (
+        slot === 2 &&
+        pack.started !== undefined &&
+        (ahead ||
+          !Number.isSafeInteger(pack.started) ||
+          pack.started < 0 ||
+          pack.started > world.tick ||
+          !pack.flankers ||
+          trails(world) !== ridgeTrails)
+      )
+        throw Error("Invalid den departure");
       const site =
         slot === 0 &&
         (stop.engine === "reaper" || stop.engine === "sower" || stop.engine === "dredger")

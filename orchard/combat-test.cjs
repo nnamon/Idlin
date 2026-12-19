@@ -496,7 +496,9 @@ for (const rules of [require("./rules.ts"), bundle]) {
       r.stepVoyage(hunt);
     }
     const arrival = hunt.tick;
-    advance(hunt, arrival + 346);
+    // Save while a projectile is still on its way to the last drone.
+    while (hunt.tick < arrival + 397 && !hunt.packs[0].shots?.some((s) => s.spirit === 5 && !s.hit))
+      r.stepVoyage(hunt);
     const state = r.packWorld(hunt);
     const resumed = r.unpackWorld(state, crowd);
     const squad = resumed.packs[0];

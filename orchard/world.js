@@ -1956,6 +1956,28 @@ function waitingOnQuay(town, member) {
   );
 }
 const dispatchCutoff = 360;
+function openDen(town) {
+  // The western sled track stays on dry ground. If nobody opens the
+  // shelf early, the lift operator starts both files.
+  if (town.crew.length > 20 && town.packs[2].flankers && trails(town) === ridgeTrails)
+    town.packs[2].started ??= town.tick;
+}
+function waitingForTrail(town, member, yard) {
+  if (member.returnRoad) return false;
+  const start = town.packs[2].started;
+  if (member.role === 7 && member.partySize && start != null && trails(town) === ridgeTrails) {
+    // Leave room for loaded hunters returning through the bend below the mine.
+    const interval = member.partySize > 22 ? 4 : 2;
+    return (
+      (!town.earlyIce && town.open < dispatchCutoff) || town.tick - start <= member.wave * interval
+    );
+  }
+  if (town.open < dispatchCutoff) return true;
+  const delay = yard
+    ? orchardRules.formations.yardWait(member, town.dispatchGap, town.crew)
+    : orchardRules.formations.wait(member, town.dispatchGap);
+  return town.duration - town.open < liftTicks(town) + delay;
+}
 function earlyBoarding(town, member) {
   return (
     town.phase === "landing" &&
@@ -2357,6 +2379,7 @@ function advanceTown(town, arrivals) {
       winterDrive(town);
       if (town.journeys % 2 && town.crew.some((member) => member.role === 5 && member.grip)) {
         town.earlyIce = town.tick;
+        openDen(town);
         town.packs[0].waiting = false;
         rangeHerd(town, town.packs[0]);
       }
@@ -2551,16 +2574,7 @@ function advanceTown(town, arrivals) {
           member.action = "Hunt complete";
           continue;
         }
-        if (
-          !member.returnRoad &&
-          (town.open < dispatchCutoff ||
-            town.open >
-              town.duration -
-                liftTicks(town) -
-                (yard
-                  ? orchardRules.formations.yardWait(member, town.dispatchGap, town.crew)
-                  : orchardRules.formations.wait(member, town.dispatchGap)))
-        ) {
+        if (waitingForTrail(town, member, yard)) {
           member.action =
             town.open && town.open < dispatchCutoff ? "Back at the quay" : "Waiting for the lift";
           continue;
@@ -2708,6 +2722,7 @@ function advanceTown(town, arrivals) {
           }
           town.packs[0].waiting = false;
           town.earlyIce = null;
+          openDen(town);
           town.open = town.duration = programs.openLift(town, member, solo);
           town.raises++;
           town.notice = [name, "Started the lift", "lift"];

@@ -553,7 +553,34 @@ function loadedReturn(r) {
   const before = scout.stash;
   while (town.tick < 6060) r.stepVoyage(town);
   assert.equal(scout.stash, before + 1);
-  assert.equal(town.lost, 1);
+  assert.equal(town.lost, 0);
+}
+
+function denDispatch(r, size) {
+  const names = roster(size);
+  const town = r.valley(names, true);
+  town.voyage = true;
+  while (town.tick < 7000 && (town.journeys !== 1 || town.phase !== "landing")) r.stepVoyage(town);
+  assert.equal(town.journeys, 1);
+  const start = town.tick;
+  const party = town.crew.filter((m) => m.role === 7);
+  const interval = size === 100 ? 4 : 2;
+  const departures = new Map();
+  let resumed;
+  for (let i = 1; i <= 125; i++) {
+    r.stepVoyage(town);
+    if (resumed) r.stepVoyage(resumed);
+    if (i === 19) resumed = r.unpackWorld(r.packWorld(town), names);
+    for (const m of party) if (m.progress && !departures.has(m)) departures.set(m, i);
+    if (!town.open) assert(town.crew.filter((m) => m.role === 6).every((m) => !m.progress));
+  }
+  assert.equal(town.packs[2].started, start);
+  const invalid = JSON.parse(r.packWorld(town));
+  invalid.town.packs[2].started = town.tick + 1;
+  assert.throws(() => r.unpackWorld(JSON.stringify(invalid), names), /Invalid den departure/);
+  assert.equal(departures.size, party.length);
+  for (const m of party) assert.equal(departures.get(m), 1 + m.wave * interval);
+  assert.equal(r.packWorld(town), r.packWorld(resumed));
 }
 
 // Exercise the larger quay with founders and late arrivals.
@@ -725,6 +752,8 @@ function dispatch(r) {
 for (const r of [native, browser]) {
   yardDispatch(r, readCrew().names, 41);
   yardDispatch(r, roster(100), 88);
+  denDispatch(r, 64);
+  denDispatch(r, 100);
   partyOrder(r);
   loadedReturn(r);
   dispatch(r);
