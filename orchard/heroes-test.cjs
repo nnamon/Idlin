@@ -45,6 +45,17 @@ let t = r.unpackWorld(owner.snapshot(), names);
 const uninterrupted = r.unpackWorld(owner.snapshot(), names);
 const seen = new Set();
 while (t.tick < 5000 && seen.size < 4) {
+  // A saved farm expedition already in progress keeps its original rules.
+  for (const world of [t, uninterrupted]) {
+    if (world.expedition?.tick === 0) {
+      const schools = world.crew.map((m) => m.school);
+      for (const m of world.crew) delete m.school;
+      r.stepVoyage(world);
+      world.crew.forEach((m, i) => {
+        m.school = schools[i];
+      });
+    }
+  }
   r.stepVoyage(t);
   r.stepVoyage(uninterrupted);
   const f = t.expedition;

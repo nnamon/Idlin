@@ -253,6 +253,7 @@ function orderInput(crew, owner, output = {}) {
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const account = crew.binding ? accountId : sender;
     const inspection =
+      message === "!risk" ||
       message === "!hero" ||
       (typeof message === "string" &&
         /^!(?:rules|help|bag|item|stock|skills|status)(?: |$)/.test(message));
@@ -326,7 +327,11 @@ function orderInput(crew, owner, output = {}) {
           response = waiting;
           return false;
         }
-        if (message === "!hero" || /^!(?:bag|item|stock|skills|status)(?: |$)/.test(message)) {
+        if (
+          message === "!risk" ||
+          message === "!hero" ||
+          /^!(?:bag|item|stock|skills|status)(?: |$)/.test(message)
+        ) {
           response = owner.inventory(sender, message);
           return !!response?.accepted;
         }
@@ -359,7 +364,9 @@ function orderInput(crew, owner, output = {}) {
         : owner.chat(sender, message);
       if (!terminal && reply && allowReply(account)) {
         response = { accepted };
-        if (typeof message === "string" && message.startsWith("!hero "))
+        if (typeof message === "string" && message.startsWith("!risk "))
+          response.hint = owner.inventory?.(sender, "!risk")?.hint;
+        else if (typeof message === "string" && message.startsWith("!hero "))
           response.hint = owner.inventory?.(sender, "!hero")?.hint;
         else if (city && streamer && owner.cityHelp)
           response.hint = owner.cityHelp(message, accepted);

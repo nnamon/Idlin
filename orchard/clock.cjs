@@ -23,6 +23,7 @@ const founderLights = [
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
+  breach,
   heroes,
   cityHelp,
   citizenStatus,
@@ -118,6 +119,10 @@ function localClock(
   }
   return {
     snapshot,
+    prepareHeroes() {
+      writable();
+      breach.prepare(town.crew);
+    },
     currentTick: () => town.tick,
     playedMillis: () => played,
     cloth(key) {
@@ -205,6 +210,7 @@ function localClock(
     // The adapter supplies the sender. A message cannot select a different citizen.
     inventory(sender, message) {
       const member = town.crew.find((m) => m.name === sender);
+      if (member && message === "!risk") return { accepted: true, hint: breach.describe(member) };
       if (member && message === "!hero") return { accepted: true, hint: heroes.describe(member) };
       if (member && /^!status(?: |$)/.test(message))
         return message === "!status"
@@ -225,19 +231,21 @@ function localClock(
       writable();
       const order = message.slice(1);
       const member = town.crew.find((m) => m.name === sender);
-      const accepted = order.startsWith("hero ")
-        ? !!member && heroes.equip(member, order)
-        : /^(rule|else|set|move|remove|clear) /.test(order)
-          ? !!member && programs.edit(member, order)
-          : order === "where"
-            ? spotlight.call(town, sender)
-            : town.expedition
-              ? fieldCommand(town.expedition, sender, order, town)
-              : (/^[a-zA-Z]+$/.test(order) ||
-                  /^(hunt|stay|fit|temper|hoist|bind|starch|reel|fletch|reforge|wear|store|stash|take|discard|give|accept) /.test(
-                    order,
-                  )) &&
-                issueOrder(town, sender, order);
+      const accepted = order.startsWith("risk ")
+        ? !!member && breach.order(member, order)
+        : order.startsWith("hero ")
+          ? !!member && heroes.equip(member, order)
+          : /^(rule|else|set|move|remove|clear) /.test(order)
+            ? !!member && programs.edit(member, order)
+            : order === "where"
+              ? spotlight.call(town, sender)
+              : town.expedition
+                ? fieldCommand(town.expedition, sender, order, town)
+                : (/^[a-zA-Z]+$/.test(order) ||
+                    /^(hunt|stay|fit|temper|hoist|bind|starch|reel|fletch|reforge|wear|store|stash|take|discard|give|accept) /.test(
+                      order,
+                    )) &&
+                  issueOrder(town, sender, order);
       if (!accepted) return false;
       save();
       return true;

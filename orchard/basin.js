@@ -857,12 +857,14 @@ function bindBasin(world, voyage = false) {
   canvas.onclick = (event) => {
     const point = pointer(event);
     const hit = visible.find(
-      (unit) => distance(point, [unit.left, unit.base - 15]) < Math.max(18, 36 / world.zoom),
+      (unit) =>
+        distance(point, [unit.left, unit.base - (unit.height ?? 30) / 2]) <
+        Math.max(18, (unit.height ?? 36) * 0.45, 36 / world.zoom),
     );
     const site = world.sites.find((site) => distance(point, site.road.points.at(-1)) < 102);
     showingSites = false;
     if (hit) selected = hit.member;
-    else if (!stream && site?.stock && selected && world.tick < basinDeadline) {
+    else if (!world.breach && !stream && site?.stock && selected && world.tick < basinDeadline) {
       basinOrder(selected, site, world);
       if (voyage) checkpoint();
     } else selected = null;
@@ -1123,6 +1125,18 @@ function basinPin(x, y) {
   }
   return [x, y];
 }
+function drawBasinCity() {
+  undercarriage ??= paintUndercarriage();
+  pen.save();
+  pen.translate(...basinGate);
+  pen.scale(basinScale, basinScale);
+  pen.translate(-847, -526);
+  pen.drawImage(undercarriage, 0, 360);
+  pen.drawImage(cityArt, 0, 0, 1040, 560);
+  pen.drawImage(railArt, 1594, 438, 486, 540, 797, 219, 243, 270);
+  gangway(0);
+  pen.restore();
+}
 function drawBasin(world, fraction, preparing = false) {
   combatBounds.length = 0;
   const clock = world.tick + fraction;
@@ -1137,6 +1151,10 @@ function drawBasin(world, fraction, preparing = false) {
     basinBounds.width,
     basinBounds.height,
   );
+  if (world.breach) {
+    drawBasinCity();
+    return drawBreach(world, fraction);
+  }
   pierWake(clock);
   drawPostLights(world);
   drawPitchLookout(world, clock);
@@ -1146,16 +1164,7 @@ function drawBasin(world, fraction, preparing = false) {
     pen,
     basinCrossings.find((bridge) => bridge.ford === northFord),
   );
-  undercarriage ??= paintUndercarriage();
-  pen.save();
-  pen.translate(...basinGate);
-  pen.scale(basinScale, basinScale);
-  pen.translate(-847, -526);
-  pen.drawImage(undercarriage, 0, 360);
-  pen.drawImage(cityArt, 0, 0, 1040, 560);
-  pen.drawImage(railArt, 1594, 438, 486, 540, 797, 219, 243, 270);
-  gangway(0);
-  pen.restore();
+  drawBasinCity();
   wardMachinery(world, fraction);
   const drakeTargets = new Map();
   for (const site of world.sites) {
@@ -1458,6 +1467,278 @@ function drawBasin(world, fraction, preparing = false) {
     showLikeness(selected);
     activityTag(get("activity"), fieldTag(selected, world));
     show("haul", fieldDetail(selected, world));
+  }
+  broadcastCrew?.(world, { west, north, zoom });
+}
+
+// Centres in the 1920-wide overview. Follow and zoom use the same world projection.
+const breachCourts = [
+  [411, 475],
+  [733, 828],
+  [1395, 467],
+];
+function breachLight(x, y, size, colour) {
+  const glow = pen.createRadialGradient(x, y, 0, x, y, size);
+  glow.addColorStop(0, colour);
+  glow.addColorStop(1, "#140f2100");
+  pen.fillStyle = glow;
+  pen.fillRect(x - size, y - size, size * 2, size * 2);
+}
+function breachRing(x, y, r, phase, clock, opacity) {
+  pen.save();
+  pen.translate(x, y);
+  pen.scale(1, 0.59);
+  pen.globalCompositeOperation = "lighter";
+  pen.globalAlpha *= opacity;
+  const hot = phase === 2 ? "#a557ff" : "#ff5626";
+  const glow = pen.createRadialGradient(0, 0, r * 0.74, 0, 0, r * 1.12);
+  glow.addColorStop(0, "#22131900");
+  glow.addColorStop(0.57, hot + "50");
+  glow.addColorStop(0.7, hot);
+  glow.addColorStop(0.77, "#ffe79fbd");
+  glow.addColorStop(1, "#220e0e00");
+  pen.fillStyle = glow;
+  pen.fillRect(-r * 1.12, -r * 1.12, r * 2.24, r * 2.24);
+  for (let i = 0; i < 104; i++) {
+    pen.rotate(Math.PI / 52);
+    const h = 6 + 22 * (0.5 + 0.5 * Math.sin(i * 17 + clock * 1.3));
+    pen.beginPath();
+    pen.moveTo(r, -4);
+    pen.lineTo(r + h, h * 0.3);
+    pen.lineTo(r - 7, 3);
+    pen.fillStyle = i % 4 ? hot + "ab" : "#fff4bd";
+    pen.fill();
+  }
+  pen.restore();
+}
+function breachPillar(x, y, kind, age) {
+  const gold = kind === "rare",
+    unique = kind === "unique";
+  const colour = unique ? "#ff6738" : gold ? "#ffc332" : "#519aff";
+  const h = (unique ? 204 : gold ? 144 : 88) * Math.min(1, (age + 1) / 4);
+  pen.save();
+  pen.translate(x, y);
+  pen.globalAlpha *= Math.min(1, (36 - age) / 12);
+  pen.globalCompositeOperation = "lighter";
+  breachLight(0, 0, 33, colour);
+  const light = pen.createLinearGradient(0, 0, 0, -h);
+  light.addColorStop(0, "#fffce5");
+  light.addColorStop(0.23, colour);
+  light.addColorStop(1, colour + "00");
+  pen.fillStyle = light;
+  for (const w of [10, 4, 1.4]) {
+    pen.globalAlpha *= w === 10 ? 0.35 : w === 4 ? 2 : 1.3;
+    pen.beginPath();
+    pen.moveTo(-w, 0);
+    pen.lineTo(-w * 0.42, -h);
+    pen.lineTo(w * 0.42, -h);
+    pen.lineTo(w, 0);
+    pen.fill();
+  }
+  pen.restore();
+}
+
+function drawBreach(world, fraction) {
+  const b = world.breach;
+  const t = b.tick + fraction;
+  const { west, north, zoom } = basinCamera(world);
+  pen.save();
+  pen.translate(-1920, -1080);
+  pen.scale(3, 3);
+  pen.fillStyle = "#19132e76";
+  pen.fillRect(0, 0, 1920, 1080);
+  visible = [];
+  const positions = [];
+  for (const [zone, enemy] of b.bands.entries()) {
+    const [x, y] = breachCourts[zone];
+    const boss = zone === 2;
+    const team = b.party.map((h, i) => ({ h, i })).filter(({ h }) => h.zone === zone);
+    if (!team.length) continue;
+    const radius = boss ? 291 : 179;
+    const rise = boss ? 88 : 46;
+    const warning = orchardRules.breach.warning(zone, enemy.phase);
+    const wind = enemy.charge <= warning && enemy.hp > 0 && !b.end;
+    const time = t - enemy.slam;
+    const aimed = [x - (boss ? 240 : 68), y + 34];
+    const shade = zone === 0 ? "#242531c7" : zone === 1 ? "#321c3ad9" : "#420f14e8";
+    pen.save();
+    pen.translate(x, y);
+    pen.scale(1, 0.65);
+    breachLight(0, 0, radius * 1.65, shade);
+    pen.restore();
+    if (wind) {
+      const prep = 1 - (enemy.charge - fraction) / warning;
+      breachRing(x, y, radius * (1 - 0.65 * prep), enemy.phase, t, 0.36 + 0.58 * prep);
+      breachLight(x, y - rise, 118, "#ff592a98");
+    }
+    if (time >= 0 && time < 10)
+      breachRing(x, y, 24 + (radius * time) / 9, enemy.phase, t, 1 - time / 10);
+    const body = {
+      guard: boss ? "drake" : zone === 0 ? "widow" : "keeper",
+      rank: 1,
+      entry: -30,
+      fallenRank: 1,
+      spent: !enemy.hp,
+      fall: enemy.fall,
+      lastHit: enemy.hit,
+      charge: enemy.charge,
+      rush: enemy.slam,
+      landing: aimed,
+      rootUntil: enemy.rootUntil,
+    };
+    const targets = [];
+    drawGuard(pen, body, x, y, t, aimed, targets, boss ? 3.48 + enemy.phase * 0.19 : 1.55);
+    for (const [j, m] of enemy.flankers.entries()) {
+      const angle = (2 * Math.PI * j) / enemy.flankers.length + 0.25;
+      const a = x + Math.cos(angle) * radius * 0.53,
+        c = y + Math.sin(angle) * radius * 0.32;
+      targets[2 + j] = [a, c - 16];
+      if (!m.health && t - m.fall > 13) continue;
+      const add = {
+        ...body,
+        guard: zone === 1 ? "keeper" : "drake",
+        rank: 0,
+        fallenRank: 0,
+        spent: !m.health,
+        fall: m.fall,
+        lastHit: m.hit,
+        charge: 0,
+        rush: -100,
+        west: a < x,
+      };
+      drawGuard(pen, add, a, c + Math.sin(t * 0.31 + j) * 3, t, null, null, boss ? 1.22 : 0.86);
+    }
+    if (!boss && enemy.hp) {
+      pen.fillStyle = "#170f16";
+      pen.fillRect(x - 60, y - 207, 120, 7);
+      pen.fillStyle = zone ? "#d57ce9" : "#ec995e";
+      pen.fillRect(x - 59, y - 206, (118 * enemy.hp) / enemy.max, 5);
+    }
+    for (const [rank, { h, i }] of team.entries()) {
+      const m = world.crew[i];
+      const angle = (((rank % 18) + 0.5) * Math.PI * 2) / Math.min(18, team.length);
+      const r = radius * (0.71 + 0.14 * Math.floor(rank / 18));
+      const progress = smoothUnit(t / (30 + (i % 12)));
+      const px = x + Math.cos(angle) * r,
+        py = y + Math.sin(angle) * r * 0.55 + 10;
+      const a = 956 + (px - 956) * progress,
+        c = 523 + (py - 523) * progress;
+      positions[i] = [a, c];
+      visible.push({
+        member: m,
+        left: a * 3 - 1920,
+        base: c * 3 - 1080,
+        height: team.length > 24 ? 144 : 192,
+      });
+      const dead = !h.hp;
+      const mode = dead ? 10 : progress < 1 ? 0 : t - h.strike < 12 ? 1 : 3;
+      const frames = atlas.frames[m.look.face][mode + atlas.modes];
+      const beat = dead
+        ? Math.min(0.999, (t - h.fall) / 10)
+        : mode === 1
+          ? (t - h.strike) / 12
+          : (t / 9 + i) % 1;
+      const pose = frames[Math.floor(beat * frames.length)];
+      pen.save();
+      pen.translate(a, c);
+      if (a > x) pen.scale(-1, 1);
+      if (dead) pen.globalAlpha = 1 - 0.58 * smoothUnit((t - h.fall) / 20);
+      const size = team.length > 24 ? 0.65 : 0.88;
+      contactShade(pen, pose, size);
+      pen.scale(size, size);
+      dressedPose(m, pose, mode, frames, "", m.style === "Sword" || dead ? "" : m.style);
+      pen.restore();
+      if (selected === m) breachRing(a, c, 16, 2, t, 0.75);
+      if (dead && t - h.fall < 16) {
+        breachLight(a, c - 15 - (t - h.fall) * 3, 46, "#ff3419e3");
+        if (team.length <= 24 || selected === m)
+          breachRing(a, c, 12 + (t - h.fall) * 1.8, 1, t, 1 - (t - h.fall) / 16);
+      } else if (!dead && t - h.hit < 7)
+        breachLight(a, c - 12, 24, h.guard === h.hit ? "#52dfff" : "#f13924");
+      if (!dead && h.hp < h.max) {
+        pen.fillStyle = "#160e17";
+        pen.fillRect(a - 9, c + 2, 18, 3);
+        pen.fillStyle = h.hp * 3 < h.max ? "#ff7544" : "#91e8bb";
+        pen.fillRect(a - 8, c + 3, (16 * h.hp) / h.max, 1.5);
+      }
+    }
+    const shown = new Set();
+    for (let k = b.effects.length - 1; k >= 0; k--) {
+      const e = b.effects[k];
+      if (e.zone !== zone) continue;
+      const age = t - e.at;
+      const [a, c] = positions[e.index];
+      if (e.serial) {
+        breachPillar(a + ((e.serial % 3) - 1) * 14, c, e.rarity, age);
+        continue;
+      }
+      const [u, v] = e.slot < 0 ? [x, y - rise] : targets[2 + e.slot];
+      if (age < 4) {
+        const p = age / 4;
+        pen.save();
+        pen.globalCompositeOperation = "lighter";
+        breachLight(a + (u - a) * p, c - 19 + (v - c + 19) * p, 13, e.crit ? "#ff8027" : "#ffd47e");
+        pen.restore();
+      }
+      if (!e.spell || age >= 9 || shown.has(e.spell)) continue;
+      shown.add(e.spell);
+      pen.save();
+      pen.translate(x, y - rise);
+      paintHeroCast(
+        { ...e, spirit: e.slot < 0 ? undefined : e.slot },
+        age,
+        x,
+        y - rise,
+        1,
+        targets,
+      );
+      pen.restore();
+    }
+  }
+  pen.restore();
+  const titan = b.bands[2];
+  const alive = b.party.filter((h) => h.hp).length;
+  pen.save();
+  pen.setTransform(canvas.width / 1920, 0, 0, canvas.width / 1920, 0, 0);
+  if (b.party.some((h) => h.zone === 2)) {
+    pen.fillStyle = "#140d19eb";
+    pen.fillRect(725, 65, 470, 13);
+    pen.fillStyle = ["", "#da5843", "#eb7437", "#ffe088"][titan.phase];
+    pen.fillRect(728, 68, (464 * titan.hp) / titan.max, 7);
+    for (const notch of [882, 1037]) {
+      pen.fillStyle = "#160f1b";
+      pen.fillRect(notch, 66, 2, 10);
+    }
+  }
+  pen.restore();
+  clockSlip(
+    "Alder Basin",
+    !titan.hp
+      ? "Titan slain"
+      : b.end
+        ? "Returning"
+        : b.party.some((h) => h.zone === 2)
+          ? "Ash King · " + ["", "I", "II", "III"][titan.phase]
+          : "Strongholds",
+  );
+  get("shield-status").hidden = true;
+  counter("tank", ["crew", alive + " / " + b.party.length]);
+  counter("cost", ["bag", b.bands.reduce((sum, e) => sum + e.wave + Number(!e.hp), 0) + " slain"]);
+  get("follow").hidden = get("pin").hidden = !selected;
+  if (selected) {
+    const i = selected.index,
+      h = b.party[i];
+    const [a, c] = positions[i];
+    get("pin").style.transform =
+      "translate(-50%,-100%) translate(" +
+      ((a * 3 - 1920 - west) * zoom) / 19.2 +
+      "cqw," +
+      ((c * 3 - 1080 - north) * zoom - 44) / 19.2 +
+      "cqw)";
+    get("name").textContent = selected.name;
+    activityTag(get("activity"), h.hp ? h.hp + " / " + h.max + " HP" : "Fallen");
+    get("haul").textContent = orchardRules.breach.zones[h.zone];
+    showLikeness(selected);
   }
   broadcastCrew?.(world, { west, north, zoom });
 }

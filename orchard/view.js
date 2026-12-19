@@ -216,6 +216,7 @@ let town = stream
 if (stream) delete stream.initial;
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
+if (voyageMode && !stream) orchardRules.breach.prepare(town.crew);
 if (voyageMode) loadBasinGround();
 const costumes = new Map(town.crew.map((member) => [member.name, member.look.face]));
 const people = atlas.rows.map((rows, index) => get("people" + index));

@@ -77,7 +77,7 @@ function createBand() {
       member: unit.member,
       x: (unit.left - west) * zoom,
       y: (unit.base - north) * zoom,
-      height: camera ? 36 * zoom : unit.size * 73,
+      height: camera ? (unit.height ?? 36) * zoom : unit.size * 73,
     }));
     let hover,
       best = Infinity;

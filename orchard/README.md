@@ -18,6 +18,18 @@ the pack's attacks for five to nine ticks. Overlapping freezes share one
 window. Both spells trigger on a trail or Basin hit, with 32 ticks between
 casts even if you switch. Each school gains ranks after 8, 25, 60 and 120 casts.
 
+On a live voyage each hero starts with a school. Send `!risk edge` for the
+outskirts, `!risk keep` for the garrison or `!risk titan` for the Ash King.
+The choice takes effect on arrival in Alder Basin. Send `!risk guard` to
+stop attacking during warnings and block most of the blow, or `!risk press`
+to keep swinging. Send `!risk` to check both choices. Fallen heroes miss
+the remaining rewards. Choosing the keep or Titan also stakes worn gear on
+survival. Automatic assignments and the outskirts protect gear. Survivors earn hunting experience and can bank
+one item every second outskirts kill, one per keep and three per Titan
+if they have room. Blue, gold and ember pillars mark magic, rare and
+unique drops. Expeditions already past the opening tick finish their
+original route.
+
 Follow a hunter and press 1 to stay for the leader if another hunter
 stays and the flood is more than 15 seconds away. Press 1 again to use
 the same time limit alone. G returns to the fixed choices. The local

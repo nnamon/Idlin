@@ -37,6 +37,14 @@ async function check() {
     await open(false);
     assert.equal((await fetch(origin + "/chat", { headers: { Connection: "close" } })).status, 404);
     await close();
+    // Resume a pre-hero expedition with the shield lens ready and the first coat in a bag.
+    const path = require("node:path");
+    const crew = require("./crew.cjs").readCrew(path.join(dir, "crew.json"));
+    const oldFile = path.join(dir, "earlier.json");
+    const earlier = require("./clock.cjs").openVoyage(crew.names, oldFile, undefined, crew);
+    while (earlier.currentTick() < 4100) earlier.step();
+    earlier.checkpoint();
+    fs.renameSync(oldFile, path.join(dir, "voyage.json"));
     await open(true);
     assert.equal((await post({}, "")).status, 403);
     assert.equal((await post({}, app.chat.token, "http://localhost:4320")).status, 403);
@@ -45,7 +53,7 @@ async function check() {
     const host = accounts.find((a) => a.streamer);
     const fake = { action: "message", handle: "local:0", text: "!lens", nonce: "0".repeat(32) };
     assert.equal((await post(fake)).status, 409);
-    advance(4100);
+    assert.equal(app.owner.currentTick(), 4100);
     browser = await chromium.launch({ args: ["--no-sandbox"] });
     const page = await browser.newPage({ viewport: { width: 360, height: 680 } });
     const errors = [];
@@ -136,8 +144,17 @@ async function check() {
     ).crew;
     for (const m of members)
       if (!m.look.dye) assert.equal(app.owner.cloth(m.name), swatches[m.look.face * 4 + 2]);
+    await choose("OatmilkOtis");
+    await send("!hero");
+    await wait("feed", "!hero storm");
+    await send("!risk");
+    await wait("feed", "!risk guard");
+    assert.deepEqual(await (await fetch(origin + "/room")).json(), []);
+    await get("host").click();
+    await wait("title", host.name);
     await send("Who has a spare coat?");
     await choose("pixel_pete");
+    assert.doesNotMatch(await get("feed").innerText(), /!hero storm|!risk guard/);
     await send("!lens");
     await wait("feed", "Only the streamer");
     await shot("refused");

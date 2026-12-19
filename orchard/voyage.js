@@ -1,4 +1,5 @@
 function fieldCommand(field, sender, order, town) {
+  if (field.breach) return false;
   const member = field.crew.find((m) => m.name === sender);
   if (!member || field.tick >= basinDeadline || member.state === "fallen") return false;
   if (order.startsWith("retreat ")) return tactics.configureRetreat(member, order.slice(8));
@@ -280,12 +281,13 @@ function departBasin(town) {
     member.basinCloth = scout.madderEarned;
     member.look = scout.look;
     progression.settleBasin(member, scout, !!town.flywheel);
+    const fighter = field.breach?.party[scout.index];
+    if (scout.casualties || fighter?.hp === 0) fallen.push(scout.name);
     if (scout.casualties) {
-      fallen.push(scout.name);
       member.deaths = (member.deaths ?? 0) + scout.casualties;
     }
     if (scout.state === "stranded") missing.push(member.name);
-    if (scout.casualties || scout.state === "stranded") {
+    if (scout.casualties || scout.state === "stranded" || (fighter?.wager && !fighter.hp)) {
       member.lastKitLoss = loseFieldKit(member);
       // A pre-booked upgrade may have lost its trade-in during the detour.
       if (member.booking && !member.stash) {
@@ -316,17 +318,27 @@ function stepVoyage(town, arrivals) {
   if (town.expedition) {
     town.tick++;
     expireRoadContacts(town);
-    if (town.expedition.tick === basinDeadline) departBasin(town);
+    const battle = town.expedition.breach;
+    if (battle) {
+      if (battle.end && battle.tick - battle.end >= 36) departBasin(town);
+      else orchardRules.breach.step(town, battle);
+    } else if (town.expedition.tick === basinDeadline) departBasin(town);
     else {
       const field = town.expedition;
       orchardRules.ward.fitWheel(town);
       stepBasin(field, town);
+      if (field.tick === orchardRules.breach.opening && town.crew.some((m) => m.school || m.zone)) {
+        field.breach = orchardRules.breach.start(town.crew);
+      }
     }
     updateSpotlight(town);
     return;
   }
   const boarding = town.phase === "boarding";
+  const size = town.crew.length;
   stepTown(town, arrivals);
+  if (town.crew.length > size && town.crew.some((m) => m.school))
+    orchardRules.breach.prepare(town.crew);
   if (!boarding || town.phase !== "travel" || !basinDue(town)) return;
   const field = {
     crew: town.crew.map(

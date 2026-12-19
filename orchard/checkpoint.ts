@@ -49,7 +49,7 @@ const shapes: Record<string, Shape> = {
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
     makeRosin requestFit callHawk tow atLever dash cordial drinking jewelStored sealUsed skill destination
-    harvests castings deaths salvage school stormCasts frostCasts castAt`,
+    harvests castings deaths salvage school stormCasts frostCasts castAt zone guarding`,
     {
       look: "look",
       plans: "plan[]",
@@ -153,7 +153,12 @@ const shapes: Record<string, Shape> = {
     missing: "values",
     fallen: "values",
   }),
+  breach: shape("tick end", { party: "fighter[]", bands: "band[]", effects: "spellEffect[]" }),
+  fighter: shape("zone hp max strike hit fall guard wins wager"),
+  band: shape("hp max phase wave charge rootUntil hit fall slam attack", { flankers: "spirit[]" }),
+  spellEffect: shape("at zone index slot spell arcs rarity serial crit"),
   expedition: shape("tick banked lost holdSince boardUntil leaveUntil", {
+    breach: "breach",
     crew: "scout[]",
     sites: "site[]",
     mill: "site",

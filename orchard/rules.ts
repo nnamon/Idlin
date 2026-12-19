@@ -1,6 +1,7 @@
 export * as basinCombat from "./basinCombat.ts";
 export * as basinDelivery from "./basinDelivery.ts";
 export * as benches from "./benches.ts";
+export * as breach from "./breach.ts";
 export * as checkpoint from "./checkpoint.ts";
 export * as combat from "./combat.ts";
 export * as content from "./content.ts";
