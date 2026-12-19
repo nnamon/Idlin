@@ -25,6 +25,15 @@ export function equip(hero: Hero, order: string) {
   hero.school = order === "hero sun" ? "sun" : order === "hero storm" ? "storm" : "frost";
   return true;
 }
+function ember(hero: Hero) {
+  let rare = false;
+  for (const piece of hero.loot ?? []) {
+    if (piece.state !== "worn") continue;
+    if (piece.item.rarity === "unique") return 2;
+    if (piece.item.rarity === "rare") rare = true;
+  }
+  return rare ? 1 : 0;
+}
 export function describe(hero: Hero) {
   const pick =
     "!hero storm for Chain Lightning, !hero frost for Frost Nova or !hero sun for Cleave";
@@ -34,6 +43,14 @@ export function describe(hero: Hero) {
   const count = (sun ? hero.sunCasts : storm ? hero.stormCasts : hero.frostCasts) ?? 0;
   const level = rank(count);
   const next = thresholds[level];
+  const proc = ember(hero);
+  const effect = sun
+    ? level >= 3
+      ? "Sweeps two escorts on each side."
+      : "Hits neighbours. Twin Cleave at rank 3."
+    : storm
+      ? "Chains through up to " + (1 + level) + " other escorts."
+      : "Freezes vulnerable packs for " + (4 + level) + " ticks.";
   const school = sun
     ? level >= 3
       ? "Sunbreaker · Twin Cleave"
@@ -47,7 +64,9 @@ export function describe(hero: Hero) {
     level +
     " · " +
     (next ? next - count + " casts to rank " + (level + 1) : "Mastered") +
-    ". Casts on hit every 3.2s. " +
+    ". Casts on hit with a 3.2s cooldown. " +
+    effect +
+    (proc === 2 ? " Unique embers burn the pack. " : proc ? " Rare embers hit the target. " : " ") +
     pick
   );
 }
@@ -98,14 +117,8 @@ export function cast(
   let arcs = 0;
   let damage = 0;
   const mark: Hit = { spell };
-  for (const piece of hero.loot ?? []) {
-    if (piece.state !== "worn") continue;
-    if (piece.item.rarity === "unique") {
-      mark.ember = 2;
-      break;
-    }
-    if (piece.item.rarity === "rare") mark.ember = 1;
-  }
+  const proc = ember(hero);
+  if (proc) mark.ember = proc;
   if (spell === "sun" && level >= 3) mark.twin = true;
   function wound(other: Escort, power: number) {
     const hit = Math.min(other.health, power);

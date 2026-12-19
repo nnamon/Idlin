@@ -12,7 +12,8 @@ detours. The page runs one local world with the 15 citizens from
 server or its saves. Ordinary hunts run the shared Tactics VM.
 
 Use `!hero sun` for Cleave, `!hero storm` for Chain Lightning or `!hero frost`
-for Frost Nova. Send `!hero` for your rank and progress. Stormcaller bolts jump
+for Frost Nova. Send `!hero` for your rank, progress and active gear bonus.
+Stormcaller bolts jump
 to two other foes at first and up to six at rank five. Frostbinders delay
 the pack's attacks for five to nine ticks. Overlapping freezes share one
 window. Each skill triggers on a trail or Basin hit, with 32 ticks between
@@ -45,7 +46,10 @@ On a live voyage each hero starts with a school. Send `!risk edge` for the
 outskirts, `!risk keep` for the garrison or `!risk titan` for the Ash King.
 The choice takes effect on arrival in Alder Basin. Send `!risk guard` to
 stop attacking during warnings and block most of the blow, or `!risk press`
-to keep swinging. Send `!risk` to check both choices. Fallen heroes miss
+to keep swinging. Send `!risk` for current HP in combat,
+active Basin stakes and next orders.
+Use `!risk auto` to restore automatic assignments and defence. This keeps
+your Tactics and any wager already in progress. Fallen heroes miss
 the remaining rewards. Choosing the keep or Titan also stakes worn gear on
 survival. Automatic assignments and the outskirts protect gear. Survivors earn hunting experience and can bank
 one item every second outskirts kill, one per keep and three per Titan

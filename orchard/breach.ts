@@ -65,6 +65,11 @@ export function prepare(crew: Citizen[]) {
   for (const m of crew) m.school ??= m.identity % 2 ? "storm" : "frost";
 }
 export function order(m: Citizen, command: string) {
+  if (command === "risk auto") {
+    delete m.zone;
+    delete m.guarding;
+    return true;
+  }
   if (command === "risk guard" || command === "risk press") {
     m.guarding = command === "risk guard";
     return true;
@@ -83,14 +88,24 @@ function zoneFor(m: Citizen) {
         : 2
     : zones.findIndex((z) => z === m.zone);
 }
-export function describe(m: Citizen) {
+export function describe(m: Citizen, battle?: Battle, onTrail = false) {
+  const h = battle?.party[m.index];
+  let current = "";
+  if (h) {
+    const health = h.hp ? h.hp + "/" + h.max + " HP" : "fallen";
+    const stake = h.wager ? (h.hp ? "gear at stake" : "worn gear lost") : "gear protected";
+    current = "Now · " + zones[h.zone] + " · " + health + " · " + stake + ". ";
+  } else if (onTrail && m.life !== undefined) {
+    current = m.life ? "Trail · " + m.life + " HP. " : "Fallen until next landing. ";
+  }
   return (
+    current +
     "Next breach · " +
     zones[zoneFor(m)] +
     (m.zone === undefined ? " (auto)" : "") +
     " · " +
     (m.guarding ? "guard" : "press") +
-    ". !risk edge skips trail leaders and protects kit. Choosing !risk keep or !risk titan stakes worn gear on survival. !risk guard blocks during warnings and costs attacks. !risk press keeps attacking. Trails auto-guard at 35 HP unless ordered. !help defence."
+    ". !risk edge skips trail leaders. !risk keep and !risk titan stake worn gear. !risk guard blocks during warnings. !risk press keeps attacking. !risk auto resets both orders and restores trail guard at 35 HP. Defence rules still apply. !help defence."
   );
 }
 export function validateChoice(m: Citizen, now: number) {

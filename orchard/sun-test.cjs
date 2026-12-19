@@ -38,6 +38,7 @@ for (const rarity of ["rare", "unique"]) {
   const before = r.heroes.cast(m, 1, group(), 1, 2);
   assert(!before.mark.ember);
   assert(loot.order(town, m, "wear " + item.id));
+  assert.match(r.heroes.describe(m), rarity === "unique" ? /Unique embers/ : /Rare embers/);
   const proc = r.heroes.cast(m, 33, group(), 33, 2);
   assert.equal(proc.mark.ember, rarity === "rare" ? 1 : 2);
   assert(proc.bonus > before.bonus);

@@ -37,6 +37,25 @@ assert.equal(b.bands[2].charge, 10);
 assert(r.breach.order(atRisk, "risk edge"));
 assert(b.party[0].wager && !b.party[3].wager);
 const saved = r.packWorld(t);
+const privateRun = localClock(names, saved, null, undefined, true);
+const other = privateRun.inventory(t.crew[3].name, "!risk").hint;
+assert.match(other, /gear protected/);
+assert(privateRun.chat(atRisk.name, "!risk guard"));
+assert.match(
+  privateRun.inventory(atRisk.name, "!risk").hint,
+  /Now · titan .* HP · gear at stake.*Next breach · edge · guard/,
+);
+assert(privateRun.chat(atRisk.name, "!risk auto"));
+const reset = localClock(names, privateRun.snapshot(), null, undefined, true);
+assert.match(
+  reset.inventory(atRisk.name, "!risk").hint,
+  /gear at stake.*Next breach · titan \(auto\) · press/,
+);
+assert.equal(reset.inventory(t.crew[3].name, "!risk").hint, other);
+const resetWorld = r.unpackWorld(reset.snapshot(), names);
+assert.equal(resetWorld.crew[0].guarding, undefined);
+assert.equal(resetWorld.crew[0].zone, undefined);
+assert.deepEqual(resetWorld.expedition.breach, b);
 const copy = r.unpackWorld(saved, names);
 assert.deepEqual(r.unpackWorld(r.packWorld(t, true), names, [], true).expedition.breach, b);
 for (const change of [

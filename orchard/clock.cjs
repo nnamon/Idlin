@@ -213,7 +213,15 @@ function localClock(
     // The adapter supplies the sender. A message cannot select a different citizen.
     inventory(sender, message) {
       const member = town.crew.find((m) => m.name === sender);
-      if (member && message === "!risk") return { accepted: true, hint: breach.describe(member) };
+      if (member && message === "!risk")
+        return {
+          accepted: true,
+          hint: breach.describe(
+            member,
+            town.expedition?.breach,
+            !town.expedition && town.phase === "landing",
+          ),
+        };
       if (member && message === "!hero") return { accepted: true, hint: heroes.describe(member) };
       if (member && /^!status(?: |$)/.test(message))
         return message === "!status"
