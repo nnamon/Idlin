@@ -4669,6 +4669,48 @@ function contactShadow(x, y, width) {
   pen.restore();
 }
 let lastReport, huntReportTick;
+function squall(open, clock, gate, foes) {
+  const weight = smoothUnit((310 - open) / 95);
+  const [x, y] = gate;
+  pen.save();
+  pen.globalAlpha = weight;
+  const front = pen.createLinearGradient(0, 0, 430, 1050);
+  front.addColorStop(0, "#1d233b9e");
+  front.addColorStop(0.62, "#28344659");
+  front.addColorStop(1, "#40334670");
+  pen.fillStyle = front;
+  pen.fillRect(0, 0, 1920, 1080);
+  // Loose leaves cross in gusts, ahead of the packs.
+  for (let j = 0; j < 107; j++) {
+    const drift = clock * (10 + (j % 8)) + 38 * Math.sin(j + clock * 0.11);
+    const u = 2010 - ((drift + j * 137.6) % 2110),
+      v = ((j * 373.3 + clock * 1.7) % 1080) + 18 * Math.sin(clock * 0.28 + j);
+    pen.fillStyle = ["#e3bd76a1", "#857453c9", "#c2864ab2", "#e8d9b590"][j % 4];
+    pen.beginPath();
+    pen.moveTo(u, v);
+    pen.quadraticCurveTo(u + 4, v + 5, u + 9 + (j % 5), v - 3);
+    pen.fill();
+  }
+  pen.globalCompositeOperation = "screen";
+  const age =
+    clock -
+    foes.reduce((tick, e) => (e.tx === x && e.ty === y ? Math.max(tick, e.swing) : tick), -100);
+  const pulse = Math.max(0, 1 - age / 7);
+  breachLight(x, y - 31, 119 + 38 * pulse, "#f39a414f");
+  if (pulse) {
+    pen.globalAlpha *= pulse;
+    const wall = pen.createLinearGradient(x, y - 124, x, y);
+    wall.addColorStop(0, "#ffdda000");
+    wall.addColorStop(0.81, "#ffd99695");
+    wall.addColorStop(1, "#ffc78618");
+    pen.fillStyle = wall;
+    pen.beginPath();
+    pen.moveTo(x - 80, y);
+    pen.quadraticCurveTo(x, y - 240, x + 80, y);
+    pen.fill();
+  }
+  pen.restore();
+}
 function paintHunt(camera, fraction) {
   const region = regionIndex(town);
   const works = regionIndex(town) === 2;
@@ -4681,6 +4723,8 @@ function paintHunt(camera, fraction) {
   visible = [];
   silks.length = 0;
   if (!transit) {
+    if (town.open < 310)
+      squall(town.open, clock, basin ? valleyCamps[0] : huntingGrounds[region][0], foes);
     const warnings = [];
     for (const [j, e] of foes.entries()) {
       const fall = clock - e.fall;
@@ -5037,6 +5081,13 @@ function paintHunt(camera, fraction) {
         pen.save();
         pen.globalCompositeOperation = "lighter";
         breachLight(0, -24, 52 * scale, "#54bdff90");
+        pen.restore();
+      }
+      if (e.health && advancing(town.open, e, j) && run && j % 3 !== 1) {
+        pen.save();
+        pen.globalAlpha = 0.44;
+        pen.scale(1, 0.46);
+        breachLight(-e.face * 24, 0, 34, "#d4bc95a6");
         pen.restore();
       }
       if (e.health && (e.elite || e.health < e.max)) {

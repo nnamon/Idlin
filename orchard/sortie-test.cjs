@@ -146,9 +146,22 @@ for (const count of [15, 100]) {
   let restored;
   const attacks = new Set();
   let bounty = false;
+  const charges = new Set();
   while (t.journeys < 6 && t.tick < 10300) {
     r.stepVoyage(t);
     if (restored) r.stepVoyage(restored);
+    if (t.phase === "landing" && t.open < 300) {
+      const [x, y] = [
+        [822, 609],
+        [810, 726],
+        [1270, 568],
+        [1590, 537],
+        [1160, 877],
+        [885, 565],
+      ][t.journeys];
+      if (t.hunt.foes.some((e) => !e.boss && e.swing === t.tick && e.tx === x && e.ty === y))
+        charges.add(t.journeys);
+    }
     for (const a of [...t.hunt.party, ...t.hunt.foes, ...t.hunt.drops]) {
       const { x, y } = a;
       if (t.journeys === 0 && x > 966 && x < 1390) assert(y >= 563 && y <= 647, "off the lock");
@@ -234,6 +247,7 @@ for (const count of [15, 100]) {
   assert(!t.hunt.basin);
   assert.equal(bridges.size, 2);
   assert.equal(attacks.size, 5);
+  assert.deepEqual([...charges], [0, 1, 2, 3, 4, 5]);
   assert(counterattack);
   assert(bounty);
   assert.deepEqual([...phases], [1, 2, 3]);

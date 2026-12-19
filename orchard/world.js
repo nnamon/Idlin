@@ -3081,7 +3081,7 @@ const valleyCamps = [
   [535, 760],
   [355, 409],
   [1360, 336],
-  [1560, 737],
+  [1591, 635],
 ];
 function beginHunt(town) {
   delete town.enterHunt;
@@ -3227,6 +3227,8 @@ const obstacles = [
   [
     [605, 793, 639, 735],
     [1190, 1302, 666, 753],
+    [1403, 1540, 736, 820],
+    [1194, 1368, 396, 483],
   ],
 ];
 function clearGround(region, a) {
@@ -3470,6 +3472,38 @@ function hearthVisit(m, travel) {
     work,
     face: age >= run + 26 ? -face : face,
   };
+}
+// A charging pack can follow a returning hero over the same bridge.
+// Keep each approach through the choke point stable across subsequent ticks.
+function rushGate(town, e, j, x, y, speed) {
+  const p = { x: e.x, y: e.y, px: e.x, py: e.y, path: (j * 31) % 49 };
+  roam(town, p, x, y, speed);
+  // Fan out around the nearest bodies while charging. A lunge keeps its line.
+  if (speed < 14) {
+    let dx = 0,
+      dy = 0;
+    for (const other of town.hunt.foes) {
+      if (other === e || !other.health) continue;
+      const d = gap(other, e);
+      const room = other.boss ? 122 : 73;
+      if (d >= room) continue;
+      dx += (e.x - other.x || (j % 2) * 2 - 1) * (room - d);
+      dy += (e.y - other.y || (j % 3) - 1) * (room - d);
+    }
+    if (dx || dy) {
+      const face = p.face;
+      p.px = p.x;
+      p.py = p.y;
+      roam(town, p, p.x + dx, p.y + dy, 6);
+      p.face = face;
+    }
+  }
+  if (p.face) e.face = p.face;
+  e.x = p.x;
+  e.y = p.y;
+}
+function advancing(open, e, j) {
+  return !e.boss && open <= 300 - ((j * 31 + e.camp * 13) % 62);
 }
 function runHunt(town, arrivals) {
   const f = town.hunt,
@@ -3851,7 +3885,8 @@ function runHunt(town, arrivals) {
     if (e.windup) {
       if (!--e.windup) {
         e.swing = now;
-        roam(town, e, e.tx, e.ty, 55);
+        if (advancing(town.open, e, j)) rushGate(town, e, j, e.tx, e.ty, 42);
+        else roam(town, e, e.tx, e.ty, 55);
         for (const [i, h] of party.entries()) {
           const m = town.crew[i];
           if (!m.life || (!e.elite && now - h.hit < 6) || gap(h, gate) < 50 || !inStrike(h, e))
@@ -3904,8 +3939,18 @@ function runHunt(town, arrivals) {
     }
     const reaper = e.boss && regionIndex(town) === 2;
     const escort = !e.boss && e.phase > 1;
-    const surge = town.open <= 300 && !e.boss;
-    let nearest = surge ? 525 : escort ? 412 : reaper ? 410 : e.boss && !f.basin ? 365 : 265;
+    const surge = advancing(town.open, e, j);
+    let nearest = surge
+      ? town.open < 138
+        ? 178
+        : 303
+      : escort
+        ? 412
+        : reaper
+          ? 410
+          : e.boss && !f.basin
+            ? 365
+            : 265;
     let target;
     for (const [i, h] of party.entries()) {
       const d = gap(h, e);
@@ -3936,15 +3981,32 @@ function runHunt(town, arrivals) {
         (e.boss ? 48 - e.phase * 7 : surge ? 23 : escort ? 33 : e.elite ? 32 : 49) +
         (j % (e.boss ? 4 : 13));
     } else if (e.rootUntil > now) continue;
-    else if (reaper && !target) {
+    else if (surge) {
+      const distance = gap(e, gate);
+      if (distance < 89 && now >= e.next) {
+        e.tx = baseX;
+        e.ty = baseY;
+        e.windup = 10 + (j % 4);
+        e.next = now + 39 + (j % 13);
+      } else if (distance < 54 || (now - e.swing < 17 && e.tx === baseX && e.ty === baseY)) {
+        rushGate(town, e, j, e.ax + (j % 2 ? 120 : -120), e.ay, 13);
+      } else if (target && nearest < 190) {
+        rushGate(town, e, j, target.x, target.y, 9);
+      } else {
+        rushGate(
+          town,
+          e,
+          j,
+          baseX + ((j * 71) % 97) - 48,
+          baseY + ((j * 41) % 47) - 12,
+          6 + (j % 4),
+        );
+      }
+    } else if (reaper && !target) {
       const deep = Math.floor(now / 93) % 2 === 0;
       roam(town, e, deep ? 1490 : e.ax, deep ? 672 : e.ay, 4);
-    } else if (
-      target &&
-      gap(e, { x: e.ax, y: e.ay }) < (surge ? 730 : reaper ? 475 : 296) &&
-      nearest > 53
-    )
-      roam(town, e, target.x, target.y, surge ? 9 : 5);
+    } else if (target && gap(e, { x: e.ax, y: e.ay }) < (reaper ? 475 : 296) && nearest > 53)
+      roam(town, e, target.x, target.y, 5);
     else {
       const n = Math.floor((now + j * 17) / 42);
       roam(
