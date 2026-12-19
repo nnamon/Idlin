@@ -131,8 +131,8 @@ function keeperBeat(
 function paintKeeper(ink, pose, elder) {
   const { path, disc, rod, wash } = ironwork(ink);
   const { hip, waist, front, rear, knee, bow, lean, wind, drive, set, hit, shield, level } = pose;
-  const shadow = "#191e29",
-    light = "#f5dfb4",
+  const shadow = "#373336",
+    light = "#dac597",
     ochre = "#bc8855",
     rust = "#633f37";
   const bronze = wash(-10, -27, 7, -12, "#fff0c4", "#b38757", "#625048", "#312e36");
@@ -142,8 +142,8 @@ function paintKeeper(ink, pose, elder) {
     waist - 19,
     24,
     waist + 14,
-    elder ? "#d76949" : "#50928a",
-    elder ? "#832d32" : "#28535d",
+    elder ? "#b27754" : "#82775a",
+    elder ? "#794538" : "#4b534b",
     elder ? "#431f32" : "#1b3444",
     shadow,
   );
@@ -234,18 +234,23 @@ function paintKeeper(ink, pose, elder) {
     wash(-7, -17, 4, -5, light, "#ac8156", "#383238", rust),
   );
   path("M-11 -10Q-2 -12 6 -8M-2 -9L-3 -4", light, 1.1);
-  if (elder) {
-    path(`M-6 -15Q-2 -23 7 -21Q17 -19 ${19 + wind * 0.35} -7Q11 -14 6 -13L3 -16Z`, "#842c30");
-    path(`M-5 -16Q3 -25 14 -15L${19 + wind * 0.35} -8`, "#e38a60", 1.45);
-    path("M-6 -14Q-1 -18 6 -13", ochre, 2);
+  // A rolled leather cap with a spray of willow leaves.
+  path(
+    "M-9 -12Q-7 -20 2 -17Q10 -15 8 -7Q3 -14 -9 -12",
+    wash(-5, -17, 2, -8, "#bc9865", "#756349", "#433635"),
+  );
+  for (let k = 0; k < (elder ? 26 : 8); k++) {
+    const x = 4 + k * 0.43,
+      y = -13 - 3 * Math.sin(k * 0.16) + wind * k * 0.016;
+    rod(
+      x,
+      y,
+      x + 3,
+      y - 4 * Math.sin(k * 2.3),
+      1.6,
+      ["#4c5744", "#878559", "#ba9b5a", "#6b693f"][k % 4],
+    );
   }
-  for (const [root, level] of [
-    [-7, -11],
-    [-4, -11],
-    [0, -10],
-    [3, -9],
-  ])
-    path(`M${root} ${level}q2 -4 5 -4q-1 4 -5 4`, ochre);
   ink.restore();
   ink.restore();
   const elbow = shoulder + 8 - 7 * drive - 6 * bow,
@@ -267,24 +272,34 @@ function paintKeeper(ink, pose, elder) {
   const rim = wash(-15, -20, 11, 18, light, ochre, "#604040", "#9f714a");
   const tilt = smoothUnit((bow - 0.38) / 0.62);
   const width = 4.5 * pose.turn - 7 * tilt;
-  disc(1, 0, 14 + width, 21, shadow);
-  disc(-1, 0, 13 + width, 20, rim);
-  disc(-1, 0, 11.4 + width, 18, wash(-10, -18, 5, 16, "#548f85", "#1e5357", "#152c3a", shadow));
-  // Project the engraved bird with the receding face of the shield.
-  const face = (11.4 + width) / 11.4;
+  // A hammered sluice plate. The oak ribs and brass hinges turn with the hand.
+  ink.scale(1 + width / 22, 1);
+  const plate = "M-13 -14Q-4 -23 10 -16L12 5Q10 15 -2 22Q-12 15 -13 4Z";
+  path(plate, wash(-12, -11, 9, 18, "#c5a16c", "#61503b", "#413e38", "#826549"));
+  const oak = "M-11 -13Q-2 -19 9 -14L10 4Q9 13 -2 19Q-11 13 -11 3Z";
+  path(oak, wash(-10, -11, 10, 5, "#72775b", "#515e52", "#364442", "#443d36"));
   ink.save();
-  ink.translate(-1, 0);
-  ink.scale(face, 1);
-  ink.translate(1, 0);
-  scumble(ink, "M-1 -18A11.4 18 0 1 0 -1 18A11.4 18 0 1 0 -1 -18Z", -13, -19, 24, 38, 0.92);
-
-  path(
-    "M-11 6Q-2 9 6 0Q4 7 -1 8L4 10Q-3 12 -11 6M-10 -8Q0 -14 -3 -5Q-6 0 -4 4L-6 4Q-8 0 -5 -6Q-3 -10 -10 -8",
-    light,
-  );
-  path("M-6 4Q-1 4 6 -9Q6 -1 2 0L7 -4Q4 4 -6 6Z", ochre);
-  path("M-9 11Q-4 14 5 11M-11 -9Q-6 -21 3 -15", ochre, 1);
-  if (elder) disc(-2, -13, 1.8, 2.4, light);
+  ink.clip(new Path2D(oak));
+  for (let k = 0; k < 68; k++) {
+    const u = ((k * 7.39) % 22) - 11,
+      v = ((k * 23.6) % 36) - 19;
+    rod(
+      u,
+      v,
+      u + 0.6 * Math.sin(k),
+      v + 3 + (k % 9),
+      0.4 + (k % 3) * 0.5,
+      ["#b3b18147", "#34322e78", "#67594777"][k % 3],
+    );
+  }
+  for (const v of [-9, 6]) {
+    path("M-12 " + v + "q9 -3 24 0", rust, 2.6);
+    path("M-12 " + (v - 1) + "q9 -3 24 0", ochre, 1.4);
+    for (const u of [-8, 4, 8]) disc(u, v - 1.6, 0.63, 0.68, light);
+  }
+  disc(-3, -2, 4, 5, bronze);
+  disc(-4, -4, 1.5, 1, light);
   ink.restore();
+  scumble(ink, plate, -15, -20, 30, 43, 1.35);
   ink.restore();
 }

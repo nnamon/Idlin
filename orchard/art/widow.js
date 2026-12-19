@@ -265,8 +265,13 @@ function paintWidow(ink, pose, elder) {
   const fringe = 4 * Math.sin(clock * 0.17 - 0.7) + 10 * trail;
   ink.save();
   ink.beginPath();
-  ink.rect(-112, -152, 240, 154);
-  ink.clip();
+  if (!pose.ashore) {
+    ink.rect(-112, -152, 240, 154);
+    ink.clip();
+  }
+  if (pose.ashore) {
+    ink.translate(0, -28);
+  }
   ink.save();
   ink.translate(0, 105 * sink);
   const train = `M${head} ${level - 7}C26 ${level - 8} 6 -29 ${end + 7} ${-16 + fringe * 0.4}Q${end - 2} -11 ${end - 13} -14L${end - 7} -7Q8 -10 -9 -27Z`;
@@ -299,6 +304,25 @@ function paintWidow(ink, pose, elder) {
   );
   const gown = `M${head - 4} ${level + 12}Q${head - 13} ${level + 20} -9 ${waist}C-8 -23 -21 -10 -27 -5Q-13 -9 -7 -4L-3 -7Q15 0 ${end} -6Q17 -13 9 ${waist}L${head + 16} ${level + 16}Z`;
   path(gown, velvet);
+  if (pose.ashore) {
+    const skirt =
+      "M-10 -35Q-16 -5 -19 7L-31 26Q-23 25 -19 28L-7 26Q-5 30 4 27Q14 23 18 28L40 25Q26 13 19 -6L9 -35Z";
+    path(skirt, wash(-23, 4, 27, 16, "#a3b4b1", "#536778", "#34384c", "#667383", "#37364a"));
+    ink.save();
+    ink.clip(new Path2D(skirt));
+    for (let i = 0; i < 47; i++) {
+      const side = ((i * 0.618) % 1) - 0.5;
+      const root = side * 18,
+        tip = side * 62 + wind * 0.25;
+      path(
+        "M" + root + " -27 Q" + side * 25 + " 8 " + tip + " " + (26 + 3 * Math.cos(i)),
+        ["#eff1d425", "#2d293e77", "#a4b0ae66", "#5153696e"][i % 4],
+        0.6 + (i % 4) * 0.5,
+      );
+    }
+    ink.restore();
+    scumble(ink, skirt, -31, -34, 69, 65, 0.68);
+  }
   path(`M-8 ${waist - 3}Q-4 -20 -20 -8L-12 -10L-10 -6L0 ${waist}Z`, "#798e9e9c");
   path(`M3 ${waist}Q4 -13 18 -6L${end - 8} -6Q13 -10 3 ${waist}`, "#101729");
   for (const [root, tip, hem] of [
@@ -309,9 +333,18 @@ function paintWidow(ink, pose, elder) {
     [6, 18, -7],
     [9, 30, -6],
   ]) {
-    clothThread(ink, root, waist, root + wind * 0.2, -16, tip + fringe * 0.39, hem, "#c4d9d971");
+    clothThread(
+      ink,
+      root,
+      waist,
+      root + wind * 0.2,
+      -16,
+      tip + fringe * 0.39,
+      pose.ashore ? hem + 30 : hem,
+      "#c4d9d971",
+    );
     path(
-      `M${root} ${waist}Q${root + wind * 0.2} -16 ${tip + fringe * 0.39} ${hem}`,
+      `M${root} ${waist}Q${root + wind * 0.2} -16 ${tip + fringe * 0.39} ${pose.ashore ? hem + 30 : hem}`,
       "#90b4bf80",
       1.15,
     );
@@ -412,8 +445,8 @@ function paintWidow(ink, pose, elder) {
       "M2 3Q-18 3 -25 -18L-28 -34M-20 -10Q-28 -12 -35 -24M-24 -15L-20 -29M-11 -3Q-16 -12 -12 -20",
       "M2 4Q23 -4 24 -19L32 -33M20 -9L35 -18L39 -26M25 -19L22 -32M10 -1L9 -19L14 -28",
     ]) {
-      path(stem, dark, 2.7);
-      path(stem, "#987c69", 0.85);
+      path(stem, "#62524a", 1.42);
+      path(stem, "#c1a474", 0.58);
     }
     for (const [root, tip, length] of [
       [-28, -32, 12],
@@ -423,7 +456,17 @@ function paintWidow(ink, pose, elder) {
     ]) {
       const sway = Math.sin(clock * 0.23 + root) * 1.3 + trail * 4;
       rod(root, tip, root + sway, tip + length, 0.8, "#e4d5a6");
-      disc(root + sway, tip + length, 1.7, 2.3, dark);
+      for (let i = 0; i < 12; i++) {
+        const a = i * 2.4;
+        rod(
+          root + sway + Math.sin(a) * 2,
+          tip + Math.cos(a) * 4,
+          root + sway + Math.sin(a) * 6,
+          tip + Math.cos(a) * 8,
+          1.7,
+          ["#93a4a0", "#d8d4bd", "#8a7359"][i % 3],
+        );
+      }
       disc(root + sway, tip + length, 1.24, 1.75, pearl);
     }
   }

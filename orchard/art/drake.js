@@ -95,10 +95,10 @@ function paintDrake(ink, pose, elder, right, mouth) {
   const { path, disc, rod, wash } = ironwork(ink);
   const { fall, coil, leap, reach, settle, recoil, fold, tuck, jaw, sway, lash } = pose;
   const { glance = 0, bank = 0, trail = 0 } = pose;
-  const dark = "#1c1b27",
+  const dark = "#342d32",
     bone = "#f4daad",
-    edge = pose.springDrake ? "#e8e4b7" : elder ? "#9dccbc" : "#efad76",
-    copper = pose.springDrake ? "#497f79" : elder ? "#32716c" : "#a1462c";
+    edge = pose.springDrake ? "#e8e4b7" : elder ? "#cab679" : "#cfa779",
+    copper = pose.springDrake ? "#497f79" : elder ? "#747353" : "#935941";
   const rump = 9 * fall + coil * 7 + settle * 6 - 2 * leap;
   const throat = 9 * coil + 5 * settle + 10 * fall - 3 * leap;
   const scales = wash(
@@ -108,7 +108,7 @@ function paintDrake(ink, pose, elder, right, mouth) {
     -6 + throat,
     edge,
     copper,
-    elder || pose.springDrake ? "#263d44" : "#632f2d",
+    elder || pose.springDrake ? "#43483c" : "#593f37",
     dark,
   );
   const breast = wash(-12, -45 + throat, -7, -12 + throat, bone, "#b68455", "#624032", dark);
@@ -309,9 +309,9 @@ function paintDrake(ink, pose, elder, right, mouth) {
       palm[1] - 3,
       right ? -49 : 44,
       2,
-      pose.springDrake ? (far ? "#564153" : "#f1b99a") : far ? "#753939" : "#eca16b",
-      pose.springDrake ? (far ? "#352937" : "#a05158") : far ? "#4e2731" : "#9e4537",
-      "#542737",
+      pose.springDrake ? (far ? "#564153" : "#f1b99a") : far ? "#664741" : "#c99669",
+      pose.springDrake ? (far ? "#352937" : "#a05158") : far ? "#4e2731" : "#865445",
+      "#523c3c",
       dark,
     );
     let outline = `M${-6 * bearing} 4Q${4 * bearing} ${ridge} ${palm}Q${bearing * (right ? 54 : 62)} ${ridge - 10} ${tips[0]}`;
@@ -319,14 +319,15 @@ function paintDrake(ink, pose, elder, right, mouth) {
       outline += `Q${tip + 3 * bearing} ${level - 17 + 10 * close} ${tip} ${level}`;
     const membrane = `${outline}L${10 * bearing} 8Z`;
     path(membrane, skin);
+    scumble(ink, membrane, -86, -110, 172, 135, 1.8);
     ink.save();
     ink.clip(new Path2D(membrane));
     for (const [index, [tip, level]] of tips.entries()) {
       const elbow = tip + (right ? 11 : -11);
       const spar = `M${palm}Q${elbow} ${ridge} ${tip} ${level}`;
-      path(spar, "#200f2591", 4.6);
+      path(spar, "#30272745", 3);
       path(spar, far ? "#573541" : "#673c38", 2.2);
-      path(spar, far ? "#b688677a" : "#e5ad7fbb", 0.84);
+      path(spar, far ? "#b688677a" : "#dcb98e78", 0.84);
       if (index === 3) continue;
       const [nextX, nextY] = tips[index + 1];
       for (let mark = 0; mark < 42; mark++) {

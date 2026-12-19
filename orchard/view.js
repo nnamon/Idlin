@@ -4916,7 +4916,7 @@ function paintHunt(camera, fraction) {
       ) {
         const ice = region === 3 || winter;
         const powder = !ice && (e.camp === 1 || region === 4);
-        const ratio = (e.boss ? 0.94 : 1.15) / scale;
+        const ratio = (e.boss ? 0.94 : 0.93 + ((j * 41) % 26) / 100) / scale;
         pen.scale(ratio, ratio);
         const travel = run ? -clock * 5 : 0;
         if (e.boss)
@@ -4971,7 +4971,9 @@ function paintHunt(camera, fraction) {
           const pose = widowBeat(state, clock, null, 0, 0, 0, down);
           // Away from the lake the veil lifts clear of the ground.
           pose.sink = 0;
-          pen.translate(0, -down * 17);
+          pose.ashore = true;
+          pen.translate(0, down * 3);
+          pen.scale(0.89, 0.85 * (1 - down * 0.71));
           pen.rotate(-down * 0.28);
           paintWidow(pen, pose, e.elite);
         } else {
@@ -5005,7 +5007,7 @@ function paintHunt(camera, fraction) {
           fallen ? smoothUnit(fall / 10) : 0,
           1,
         );
-        const size = e.boss ? 1.68 : 0.55;
+        const size = e.boss ? (basin ? 1.32 : 1.49) : 0.45 + (j % 4) * 0.04;
         pen.scale(size, size);
         pen.translate(0, -pose.lift);
         if (!e.boss && !fallen && !e.windup && age >= 10 && clock - e.hit >= 5)
@@ -5233,7 +5235,7 @@ function paintHunt(camera, fraction) {
           ][region]) +
       "  " +
       ["", "I", "II", "III"][e.phase];
-    const labelY = basin ? -188 : [-171, -236, -185, -209, -188, -236][region];
+    const labelY = basin ? -188 : [-171, -259, -185, -209, -188, -259][region];
     pen.strokeText(name, 0, labelY);
     pen.fillText(name, 0, labelY);
     pen.restore();
