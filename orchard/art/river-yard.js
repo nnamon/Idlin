@@ -48,13 +48,12 @@ function paintOreWagon(name, count, rear) {
   const ink = art.getContext("2d");
   ink.scale(4, 4);
   ink.translate(24, 29);
-  const { path, disc, rod, wash } = ironwork(ink);
+  const { path, disc, wash } = ironwork(ink);
   const dark = "#242329";
   const [stone, mineral, vein] = oreCart[name];
   disc(2, 0, 20, 3.4, "#131e2099");
-  path("M-19 -17L12 -17L18 -13L14 -6L-13 -6Z", dark);
-  path("M-18 -16H12L16 -13H-14Z", wash(0, -17, 0, -13, "#251f20", "#563929", "#976843"));
-  rod(-18, -17, 12, -17, 0.85, "#a87951");
+  strut(ink, -18, -15, 13, -15, 5, "oak");
+  strut(ink, -16, -13, 16, -13, 4);
   for (let load = 0; load < count; load++) {
     const offset = (rear ? 1 : -1) * (load - 1) * 9;
     for (let chunk = 0; chunk < 7; chunk++) {
@@ -70,49 +69,20 @@ function paintOreWagon(name, count, rear) {
       ink.restore();
     }
   }
-  for (const hub of rear ? [] : [-9, 10]) {
-    disc(hub, -3.6, 4.2, 4.2, dark);
-    disc(hub, -3.6, 3.35, 3.35, "#654434");
-    disc(hub, -3.6, 2.58, 2.58, "#31282a");
-    disc(hub, -3.6, 1.28, 1.28, "#af8961");
-    disc(hub - 0.3, -4.1, 0.55, 0.47, "#edcf9a");
+  if (!rear) for (const hub of [-9, 10]) bearing(ink, hub, -3.6, 4.3, 0, 4);
+  strut(ink, -16, -6, 17, -6, 3);
+  for (let row = 0; row < 3; row++) {
+    const y = -12.5 + row * 2.35;
+    strut(ink, -14 + row, y, 18 - row * 1.5, y, 3.2, rear ? "iron" : "oak");
   }
-  rod(-16, -6, 17, -6, 2.5, dark);
-  const boards = "M-14 -13H18L14 -6H-12Z";
-  path(
-    boards,
-    rear
-      ? wash(-12, -14, 12, -6, "#354141", "#516461", "#303739")
-      : wash(-13, -13, 16, -5, "#663927", "#96613e", "#583931", "#75462f"),
-  );
-  path("M-19 -17L-14 -13L-12 -6L-16 -10Z", "#4b3330");
-  path("M-13 -9.4H16M-14 -12H17", dark, 0.65);
-  path("M-19 -17L-14 -13H18M-10 -10H-2M3 -10H11", "#c49864", 0.79);
-  scumble(ink, boards, -14, -13, 32, 8, 1.3);
+  strut(ink, -18, -17, -13, -8, 5, "oak");
   if (rear) {
-    path("M-22 -11L-10 -8L16 -7M-11 -8L-13 -.5", dark, 2.6);
-    path("M-22 -11.7L-10 -8.7L16 -7.7M-11.5 -8L-13.5 -1", "#a97649", 1.08);
-    ink.save();
-    ink.translate(6, -6.9);
-    disc(0, 0, 7.5, 7.5, dark);
-    disc(0, 0, 6.5, 6.5, "#91603f");
-    disc(0, 0, 5.4, 5.4, "#282329");
-    for (let spoke = 0; spoke < 5; spoke++) {
-      ink.rotate(Math.PI / 5);
-      rod(-6, 0, 6, 0, 0.87, "#aa8055");
-    }
-    disc(0, 0, 2.4, 2.4, "#392627");
-    disc(0, 0, 1.57, 1.57, "#b68e65");
-    disc(-0.47, -0.52, 0.68, 0.51, "#dfc49b");
-    path("M-6.7 -2A7 7 0 0 1 3 -6.35", "#d4b58a", 0.58);
-    ink.restore();
+    strut(ink, -22, -11, -10, -8, 3, "oak");
+    strut(ink, -10, -8, 16, -7, 3, "oak");
+    strut(ink, -11, -8, -13, -0.5, 2.7);
+    bearing(ink, 6, -6.9, 7.6, 0.3, 10);
   }
-  for (const band of rear ? [-12, 15] : [-12, 6, 15]) {
-    const foot = band * 0.84;
-    rod(band, -13, foot, -6, 2.1, dark);
-    rod(band - 0.4, -13, foot - 0.4, -6, 0.58, "#928671");
-    disc(band, -12, 0.48, 0.5, "#e4c590");
-  }
+  for (const x of rear ? [-12, 15] : [-12, 6, 15]) strut(ink, x, -14, x * 0.84, -6, 2.5);
   return art;
 }
 
@@ -344,23 +314,16 @@ function tarnWater(ink, clock) {
 }
 
 function drawOreCable(ink, site, clock) {
-  const { path, disc, rod, wash } = ironwork(ink);
-  for (const offset of [7, 0]) {
-    const wire = `M-195 ${-230 + offset}Q-83 ${-211 + offset} 76 ${-311 + offset}`;
-    path(wire, "#171a20", 2.7);
-    path(wire, offset ? "#947961" : "#c5a67e", 1.15);
-  }
+  for (const offset of [7, 0])
+    winchLine(ink, -195, -230 + offset, -83, -211 + offset, 76, -311 + offset);
   for (const t of [0.28, 0.73]) {
     const x = -195 + 224 * t + 47 * t * t;
     const y = -230 + 38 * t - 119 * t * t;
     ink.save();
     ink.translate(x, y);
     ink.rotate(Math.atan2(38 - 238 * t, 224 + 94 * t));
-    for (const at of [-4, 4]) {
-      disc(at, -2, 3, 3, "#2e2223");
-      disc(at, -2, 2, 2, "#af8056");
-    }
-    rod(-4, -2, 4, -2, 2, "#523b30");
+    strut(ink, -5, -2, 5, -2, 3);
+    for (const at of [-4, 4]) bearing(ink, at, -2, 3.5);
     ink.restore();
     ink.save();
     ink.translate(x, y);
@@ -368,19 +331,13 @@ function drawOreCable(ink, site, clock) {
     const age = site.spent ? Math.max(0, clock - site.fall - 11 - (1 - t) * 3) : 0;
     const swing = Math.sin(age * (0.46 + t * 0.12)) * 0.39 * Math.exp(-age * 0.105);
     ink.rotate(swing + 0.034 * Math.sin(clock * 0.19 + t * 5));
-    rod(0, -2, 0, 14, 3.3, "#261f23");
-    rod(-0.5, -2, -0.5, 14, 1.4, "#ca9560");
-    path("M-12 21L0 10L12 21", "#241e24", 2.7);
-    path("M-12 21L0 10L12 21", "#aa8561", 1);
-    path(
-      "M-14 20L14 21L8 35L-10 34Z",
-      wash(-12, 26, 12, 27, "#50312a", "#a25932", "#743326", "#3d2a28"),
-    );
-    path("M-14 20L-10 34L8 35L14 21", "#231f23", 1.6);
-    path("M-7 20L-5 33M6 21L4 34", "#432a29", 1.9);
-    disc(0, 20, 14.5, 3.2, "#c09566");
-    disc(0, 20, 12.9, 2, "#1d1e23");
-    for (const side of [-1, 1]) disc(side * 8, 24, 1, 1, "#d9b278");
+    strut(ink, 0, -2, 0, 14, 3.5);
+    for (const side of [-1, 1]) strut(ink, 0, 10, side * 12, 21, 2.8);
+    for (let x = -12; x <= 12; x += 4) strut(ink, x, 20, x * 0.73, 35, 5, "oak");
+    strut(ink, -10, 33, 10, 33, 3);
+    strut(ink, -13, 24, 13, 24, 2);
+    fittingBoss(ink, 0, 20, 15, 3.4, "brass");
+    fittingBoss(ink, 0, 20, 13, 2, "bore");
     ink.restore();
   }
 }

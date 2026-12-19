@@ -4,9 +4,7 @@ function paintWindingHouse(tools) {
   const gorse = ["#1e322e", "#414633", "#596131", "#959146", "#d99a3f"];
   const dark = "#1c2429";
   function beam(left, top, right, base, size) {
-    stroke(left, top, right, base, dark, size + 2);
-    stroke(left, top, right, base, "#693a2c", size);
-    stroke(left - 1, top - 1, right - 1, base - 1, "#bc7350", size * 0.33);
+    strut(brush, left, top, right, base, size + 2, "oak");
     for (const [across, level] of [
       [left, top],
       [right, base],
@@ -137,11 +135,10 @@ function paintWindingHouse(tools) {
   for (let tie = 0; tie < 26; tie++) {
     const left = -297 + tie * 10,
       top = -77 + tie * 1.37;
-    stroke(left, top, left - 12, top + 12, "#382f2b", 4);
+    strut(brush, left, top, left - 12, top + 12, 5, "oak");
   }
   for (const side of [0, 8]) {
-    stroke(-297 - side, -76 + side, -41 - side, -41 + side, dark, 3);
-    stroke(-297 - side, -77 + side, -41 - side, -42 + side, "#c0a387", 1);
+    strut(brush, -297 - side, -76 + side, -41 - side, -41 + side, 3.5);
   }
   beam(-214, -174, -195, -230, 5);
   beam(-175, -175, -195, -230, 5);
@@ -149,23 +146,24 @@ function paintWindingHouse(tools) {
   mist(102, -94, 106, 23, "#131722fa");
   for (const shift of [29, 0])
     local(shift, -shift * 0.45, 1, () => {
-      for (let bay = 0; bay < 4; bay++) {
-        const foot = -92 - bay * 43,
-          edge = 28 + bay * 9;
-        beam(edge, foot, 143 - bay * 10, foot - 43, 2.5);
-        beam(153 - bay * 10, foot, edge + 9, foot - 43, 2.5);
-        beam(edge, foot, 153 - bay * 10, foot, 4);
+      // Recess the return wheel and its timberwork behind the service deck.
+      if (shift) brush.globalAlpha *= 0.78;
+      beam(28, -92, 64, -264, 10);
+      beam(153, -92, 113, -264, 10);
+      beam(48, -264, 125, -264, 8);
+      beam(39, -142, 112, -264, 6);
+      beam(143, -135, 83, -211, 5);
+      for (const y of [-131, -211]) {
+        const edge = 28 + (-92 - y) * 0.21;
+        strut(brush, edge - 7, y, 186 - edge, y, 8);
+        beam(edge - 5, y + 24, edge + 26, y, 5);
+        beam(184 - edge, y + 22, 160 - edge, y, 5);
       }
-      beam(28, -92, 64, -264, 8);
-      beam(153, -92, 113, -264, 8);
-      beam(48, -264, 125, -264, 7);
-      for (let spoke = 0; spoke < 12; spoke++) {
-        const angle = (spoke * Math.PI) / 6;
-        stroke(85, -279, 85 + 33 * Math.cos(angle), -279 + 33 * Math.sin(angle), dark, 2.8);
+      if (!shift) {
+        for (let x = 55; x <= 120; x += 6) strut(brush, x, -214, x, -238, 7, "oak");
+        strut(brush, 51, -235, 125, -235, 4);
       }
-      path("M52 -279A33 33 0 1 1 118 -279A33 33 0 1 1 52 -279", dark, 7);
-      path("M52 -279A33 33 0 1 1 118 -279A33 33 0 1 1 52 -279", "#9c5336", 4);
-      path("M51 -279A34 34 0 0 1 91 -312", "#e3aa6a", 1.8);
+      bearing(brush, 85, -279, 35, 0.24, 9);
       beam(63, -261, 85, -279, 6);
       beam(115, -261, 85, -279, 6);
     });
