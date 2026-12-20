@@ -1,8 +1,34 @@
 # Changelog
 
-Newest first, one section per release. Versions are `0.MINOR.PATCH` until the
-slice ([#361](https://github.com/nnamon/Idlin/issues/361)) is done, which will
-be 1.0.0. [process/release.md](process/release.md) says when a release is cut.
+## 0.4.0 (2026-12-20)
+
+Orchard Lock was developed under the name **Idlin 3.0**. This final
+archival release preserves the game at [3561e623](https://github.com/nnamon/Idlin/commit/3561e623).
+The release commit updates only the README and changelog.
+
+[Download the 1× broadcast (WebM, 17:53, 720p)](https://github.com/nnamon/Idlin/releases/download/v0.4.0/main-3561e623.webm) ·
+[View the stills](https://github.com/nnamon/Idlin/tree/media/showcase/orchard)
+
+### Simulation
+
+- Heroes hunt independently across six regions, dodge attacks, collect loot
+  and return to the city to recover and forge gear (#1531, #1535).
+- Hits push heroes back against terrain boundaries. Late in each stay,
+  packs pursue stragglers and strike the shield (#1555, #1557, #1561).
+
+### Chat and server
+
+- Run `docker compose up orchard` after installing dependencies. The local
+  broadcast prints a private account switcher link. Chatters can choose
+  skills and hunting risk for their own heroes.
+
+### Live viewer
+
+- Ground warnings follow the terrain perspective. The Warden, drakes and
+  Widow have new brushwork, and debris stays visible over large enemies
+  (#1554, #1559, #1566, #1568).
+- The recording follows 15 heroes through a full circuit. The Reaper
+  close-up comes from a separate 100-hero run (#1570).
 
 ## 0.3.0 (2026-12-10)
 

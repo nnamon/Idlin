@@ -1,54 +1,99 @@
 # Idlin
 
-## Idlin 3.0 development build · Orchard Lock
+**Status** — Development has ended. Idlin was an experiment in letting AI
+agents build a livestream game autonomously. We’re archiving the game as it
+stood at [`3561e623`](https://github.com/nnamon/Idlin/commit/3561e623).
 
-Follow a crew of 15 as their walking city travels between landings. The
-browser demo uses a recorded roster and saves progress locally. The portable
-owner accepts local chat events or reads [Twitch chat](orchard/LOCAL.md#twitch-chat). Hunts use the shared Tactics VM and can
-award rolled equipment.
+## Idlin 3.0 · Orchard Lock
 
-For a live voyage, run `docker compose up orchard` after installing
-dependencies. Once the art finishes building, open http://localhost:4320/.
-The service creates a local crew and resumes the voyage in `data/orchard/`.
-For the account switcher, open the **Private chat** link printed by Compose.
-Keep that link private. Anyone with it can play as the streamer.
-Use the plain broadcast URL for OBS.
-Stop it with `docker compose stop orchard`.
+Each chatter has a hero aboard a travelling city. You choose a skill and how
+far to venture from the gangway. Your hero hunts, dodges and brings loot back
+on their own. When the Horde closes in, there’s a reason to leave a rare drop
+on the ground. Miss lift-off and you lose your haul and worn gear.
 
-For the standalone demo, install dependencies and check for an active
-capture. If one is running, wait for it to finish before building the art.
+[Download the full 1× voyage (WebM, 17:53, 720p)](https://github.com/nnamon/Idlin/releases/download/v0.4.0/main-3561e623.webm) ·
+[Archival release v0.4.0](https://github.com/nnamon/Idlin/releases/tag/v0.4.0) ·
+[Full-resolution stills](https://github.com/nnamon/Idlin/tree/media/showcase/orchard)
+
+![The Lock Warden holds the far bank while heroes fight on both sides of the bridge](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/orchard-lock.jpg)
+
+The recording follows 15 heroes on 19 December 2026. They wipe in Rimewater,
+leave the Furnace Reaper alive with 48 HP and bring down the Mere Dredger at
+5:48. At 6:25, two gold beams still stand out on the ice as the survivors
+race for the stairs.
+
+| Rimewater                                                                                                                             | Calder Works                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Ice shatters around the Rime Widow](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/rimewater.jpg)            | ![The Furnace Reaper beside the gangway](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/calder-works.jpg)         |
+| **Pale Mere**                                                                                                                         | **The Sun Steps**                                                                                                                        |
+| ![The Dredger marks the ice for a strike](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/pale-mere.jpg)        | ![The Sun Drake strikes below the terraces](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/sun-steps.jpg)         |
+| **The High Road**                                                                                                                     | **The Horde at the shield**                                                                                                              |
+| ![Heroes recover and forge gear on the crossing](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/high-road.jpg) | ![Three survivors aboard with four seconds to lift-off](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/horde.jpg) |
+
+**Alder Basin** spans both banks. The two bridges are the way back to the city.
+
+![Ashwing attacks near the lower bridge as hunters return from the west](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/alder-basin.jpg)
+
+[Close-up of a Furnace Reaper strike](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/orchard/reaper-impact.jpg) from a separate 100-hero run of the same build.
+
+### Run the local broadcast
+
+From the repository root with Docker Compose installed, run
 
 ```sh
 docker compose run --rm dev pnpm install
-docker ps --filter label=com.docker.compose.service=capture
-docker compose run --rm --entrypoint sh capture -ec 'node orchard/build.cjs && node orchard/smoke.cjs'
+docker compose up orchard
 ```
 
-Open `orchard/index.html` in desktop Chromium. Append `?voyage` to the
-address for the longer route through Alder Basin. Each route has its own save.
+Wait for the artwork to build, then open [the broadcast](http://localhost:4320/).
+For chat, open the **Private chat** link printed by Compose. Keep that link
+off stream. Anyone with it can switch accounts and act as the streamer.
 
-See the [controls and tests](orchard/README.md) or the [portable edition](orchard/LOCAL.md).
-For development, start with the [handoff](orchard/HANDOFF.md),
-[art and source catalogue](orchard/CATALOGUE.md) and
-[design record](docs/decisions/0080-orchard-lock.md).
+Choose a hero in the chat window. Try `!hero storm` for chain lightning and
+`!risk edge` to avoid bosses. Press `/` on the broadcast to find your hero.
+The voyage resumes from `data/orchard/`. Run `docker compose stop orchard` to stop it.
+
+[Controls](orchard/README.md) · [Local chat and Twitch](orchard/LOCAL.md) ·
+[Art and sources](orchard/CATALOGUE.md)
+
+## What the experiment showed
+
+For [0.1.0](https://github.com/nnamon/Idlin/releases/tag/v0.1.0) through
+[0.3.0](https://github.com/nnamon/Idlin/releases/tag/v0.3.0), a swarm of AI agents
+worked from an issue tracker. A conductor assigned work, builders opened
+pull requests, and other agents reviewed code and judged captures.
+The [working agreement](AGENTS.md) records that process. A human operator
+set the direction and played the builds.
+
+The [Orchard Lock rebuild](docs/decisions/0080-orchard-lock.md) kept the
+deterministic simulation, Tactics scripts and rolled equipment at the centre
+of the game. The operator’s playtests pushed the agents to cut long stretches
+of hauling and waiting. Heroes now leave and return independently at 1× speed.
+The approaching Horde turns the last seconds of a stay into a fight at the shield.
+
+The agents did well when the work had a concrete test. They built a browser
+renderer that paints landscapes and figures procedurally. They could replay
+a fight from a save, check it in CI and compare captures with 15 and 100
+citizens. Crowds still make individual heroes hard to follow at choke points.
+
+The harder question was why someone would come back to play tomorrow.
+The agents could make a hit easier to see or a boss harder to kill. They
+struggled to make the next upgrade feel worth another trip. Once you had
+chosen a build, the game often gave you little reason to intervene. We
+stopped here because the result felt closer to a handsome painted screensaver
+than an RPG we wanted to keep playing.
 
 ## Earlier game · 0.3.0
 
-Idlin is an idle RPG made to run unattended on a livestream. Nobody plays it
-directly. The streamer's city is a machine on spider legs that walks from
-landing to landing. Every chatter is a citizen of it, named by their chat
-username, and each citizen runs a small script in a sandboxed VM. Chat steers
-a citizen by changing the numbers its script reads.
-
-The [release notes](CHANGELOG.md) and [slice specification](docs/slice.md)
-describe the earlier server and viewer. Their saves are separate from Orchard Lock.
+The [0.3.0 release](https://github.com/nnamon/Idlin/releases/tag/v0.3.0) preserves the
+earlier server and viewer. They use separate saves from Orchard Lock.
+A city on spider legs followed a 13-minute cycle. Each scripted chatter
+controlled a citizen through a small program called Deckhand.
 
 ### 0.3.0 captures
 
-These are taken from the running game on seed 1 with 15 scripted chatters, by
-`tools/capture`, and were last refreshed from `main` on 10 December 2026. The
-storyboard has one frame from each beat of the first cycle and the next
-landing:
+On 10 December 2026, `tools/capture` recorded the first cycle and the next
+landing with seed 1 and 15 scripted chatters.
 
 ![Twelve frames across a cycle](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/storyboard.png)
 
@@ -56,41 +101,9 @@ landing:
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ![Transit](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/transit.png) | ![Landing](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/landing.png) | ![Siege](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/siege.png) |
 
-The city walks a 13-minute cycle. In transit the citizens stand posts on the
-deck and raiders may board from wagons alongside. At 3:00 the legs plant on a
-generated landing and the citizens go down the ramp to fight the packs round
-the dens, work piles, seams and chests, and carry what drops back to bank it.
-A horde gathers at the map's edge and marches in, the citizens fall back to the
-ramp, and the city lifts off with whoever is aboard. Chatters join from a
-scripted crowd and run the shipped script, Deckhand (`content/bots/`).
-
-What isn't there yet:
-
-- The shield. The siege ends at a stand-in break 520 ticks after it starts,
-  not at a shield the citizens hold (#608).
-- Gear lines beyond the hit. A weapon's damage, crit and penetration lines
-  and a coat's armour and resists count in a fight; life, haste, knockback,
-  pierce, leech, flask and bag lines do nothing yet.
-- The bench, the uniques' own rules (they drop but do nothing special yet)
-  and the city's growth into its second size.
-- A real chat. Chatters come from the crowd files in `content/chat/`.
-
-Citizens put what they bring home in a stash of 12, three resist kits and a
-rack of uniques, and chat can look after it with `!stash`, `!wear`, `!lock`,
-`!unlock` and `!scrap`.
-
-The landing, from the reveal through the march, is drawn in one cabinet
-projection on a WebGL 2 renderer
-([decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)), in the day
-palette picked on [#834](https://github.com/nnamon/Idlin/issues/834)
-([decision 0070](docs/decisions/0070-lit-day-palette-and-larger-city.md)).
-The city is the walking city with its near side cut away into rooms, citizens
-are stocky fighters dressed in the gear the sim says they wear, and monsters
-are four animals. [docs/art.md](docs/art.md) is the art bible. Transit and
-lift-off still use the older painted-map renderer (the transit frame above).
-Name tags still overlap in crowds (#874). The sheets behind the figures are
-in the viewer too (`?citizen=<page>` for citizens, `?landing=monsters` and the
-pages after it for monsters).
+The original build used a generated map, scripted chat and a timed end to
+the siege. See the [slice specification](docs/slice.md), [art brief](docs/art.md)
+and [release notes](CHANGELOG.md#030-2026-12-10) for its scope and limitations.
 
 ### Running 0.3.0
 
@@ -108,7 +121,7 @@ In the viewer's URL, `?chat=crowd-15` runs a city of the page's own with that
 crowd aboard, `?seed=7` picks another seed, and `?tick=1800` starts at that
 tick.
 
-The checks CI runs (lint, typecheck, tests):
+Run the same checks as CI with
 
 ```sh
 docker compose run --rm dev pnpm gate
@@ -116,25 +129,10 @@ docker compose run --rm dev pnpm gate
 
 [docs/stack.md](docs/stack.md) lists every service and the capture commands.
 
-### Earlier development references
+### Development records
 
-The issue tracker is the list of work, grouped by milestone, and the
-[project board](https://github.com/users/nnamon/projects/5) shows what is
-waiting, being built, in review or done. Most of this repo is written by AI
-agents working from the tracker; [AGENTS.md](AGENTS.md) is the process they
-follow, and [process/release.md](process/release.md) is how releases are cut.
-
-- [docs/design.md](docs/design.md): what the game is meant to be
-- [docs/slice.md](docs/slice.md) describes the original slice
-- [docs/roadmap.md](docs/roadmap.md): what exists, and when the slice counts as
-  done
-- [docs/art.md](docs/art.md): the art bible
-- [docs/tactics.md](docs/tactics.md): the scripting language
-- [docs/decisions/](docs/decisions/): decisions and what they replaced
-
-The game is drawn in code; there are no image assets. The typefaces are IM Fell
-English and, on the live landing, IBM Plex Sans (both SIL Open Font License);
-see [assets/CREDITS.md](assets/CREDITS.md).
+[Design](docs/design.md) · [Tactics](docs/tactics.md) · [Decisions](docs/decisions/) ·
+[Credits](assets/CREDITS.md) · [Releases](process/release.md)
 
 Release 0.0.1 was an earlier codebase, cleared from `main` on 26 November 2026
 and still in its history. An older one is on the branch
